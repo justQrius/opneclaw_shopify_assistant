@@ -1,0 +1,12 @@
+{
+  "name": "@openclaw/shopify-assistant",
+  "version": "2026.2.27",
+  "description": "OpenClaw shopify-assistant plugin",
+  "type": "module",
+  "dependencies": {},
+  "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}

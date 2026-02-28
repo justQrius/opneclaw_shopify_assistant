@@ -1,0 +1,303 @@
+---
+name: shopify-assistant
+description: Connects to Shopify Admin API to provide store analytics, KPIs, product insights, and automated alerts via Telegram. Includes daily briefings and restock suggestions.
+metadata:
+  {
+    "openclaw":
+      { "emoji": "🛒", "requires": { "config": ["shopify.storeDomain", "shopify.adminApiToken"] } },
+  }
+---
+
+# Shopify Assistant
+
+Connect your Shopify store to OpenClaw and get sales analytics, inventory insights, and automated alerts delivered to Telegram. No coding required, just a custom Shopify app and your Telegram chat ID.
+
+## Overview
+
+Shopify Assistant fetches data from your Shopify Admin API to:
+
+- Compare sales metrics (yesterday vs last week, week-to-date trends)
+- Identify top-selling products over different time periods
+- Monitor inventory levels and suggest restocking
+- Send automated daily briefings at your preferred time
+- Alert you when products run low on stock
+- Answer natural language questions about your store
+
+All data is cached locally with configurable refresh intervals. No customer PII is stored, only aggregate numbers and product identifiers.
+
+## Prerequisites
+
+Before setting up Shopify Assistant, you need:
+
+1. **A Shopify store** with products and order history
+2. **A Shopify custom app** with these Admin API scopes:
+   - `read_orders` - Access order data for sales metrics
+   - `read_products` - Access product catalog
+   - `read_inventory` - Access inventory levels
+3. **A Telegram bot** configured in OpenClaw (for receiving briefings and alerts)
+4. **Your Telegram chat ID** (where messages will be sent)
+
+## Setup Steps
+
+### Step 1: Create a Shopify Custom App
+
+1. Log into your Shopify admin panel
+2. Go to Settings → Apps and sales channels → Develop apps
+3. Click "Create an app" and name it "OpenClaw Assistant"
+4. Click "Configure Admin API scopes"
+5. Enable these scopes:
+   - `read_orders`
+   - `read_products`
+   - `read_inventory`
+6. Save and click "Install app" to get your Admin API access token
+7. Copy the token (starts with `shpat_` or `shpca_`)
+
+### Step 2: Store Your API Token Securely
+
+Using OpenClaw SecretRef:
+
+```bash
+# Store the token securely (do not paste directly into config)
+openclaw config set-secret shopify.adminApiToken "YOUR_TOKEN_HERE"
+```
+
+Or configure as a SecretRef in your plugin config.
+
+### Step 3: Configure the Plugin
+
+Add to your OpenClaw config file (`~/.openclaw/config.yaml`):
+
+```yaml
+plugins:
+  shopify-assistant:
+    storeDomain: "your-store.myshopify.com"  # Your Shopify domain
+    adminApiToken:
+      source: "env"
+      env: "SHOPIFY_ADMIN_API_TOKEN"
+    telegram:
+      to: "YOUR_TELEGRAM_CHAT_ID"  # Where to send briefings/alerts
+    timezone: "America/New_York"  # Your local timezone (IANA format)
+    refresh:
+      everyHours: 6  # How often to refresh data (default: 6)
+    brief:
+      atLocalTime: "09:00"  # Daily briefing time (default: 09:00)
+    alerts:
+      enabled: true  # Enable low stock alerts (default: true)
+      lowStockThreshold: 5  # Alert when inventory <= 5 (default: 5)
+```
+
+### Step 4: Test the Connection
+
+Run the connection test to verify everything works:
+
+```bash
+openclaw tool shopify.testConnection
+```
+
+You should see a confirmation message if the Shopify API responds successfully.
+
+### Step 5: Create Initial Snapshots
+
+Sync your store data for the first time:
+
+```bash
+openclaw tool shopify.syncNow
+```
+
+This creates the initial cache of orders, products, and inventory data.
+
+### Step 6: Schedule Automated Tasks
+
+Install the cron jobs for automatic refreshes and briefings:
+
+```bash
+openclaw tool shopify.installCron --storeKey your-store.myshopify.com --telegramChatId YOUR_TELEGRAM_CHAT_ID
+```
+
+This schedules:
+- Data refresh every 6 hours (configurable)
+- Daily briefing at your configured time
+- Hourly alert checks for low stock
+
+## Supported Questions
+
+Ask Shopify Assistant these natural language questions:
+
+| Intent | Example Questions |
+|--------|-------------------|
+| **compare_yesterday_vs_lastweek** | "How did yesterday compare to last week?" "Compare yesterday sales to the same day last week" |
+| **yesterday_kpis** | "What were my sales yesterday?" "Show me yesterday's KPIs" "How many orders did I get yesterday?" |
+| **week_to_date_kpis** | "How is this week going?" "Show week to date performance" "This week's sales so far" |
+| **top_products_yesterday** | "What sold best yesterday?" "Top products from yesterday" "Best sellers yesterday" |
+| **top_products_7d** | "What are my top products this week?" "Best sellers past 7 days" "Top performers this week" |
+| **restock_suggestions** | "What should I restock?" "Which products are running low?" "Restock suggestions" |
+| **show_alerts** | "Show my alerts" "Any alerts?" "What needs my attention?" |
+| **last_refresh_status** | "When did we last sync?" "How fresh is the data?" "Last refresh status" |
+| **sync_now_instructions** | "How do I sync now?" "Can I force a refresh?" "Manual sync instructions" |
+| **help_supported_questions** | "What can you tell me about my store?" "What questions can I ask?" "Help" |
+
+## Available Tools
+
+You can also call these tools directly:
+
+- `shopify.testConnection` - Verify Shopify API connectivity
+- `shopify.syncNow` - Manually trigger a data sync
+- `shopify.installCron` - Schedule automated refresh/brief/alerts
+- `shopify.dailyBrief` - Get the daily briefing on demand
+- `shopify.evaluateAlerts` - Check for alerts manually
+- `shopify.query` - Send natural language queries to the assistant
+
+## Privacy Statement
+
+Shopify Assistant respects your data privacy:
+
+- **No customer PII stored**: We only store aggregate metrics (order counts, revenue totals) and product identifiers
+- **No customer names, emails, or addresses** are fetched or cached
+- **Local caching**: Data is cached locally in your OpenClaw state directory
+- **Your tokens**: Shopify API tokens are stored using OpenClaw's SecretRef system, never in plain text
+- **No third parties**: Data flows directly between your OpenClaw instance and Shopify's API
+
+## Shopify CLI (Optional)
+
+For advanced users who prefer command-line workflows, Shopify CLI can manage apps and themes. This is **not required** for Shopify Assistant to work.
+
+```bash
+# Install Shopify CLI (optional)
+npm install -g @shopify/cli
+
+# Login to your store (optional)
+shopify auth login --store your-store.myshopify.com
+```
+
+Shopify CLI is useful for theme development and app management but the Assistant only needs the Admin API token you obtained in Step 1.
+
+## Remote Deployment Options
+
+Running OpenClaw on a remote server? Here are two common setups:
+
+### Docker on VPS with SSH Tunnel or Tailscale
+
+```yaml
+# docker-compose.yml
+version: '3.8'
+services:
+  openclaw:
+    image: openclaw/openclaw:latest
+    volumes:
+      - ./data:/data
+    environment:
+      - OPENCLAW_STATE_DIR=/data
+      - OPENCLAW_TELEGRAM_TOKEN=${TELEGRAM_TOKEN}
+    restart: unless-stopped
+```
+
+Access remotely via:
+- **SSH tunnel**: `ssh -L 8080:localhost:8080 user@your-vps`
+- **Tailscale**: Install Tailscale on the VPS for secure mesh networking
+
+### Fly.io with Persistent Volume
+
+```toml
+# fly.toml
+app = "your-openclaw-app"
+
+[env]
+  OPENCLAW_STATE_DIR = "/data"
+
+[[mounts]]
+  source = "openclaw_data"
+  destination = "/data"
+```
+
+```bash
+# Create the volume
+fly volumes create openclaw_data --size 1 --region ord
+
+# Deploy
+fly deploy
+```
+
+The volume persists your Shopify data snapshots between deploys.
+
+## End-to-End Demo
+
+Follow these steps to see Shopify Assistant in action:
+
+### Step 1: Start the OpenClaw Gateway
+
+```bash
+pnpm -C Reference/openclaw gateway:dev
+```
+
+### Step 2: Configure the Plugin in Control UI
+
+1. Open http://localhost:18789 in your browser
+2. Navigate to **Plugins > shopify-assistant**
+3. Configure these required fields:
+   - **storeDomain**: Your Shopify store domain (e.g., `your-store.myshopify.com`)
+   - **adminApiToken**: Click "Add Secret" and select SecretRef type (e.g., 1Password, environment variable, or file)
+   - **telegram.to**: Your Telegram chat ID (where messages will be sent)
+   - **timezone**: Your local timezone (e.g., `America/New_York`, `Europe/London`)
+4. Save the configuration
+
+### Step 3: Test the Connection
+
+Verify the plugin can connect to Shopify:
+
+```bash
+openclaw tool shopify.testConnection
+```
+
+Expected response: Connection successful with store name confirmation.
+
+### Step 4: Create Initial Snapshots
+
+Sync your store data for the first time:
+
+```bash
+openclaw tool shopify.syncNow
+```
+
+This downloads orders, products, and inventory data. First sync may take a few minutes for stores with many orders.
+
+### Step 5: Install Cron Jobs
+
+Schedule automated tasks:
+
+```bash
+openclaw tool shopify.installCron --storeKey your-store.myshopify.com --telegramChatId YOUR_TELEGRAM_CHAT_ID
+```
+
+This sets up:
+- Data refresh every 6 hours
+- Daily briefing at your configured time
+- Hourly low stock alert checks
+
+### Step 6: Try Example Questions
+
+Ask these questions in Telegram or via the OpenClaw CLI:
+
+| Question | Expected Response |
+|----------|-------------------|
+| "What were my sales yesterday?" | Yesterday's revenue, order count, and average order value |
+| "Show me top products this week" | Best-selling products from the past 7 days with quantities sold |
+| "Any low stock alerts?" | Products with inventory at or below your threshold |
+| "When was data last refreshed?" | Timestamp of the most recent sync |
+
+All responses include natural language summaries with key metrics highlighted.
+
+---
+
+## Troubleshooting
+
+**Connection fails**: Verify your `storeDomain` includes `.myshopify.com` and your token has the correct scopes.
+
+**No data appearing**: Run `shopify.syncNow` to create the initial snapshot. First sync may take a few minutes for stores with many orders.
+
+**Alerts not sending**: Check that `telegram.to` is set to your chat ID (not the bot token). Use `@userinfobot` on Telegram to find your ID.
+
+**Wrong timezone**: Use IANA timezone names like `America/New_York`, `Europe/London`, or `Asia/Tokyo`.
+
+## Need Help?
+
+Ask OpenClaw: "How do I set up Shopify Assistant?" or "What can the Shopify skill do?"

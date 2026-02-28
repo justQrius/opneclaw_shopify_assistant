@@ -1,0 +1,191 @@
+{
+  "id": "shopify-assistant",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "default": true
+      },
+      "storeDomain": {
+        "type": "string",
+        "description": "Your Shopify store domain (e.g., example.myshopify.com)"
+      },
+      "adminApiVersion": {
+        "type": "string",
+        "default": "2026-01",
+        "description": "Shopify Admin API version to use"
+      },
+      "adminApiToken": {
+        "type": "object",
+        "description": "Shopify Admin API access token (SecretRef)",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": ["env", "file", "exec"]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["source", "provider", "id"]
+      },
+      "webhooks": {
+        "type": "object",
+        "description": "Optional inbound Shopify webhook receiver",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Enable Shopify webhook ingestion endpoint"
+          },
+          "secret": {
+            "type": "object",
+            "description": "Webhook signing secret (SecretRef). Required when webhooks.enabled is true.",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": ["env", "file", "exec"]
+              },
+              "provider": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": ["source", "provider", "id"]
+          },
+          "path": {
+            "type": "string",
+            "default": "/webhooks/shopify",
+            "description": "Webhook route path"
+          }
+        }
+      },
+      "telegram": {
+        "type": "object",
+        "description": "Telegram configuration",
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Telegram chat ID where notifications will be sent"
+          }
+        },
+        "required": ["to"]
+      },
+      "timezone": {
+        "type": "string",
+        "description": "IANA timezone (e.g., America/New_York)"
+      },
+      "refresh": {
+        "type": "object",
+        "description": "Data refresh settings",
+        "properties": {
+          "everyHours": {
+            "type": "number",
+            "default": 6,
+            "minimum": 1,
+            "maximum": 24,
+            "description": "How often to sync data from Shopify"
+          }
+        }
+      },
+      "brief": {
+        "type": "object",
+        "description": "Daily brief settings",
+        "properties": {
+          "atLocalTime": {
+            "type": "string",
+            "default": "09:00",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "description": "Local time for daily brief (HH:MM format)"
+          }
+        }
+      },
+      "alerts": {
+        "type": "object",
+        "description": "Alert settings",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Send proactive alerts for low stock and sales drops"
+          },
+          "lowStockThreshold": {
+            "type": "number",
+            "default": 5,
+            "description": "Alert when inventory drops below this number"
+          }
+        }
+      }
+    },
+    "required": ["storeDomain", "adminApiToken", "telegram", "timezone"]
+  },
+  "uiHints": {
+    "enabled": {
+      "label": "Enabled"
+    },
+    "storeDomain": {
+      "label": "Store Domain",
+      "help": "Your Shopify store domain (e.g., example.myshopify.com)"
+    },
+    "adminApiVersion": {
+      "label": "Admin API Version",
+      "help": "Shopify Admin API version to use",
+      "advanced": true
+    },
+    "adminApiToken": {
+      "label": "Admin API Token",
+      "sensitive": true,
+      "help": "Shopify Admin API access token (from custom app). Use SecretRef format: { source: 'env', provider: 'default', id: 'SHOPIFY_TOKEN' }"
+    },
+    "webhooks.enabled": {
+      "label": "Enable Shopify Webhooks",
+      "help": "Enable inbound Shopify webhook receiver",
+      "advanced": true
+    },
+    "webhooks.secret": {
+      "label": "Shopify Webhook Secret",
+      "sensitive": true,
+      "help": "SecretRef used to verify X-Shopify-Hmac-Sha256 signatures",
+      "advanced": true
+    },
+    "webhooks.path": {
+      "label": "Shopify Webhook Path",
+      "help": "Webhook route path (default: /webhooks/shopify)",
+      "advanced": true
+    },
+    "telegram.to": {
+      "label": "Telegram Chat ID",
+      "help": "Telegram chat ID where notifications will be sent"
+    },
+    "timezone": {
+      "label": "Timezone",
+      "help": "IANA timezone (e.g., America/New_York)"
+    },
+    "refresh.everyHours": {
+      "label": "Refresh Interval (hours)",
+      "help": "How often to sync data from Shopify",
+      "advanced": true
+    },
+    "brief.atLocalTime": {
+      "label": "Daily Brief Time",
+      "help": "Local time for daily brief (HH:MM format)",
+      "advanced": true
+    },
+    "alerts.enabled": {
+      "label": "Enable Alerts",
+      "help": "Send proactive alerts for low stock and sales drops"
+    },
+    "alerts.lowStockThreshold": {
+      "label": "Low Stock Threshold",
+      "help": "Alert when inventory drops below this number",
+      "advanced": true
+    }
+  }
+}

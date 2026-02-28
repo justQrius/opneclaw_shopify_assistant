@@ -1,0 +1,208 @@
+import { describe, expect, it, vi } from "vitest";
+import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
+
+// Import the plugin directly
+const loadPlugin = async () => {
+  const module = await import("./index.js");
+  return module.default;
+};
+
+describe("shopify-assistant plugin", () => {
+  describe("plugin registration", () => {
+    it("should have correct plugin metadata", async () => {
+      const plugin = await loadPlugin();
+      expect(plugin.id).toBe("shopify-assistant");
+      expect(plugin.name).toBe("Shopify Assistant");
+      expect(typeof plugin.register).toBe("function");
+    });
+
+    it("should register shopify.ping tool", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: unknown }> = [];
+      const mockApi = {
+        registerTool: vi.fn((tool) => registeredTools.push(tool)),
+        registerGatewayMethod: vi.fn(),
+        logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
+        config: {},
+        runtime: {},
+        id: "test",
+        name: "Test",
+      } as unknown as OpenClawPluginApi;
+
+      plugin.register(mockApi);
+
+      const pingTool = registeredTools.find((t) => t.name === "shopify.ping");
+      expect(pingTool).toBeDefined();
+    });
+
+    it("should return pong when shopify.ping is executed", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const mockApi = {
+        registerTool: vi.fn((tool) => registeredTools.push(tool)),
+        registerGatewayMethod: vi.fn(),
+        logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
+        config: {},
+        runtime: {},
+        id: "test",
+        name: "Test",
+      } as unknown as OpenClawPluginApi;
+
+      plugin.register(mockApi);
+
+      const pingTool = registeredTools.find((t) => t.name === "shopify.ping");
+      expect(pingTool).toBeDefined();
+
+      if (pingTool) {
+        const result = await pingTool.execute("test-call-id", {});
+        expect(result).toMatchObject({
+          content: [{ type: "text", text: "pong" }],
+          details: { response: "pong" },
+        });
+      }
+    });
+
+    it("should register shopify.testConnection tool", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string }> = [];
+      const mockApi = {
+        registerTool: vi.fn((tool) => registeredTools.push(tool)),
+        registerGatewayMethod: vi.fn(),
+        logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
+        config: {},
+        runtime: {},
+        id: "test",
+        name: "Test",
+      } as unknown as OpenClawPluginApi;
+
+      plugin.register(mockApi);
+
+      const testConnTool = registeredTools.find((t) => t.name === "shopify.testConnection");
+      expect(testConnTool).toBeDefined();
+    });
+  });
+
+  describe("config validation", () => {
+    it("should reject missing storeDomain", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        telegram: { to: "123" },
+        timezone: "America/New_York",
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("storeDomain");
+      }
+    });
+
+    it("should reject invalid storeDomain", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        storeDomain: "invalid-domain",
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        telegram: { to: "123" },
+        timezone: "America/New_York",
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain(".myshopify.com");
+      }
+    });
+
+    it("should reject invalid timezone", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        storeDomain: "test.myshopify.com",
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        telegram: { to: "123" },
+        timezone: "Not/A/Timezone",
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("timezone");
+      }
+    });
+
+    it("should reject invalid brief time format", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        storeDomain: "test.myshopify.com",
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        telegram: { to: "123" },
+        timezone: "America/New_York",
+        brief: { atLocalTime: "invalid" },
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("HH:MM");
+      }
+    });
+
+    it("should reject out of range brief hours", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        storeDomain: "test.myshopify.com",
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        telegram: { to: "123" },
+        timezone: "America/New_York",
+        brief: { atLocalTime: "25:00" },
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("hours");
+      }
+    });
+
+    it("should reject invalid refresh interval", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        storeDomain: "test.myshopify.com",
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        telegram: { to: "123" },
+        timezone: "America/New_York",
+        refresh: { everyHours: 25 },
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("everyHours");
+      }
+    });
+
+    it("should accept valid config", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        storeDomain: "test.myshopify.com",
+        adminApiVersion: "2026-01",
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        telegram: { to: "123" },
+        timezone: "America/New_York",
+        refresh: { everyHours: 6 },
+        brief: { atLocalTime: "09:00" },
+        alerts: { enabled: true, lowStockThreshold: 5 },
+      });
+
+      expect(result.ok).toBe(true);
+    });
+  });
+});
