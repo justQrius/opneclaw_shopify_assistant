@@ -4,7 +4,7 @@ description: Connects to Shopify Admin API to provide store analytics, KPIs, pro
 metadata:
   {
     "openclaw":
-      { "emoji": "🛒", "requires": { "config": ["shopify.storeDomain", "shopify.adminApiToken"] } },
+      { "emoji": "🛒", "requires": { "config": ["shopify-assistant.storeDomain", "shopify-assistant.adminApiToken"] } },
   }
 ---
 
@@ -54,67 +54,72 @@ Before setting up Shopify Assistant, you need:
 
 ### Step 2: Store Your API Token Securely
 
-Using OpenClaw SecretRef:
+Add the token to `~/.openclaw/.env` (created automatically if it doesn't exist):
 
 ```bash
-# Store the token securely (do not paste directly into config)
-openclaw config set-secret shopify.adminApiToken "YOUR_TOKEN_HERE"
+# Add to ~/.openclaw/.env — never commit this file
+SHOPIFY_ADMIN_TOKEN=shpat_your_token_here
 ```
 
-Or configure as a SecretRef in your plugin config.
+OpenClaw automatically loads variables from `~/.openclaw/.env`. You'll reference the variable by name in the plugin config (Step 3).
 
 ### Step 3: Configure the Plugin
 
-Add to your OpenClaw config file (`~/.openclaw/config.yaml`):
+Edit `~/.openclaw/openclaw.json` and add the plugin under `plugins`:
 
-```yaml
-plugins:
-  shopify-assistant:
-    storeDomain: "your-store.myshopify.com"  # Your Shopify domain
-    adminApiToken:
-      source: "env"
-      env: "SHOPIFY_ADMIN_API_TOKEN"
-    telegram:
-      to: "YOUR_TELEGRAM_CHAT_ID"  # Where to send briefings/alerts
-    timezone: "America/New_York"  # Your local timezone (IANA format)
-    refresh:
-      everyHours: 6  # How often to refresh data (default: 6)
-    brief:
-      atLocalTime: "09:00"  # Daily briefing time (default: 09:00)
-    alerts:
-      enabled: true  # Enable low stock alerts (default: true)
-      lowStockThreshold: 5  # Alert when inventory <= 5 (default: 5)
+```json
+{
+  "plugins": {
+    "load": {
+      "paths": ["/path/to/shopify-assistant"]
+    },
+    "entries": {
+      "shopify-assistant": {
+        "enabled": true,
+        "config": {
+          "storeDomain": "your-store.myshopify.com",
+          "adminApiToken": { "source": "env", "provider": "default", "id": "SHOPIFY_ADMIN_TOKEN" },
+          "telegram": { "to": "YOUR_TELEGRAM_CHAT_ID" },
+          "timezone": "America/New_York",
+          "refresh": { "everyHours": 6 },
+          "brief": { "atLocalTime": "09:00" },
+          "alerts": { "enabled": true, "lowStockThreshold": 5 }
+        }
+      }
+    }
+  }
+}
 ```
+
+Key notes:
+- The config file is `~/.openclaw/openclaw.json` (not `config.yaml`)
+- Plugin-specific fields go inside `"config": { ... }`, not at the top level of the entry
+- `adminApiToken` uses `SecretRef` format: `source` is `"env"`, `id` is the env var name from Step 2
+- Replace `/path/to/shopify-assistant` with the actual path to the extension directory
 
 ### Step 4: Test the Connection
 
-Run the connection test to verify everything works:
+Restart the OpenClaw gateway and send a message to your agent:
 
-```bash
-openclaw tool shopify.testConnection
-```
+> "Test my Shopify connection"
 
-You should see a confirmation message if the Shopify API responds successfully.
+The agent will call `shopify.testConnection` and respond with the store name if credentials are correct.
 
 ### Step 5: Create Initial Snapshots
 
-Sync your store data for the first time:
+Send a message to your agent:
 
-```bash
-openclaw tool shopify.syncNow
-```
+> "Sync Shopify data now"
 
-This creates the initial cache of orders, products, and inventory data.
+This triggers `shopify.syncNow` and creates the initial cache of orders, products, and inventory data.
 
 ### Step 6: Schedule Automated Tasks
 
-Install the cron jobs for automatic refreshes and briefings:
+Send a message to your agent:
 
-```bash
-openclaw tool shopify.installCron --storeKey your-store.myshopify.com --telegramChatId YOUR_TELEGRAM_CHAT_ID
-```
+> "Install Shopify cron jobs for your-store.myshopify.com, send alerts to Telegram chat YOUR_TELEGRAM_CHAT_ID"
 
-This schedules:
+This triggers `shopify.installCron` and schedules:
 - Data refresh every 6 hours (configurable)
 - Daily briefing at your configured time
 - Hourly alert checks for low stock
@@ -242,31 +247,25 @@ pnpm -C Reference/openclaw gateway:dev
 
 ### Step 3: Test the Connection
 
-Verify the plugin can connect to Shopify:
+Send a message to your agent in Telegram or the OpenClaw UI:
 
-```bash
-openclaw tool shopify.testConnection
-```
+> "Test my Shopify connection"
 
 Expected response: Connection successful with store name confirmation.
 
 ### Step 4: Create Initial Snapshots
 
-Sync your store data for the first time:
+Send a message to your agent:
 
-```bash
-openclaw tool shopify.syncNow
-```
+> "Sync Shopify data now"
 
 This downloads orders, products, and inventory data. First sync may take a few minutes for stores with many orders.
 
 ### Step 5: Install Cron Jobs
 
-Schedule automated tasks:
+Send a message to your agent:
 
-```bash
-openclaw tool shopify.installCron --storeKey your-store.myshopify.com --telegramChatId YOUR_TELEGRAM_CHAT_ID
-```
+> "Install Shopify cron jobs for your-store.myshopify.com, send to Telegram chat YOUR_TELEGRAM_CHAT_ID"
 
 This sets up:
 - Data refresh every 6 hours

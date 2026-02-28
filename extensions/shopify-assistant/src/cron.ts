@@ -1,6 +1,6 @@
 import * as path from "node:path";
 
-import { sanitizeError } from "./audit.js";
+import { isValidTimezone, parseLocalTimeHHMM, toSafeErrorMessage } from "./utils.js";
 import {
   ensureStorageLayout,
   readJsonFile,
@@ -109,28 +109,6 @@ async function loadCallGatewayTool(): Promise<CallGatewayTool> {
   throw new Error(
     "Unable to load gateway caller (callGatewayTool). Build OpenClaw first, or run from a dev environment with src available.",
   );
-}
-
-function toSafeErrorMessage(err: unknown): string {
-  return sanitizeError(err) ?? (err instanceof Error ? err.message : "Unknown error");
-}
-
-function isValidTimezone(timezone: string): boolean {
-  try {
-    Intl.DateTimeFormat(undefined, { timeZone: timezone }).format();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function parseLocalTimeHHMM(value: string): { hh: number; mm: number } | null {
-  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
-  if (!m) return null;
-  const hh = Number(m[1]);
-  const mm = Number(m[2]);
-  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return null;
-  return { hh, mm };
 }
 
 type CronInstallState = {

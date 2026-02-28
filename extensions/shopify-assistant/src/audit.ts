@@ -4,7 +4,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, appendFile, stat, rename, readFile, writeFile } from "node:fs/promises";
+import { mkdir, appendFile, stat, rename, readFile } from "node:fs/promises";
 import * as path from "node:path";
 import type { StorageLayout } from "./storage.js";
 import { isSecretLike, redactSecret } from "./secrets.js";
@@ -192,11 +192,6 @@ export async function readAuditEvents(
   const limit = options?.limit ?? 1000;
 
   try {
-    const files = await readFile(layout.auditDir, "utf-8").then(
-      () => [],
-      () => []
-    );
-
     // List audit files
     const { readdir } = await import("node:fs/promises");
     const allFiles = await readdir(layout.auditDir).catch(() => [] as string[]);

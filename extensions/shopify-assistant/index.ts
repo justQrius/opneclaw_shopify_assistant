@@ -4,20 +4,13 @@ import { dailyBriefTool } from "./src/brief.js";
 import { installCronTool } from "./src/cron.js";
 import { queryTool } from "./src/query.js";
 import { resolveSecretRef } from "./src/secrets.js";
+import { statusTool } from "./src/status.js";
 import { syncNowTool } from "./src/sync.js";
+import { toSafeErrorMessage } from "./src/utils.js";
 
 type TestConnectionDetails =
   | { ok: true; shop: string; apiVersion: string }
   | { ok: false; error: string; apiVersion?: string };
-
-function toSafeErrorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  try {
-    return JSON.stringify(err);
-  } catch {
-    return String(err);
-  }
-}
 
 export interface ShopifyConfig {
   enabled?: boolean;
@@ -56,6 +49,23 @@ export function validateConfig(
     Intl.DateTimeFormat(undefined, { timeZone: c.timezone }).format();
   } catch {
     return { ok: false, error: `Invalid IANA timezone: ${c.timezone}` };
+  }
+
+  // Validate adminApiToken
+  if (!c.adminApiToken || typeof c.adminApiToken !== "object") {
+    return { ok: false, error: "adminApiToken is required" };
+  }
+  const token = c.adminApiToken as Record<string, unknown>;
+  if (typeof token.source !== "string" || !token.source.trim()) {
+    return { ok: false, error: "adminApiToken.source is required" };
+  }
+  if (typeof token.id !== "string" || !token.id.trim()) {
+    return { ok: false, error: "adminApiToken.id is required" };
+  }
+
+  // Validate telegram.to
+  if (!c.telegram?.to || typeof c.telegram.to !== "string" || !c.telegram.to.trim()) {
+    return { ok: false, error: "telegram.to is required" };
   }
 
   // Validate brief.atLocalTime (if provided)
@@ -234,8 +244,8 @@ const plugin = {
       label: syncNowTool.label,
       description: syncNowTool.description,
       parameters: syncNowTool.parameters,
-      async execute(_toolCallId: string, params: unknown) {
-        return syncNowTool.execute(params as Parameters<typeof syncNowTool.execute>[0], {
+      async execute(args: unknown) {
+        return syncNowTool.execute(args as Parameters<typeof syncNowTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
       },
@@ -246,8 +256,8 @@ const plugin = {
       label: dailyBriefTool.label,
       description: dailyBriefTool.description,
       parameters: dailyBriefTool.parameters,
-      async execute(_toolCallId: string, params: unknown) {
-        return dailyBriefTool.execute(params as Parameters<typeof dailyBriefTool.execute>[0], {
+      async execute(args: unknown) {
+        return dailyBriefTool.execute(args as Parameters<typeof dailyBriefTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
       },
@@ -257,8 +267,8 @@ const plugin = {
       label: evaluateAlertsTool.label,
       description: evaluateAlertsTool.description,
       parameters: evaluateAlertsTool.parameters,
-      async execute(_toolCallId: string, params: unknown) {
-        return evaluateAlertsTool.execute(params as Parameters<typeof evaluateAlertsTool.execute>[0], {
+      async execute(args: unknown) {
+        return evaluateAlertsTool.execute(args as Parameters<typeof evaluateAlertsTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
       },
@@ -268,8 +278,19 @@ const plugin = {
       label: queryTool.label,
       description: queryTool.description,
       parameters: queryTool.parameters,
-      async execute(_toolCallId: string, params: unknown) {
-        return queryTool.execute(params as Parameters<typeof queryTool.execute>[0], {
+      async execute(args: unknown) {
+        return queryTool.execute(args as Parameters<typeof queryTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: statusTool.name,
+      label: statusTool.label,
+      description: statusTool.description,
+      parameters: statusTool.parameters,
+      async execute(args: unknown) {
+        return statusTool.execute(args as Parameters<typeof statusTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
       },

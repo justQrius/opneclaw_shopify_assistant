@@ -32,7 +32,7 @@
             "type": "string"
           }
         },
-        "required": ["source", "provider", "id"]
+        "required": ["source", "id"]
       },
       "webhooks": {
         "type": "object",
@@ -58,7 +58,7 @@
                 "type": "string"
               }
             },
-            "required": ["source", "provider", "id"]
+            "required": ["source", "id"]
           },
           "path": {
             "type": "string",

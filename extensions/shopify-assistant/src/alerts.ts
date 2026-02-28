@@ -8,6 +8,16 @@ import type {
   SnapshotsContainer,
 } from "./snapshots.js";
 import { ensureStorageLayout, readJsonFile, resolveStateDir, withLock, writeJsonFile } from "./storage.js";
+import {
+  addDaysIsoDate,
+  formatDateInTimeZone,
+  formatInt,
+  formatMoney,
+  formatVariantName,
+  isValidTimezone,
+  pickKpiForDate,
+  safeArray,
+} from "./utils.js";
 
 type ToolContext = {
   pluginConfig?: unknown;
@@ -56,15 +66,6 @@ const ALERT_STATE_FILENAME = "alert-state.json";
 
 const DEFAULT_LOW_STOCK_THRESHOLD = 5;
 const DEDUPE_WINDOW_MS = 12 * 60 * 60 * 1000;
-
-function isValidTimezone(timezone: string): boolean {
-  try {
-    Intl.DateTimeFormat(undefined, { timeZone: timezone }).format();
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function parseConfig(
   raw: unknown
@@ -116,33 +117,6 @@ function parseConfig(
   };
 }
 
-function formatDateInTimeZone(date: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-
-  const y = parts.find((p) => p.type === "year")?.value;
-  const m = parts.find((p) => p.type === "month")?.value;
-  const d = parts.find((p) => p.type === "day")?.value;
-  if (!y || !m || !d) return date.toISOString().slice(0, 10);
-  return `${y}-${m}-${d}`;
-}
-
-function addDaysIsoDate(isoDate: string, deltaDays: number): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
-  const [yStr, moStr, dStr] = isoDate.split("-");
-  const y = Number.parseInt(yStr, 10);
-  const mo = Number.parseInt(moStr, 10);
-  const d = Number.parseInt(dStr, 10);
-  if (!Number.isFinite(y) || !Number.isFinite(mo) || !Number.isFinite(d)) return isoDate;
-  const baseMs = Date.UTC(y, mo - 1, d);
-  const next = new Date(baseMs + deltaDays * 24 * 60 * 60 * 1000);
-  return next.toISOString().slice(0, 10);
-}
-
 function parseIsoMs(iso: string | undefined): number | null {
   if (typeof iso !== "string" || !iso.trim()) return null;
   const ms = Date.parse(iso);
@@ -153,49 +127,6 @@ function isDeduped(lastAlertIso: string | undefined, nowMs: number): boolean {
   const lastMs = parseIsoMs(lastAlertIso);
   if (lastMs === null) return false;
   return nowMs - lastMs < DEDUPE_WINDOW_MS;
-}
-
-function safeArray<T>(value: unknown): T[] {
-  return Array.isArray(value) ? (value as T[]) : [];
-}
-
-function pickKpiForDate(dailyKpis: DailyKpiSnapshot[], date: string): DailyKpiSnapshot | null {
-  const matches = dailyKpis.filter((d) => d?.date === date);
-  if (matches.length === 0) return null;
-  matches.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
-  return matches[0] ?? null;
-}
-
-function formatInt(value: number): string {
-  if (!Number.isFinite(value)) return "0";
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value);
-}
-
-function formatMoney(amount: number, currencyCode: string): string {
-  const safeAmount = Number.isFinite(amount) ? amount : 0;
-  const cc = typeof currencyCode === "string" ? currencyCode.trim().toUpperCase() : "";
-  if (/^[A-Z]{3}$/.test(cc)) {
-    try {
-      return new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: cc,
-        currencyDisplay: "narrowSymbol",
-        maximumFractionDigits: 2,
-      }).format(safeAmount);
-    } catch {
-      // fall through
-    }
-  }
-  const base = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
-    safeAmount
-  );
-  return cc ? `${base} ${cc}` : base;
-}
-
-function formatVariantName(v: Pick<InventoryWatchSnapshot, "productTitle" | "variantTitle">): string {
-  const product = (v.productTitle || "(unknown)").trim();
-  const variant = (v.variantTitle || "").trim();
-  return variant && variant !== "Default Title" ? `${product} — ${variant}` : product;
 }
 
 function buildLowStockAlert(params: {

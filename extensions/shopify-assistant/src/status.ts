@@ -2,7 +2,13 @@ import * as path from "node:path";
 
 import type { SecretRef } from "openclaw/plugin-sdk";
 
-import { sanitizeError } from "./audit.js";
+import {
+  isMetaStale,
+  isValidTimezone,
+  parseLocalTimeHHMM,
+  safeArray,
+  toSafeErrorMessage,
+} from "./utils.js";
 import { createShopifyClient, ShopifyClientError } from "./client.js";
 import { resolveSecretRef } from "./secrets.js";
 import type { InventoryWatchSnapshot, SnapshotMeta, SnapshotsContainer } from "./snapshots.js";
@@ -69,28 +75,6 @@ const META_FILENAME = "meta.json";
 const SNAPSHOT_LATEST_FILENAME = "latest.json";
 
 const CRON_STATE_FILENAMES = ["cron-jobs.json", "cron-state.json"] as const;
-
-function toSafeErrorMessage(err: unknown): string {
-  return sanitizeError(err) ?? (err instanceof Error ? err.message : "Unknown error");
-}
-
-function isValidTimezone(timezone: string): boolean {
-  try {
-    Intl.DateTimeFormat(undefined, { timeZone: timezone }).format();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function parseLocalTimeHHMM(value: string): { hh: number; mm: number } | null {
-  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
-  if (!m) return null;
-  const hh = Number(m[1]);
-  const mm = Number(m[2]);
-  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return null;
-  return { hh, mm };
-}
 
 function parseConfig(raw: unknown):
   | {
@@ -173,10 +157,6 @@ function parseConfig(raw: unknown):
   };
 }
 
-function safeArray<T>(value: unknown): T[] {
-  return Array.isArray(value) ? (value as T[]) : [];
-}
-
 function formatUtcTimestamp(iso: string | undefined): string {
   if (typeof iso !== "string" || !iso.trim()) return "n/a";
   const ms = Date.parse(iso);
@@ -205,13 +185,6 @@ function formatRelative(targetMs: number | null, nowMs: number): string {
   if (age === "n/a") return "";
   if (age === "just now") return delta >= 0 ? "(soon)" : "(just now)";
   return delta >= 0 ? `(in ${age})` : `(${age} ago)`;
-}
-
-function isStale(meta: SnapshotMeta | null, refreshEveryHours: number, nowMs: number): boolean {
-  if (!meta?.asOf) return true;
-  const asOfMs = Date.parse(meta.asOf);
-  if (!Number.isFinite(asOfMs)) return true;
-  return nowMs - asOfMs > refreshEveryHours * 2 * 60 * 60 * 1000;
 }
 
 function nextScheduledFromInterval(lastMs: number | null, everyHours: number, nowMs: number): number | null {
@@ -298,7 +271,7 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
   const asOfMsSafe = Number.isFinite(asOfMs) ? asOfMs : null;
   const dataAgeMs = asOfMsSafe === null ? null : Math.max(0, nowMs - asOfMsSafe);
 
-  const stale = isStale(meta ?? null, parsed.refreshEveryHours, nowMs);
+  const stale = isMetaStale(meta ?? null, parsed.refreshEveryHours, nowMs);
 
   const nextScheduledMs = nextScheduledFromInterval(lastSyncMsSafe, parsed.refreshEveryHours, nowMs);
 

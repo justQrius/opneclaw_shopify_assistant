@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import type { SecretRef } from "openclaw/plugin-sdk";
-import { createAuditLogger, sanitizeError } from "./audit.js";
+import { createAuditLogger } from "./audit.js";
 import {
   createShopifyClient,
   ShopifyClientError,
@@ -18,6 +18,12 @@ import {
   validateNoPII,
 } from "./snapshots.js";
 import { ensureStorageLayout, readJsonFile, withLock, writeJsonFile } from "./storage.js";
+import {
+  formatDateInTimeZone,
+  isMetaStale,
+  isValidTimezone,
+  toSafeErrorMessage,
+} from "./utils.js";
 
 type ToolContext = {
   pluginConfig?: unknown;
@@ -58,19 +64,6 @@ const ORDERS_WINDOW_DAYS = 14;
 
 const META_FILENAME = "meta.json";
 const SNAPSHOT_LATEST_FILENAME = "latest.json";
-
-function toSafeErrorMessage(err: unknown): string {
-  return sanitizeError(err) ?? (err instanceof Error ? err.message : "Unknown error");
-}
-
-function isValidTimezone(timezone: string): boolean {
-  try {
-    Intl.DateTimeFormat(undefined, { timeZone: timezone }).format();
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function parseConfig(
   raw: unknown
@@ -125,22 +118,6 @@ function parseConfig(
   };
 }
 
-function formatDateInTimeZone(date: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-
-  const y = parts.find((p) => p.type === "year")?.value;
-  const m = parts.find((p) => p.type === "month")?.value;
-  const d = parts.find((p) => p.type === "day")?.value;
-
-  if (!y || !m || !d) return date.toISOString().slice(0, 10);
-  return `${y}-${m}-${d}`;
-}
-
 function parseMoneyAmount(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string") {
@@ -148,13 +125,6 @@ function parseMoneyAmount(value: unknown): number {
     return Number.isFinite(n) ? n : 0;
   }
   return 0;
-}
-
-function isMetaStale(meta: SnapshotMeta | null, refreshEveryHours: number, nowMs: number): boolean {
-  if (!meta?.asOf) return true;
-  const asOfMs = Date.parse(meta.asOf);
-  if (!Number.isFinite(asOfMs)) return true;
-  return nowMs - asOfMs > refreshEveryHours * 2 * 60 * 60 * 1000;
 }
 
 const QUERY_TEST_CONNECTION = `

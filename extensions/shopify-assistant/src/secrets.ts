@@ -96,7 +96,7 @@ export async function resolveSecretRef(
   }
 
   const source = assertNonEmptyString(ref.source, "source", ref);
-  const provider = assertNonEmptyString(ref.provider, "provider", ref);
+  const provider = typeof ref.provider === "string" && ref.provider.trim() ? ref.provider.trim() : "default";
   const id = assertNonEmptyString(ref.id, "id", ref);
 
   switch (source) {
