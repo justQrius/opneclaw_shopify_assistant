@@ -132,6 +132,29 @@ Key notes:
 - `adminApiToken` uses `SecretRef` format: `source` is `"env"`, `id` is the env var name from Step 2
 - Replace `/path/to/shopify-assistant` with the actual path to the extension directory
 
+### Step 3b: Allow Plugin Tools in the Agent
+
+> **Critical — without this step, the agent won't use any Shopify tools.** OpenClaw's tool allowlist is a security whitelist. Plugins are loaded but their tools are blocked from the agent by default until explicitly allowed. This is by design — a plugin can't grant itself agent access just by being installed.
+
+Add `"group:plugins"` to `tools.allow` in `~/.openclaw/openclaw.json`:
+
+```json
+{
+  "tools": {
+    "allow": [
+      "group:fs",
+      "group:runtime",
+      "group:web",
+      "group:plugins"
+    ]
+  }
+}
+```
+
+If you already have a `tools.allow` array, just append `"group:plugins"` to it. This single entry allows all installed plugin tools — including any new tools added to this plugin in future updates — so you never need to update the allowlist again.
+
+> **What happens without it:** The agent can't call `shopify.testConnection`, `shopify.query`, etc. Instead it improvises using its own reasoning and other tools (file reads, web search), producing plausible-looking but incorrect responses about your store.
+
 ### Step 4: Test the Connection
 
 Restart the OpenClaw gateway and send a message to your agent:
@@ -323,6 +346,8 @@ All responses include natural language summaries with key metrics highlighted.
 ---
 
 ## Troubleshooting
+
+**Agent gives a generic response instead of calling Shopify tools**: The Shopify tools are not in the agent's tool allowlist. Add `"group:plugins"` to `tools.allow` in `~/.openclaw/openclaw.json` (see Step 3b). The symptom is the agent responding with its own analysis ("I found your token in .env...") instead of actually calling `shopify.testConnection` or `shopify.query`.
 
 **"Invalid API key or access token" (401)**: Your token is wrong or expired. Common causes:
 - You put the **Client Secret** (`shpss_...`) in the env instead of the access token (`shpat_...`) — these look similar but are completely different things
