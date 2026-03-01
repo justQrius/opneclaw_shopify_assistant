@@ -39,18 +39,53 @@ Before setting up Shopify Assistant, you need:
 
 ## Setup Steps
 
-### Step 1: Create a Shopify Custom App
+### Step 1: Get a Shopify Admin API Access Token
 
-1. Log into your Shopify admin panel
-2. Go to Settings → Apps and sales channels → Develop apps
-3. Click "Create an app" and name it "OpenClaw Assistant"
-4. Click "Configure Admin API scopes"
-5. Enable these scopes:
+> **Important — Shopify changed their app platform.** The old "Develop apps" section inside store settings now redirects to [dev.shopify.com](https://dev.shopify.com). Apps created there only show a **Client ID** and **Client Secret** (`shpss_...`) — neither of these is the Admin API access token. You need to complete a one-time OAuth exchange to get the actual access token (`shpat_...`).
+
+#### 1a. Create the app in dev.shopify.com
+
+1. Go to [dev.shopify.com](https://dev.shopify.com) and create an app (or use an existing one)
+2. In the app settings, go to **Configuration** and set the required Admin API scopes:
    - `read_orders`
    - `read_products`
    - `read_inventory`
-6. Save and click "Install app" to get your Admin API access token
-7. Copy the token (starts with `shpat_` or `shpca_`)
+3. Add `https://localhost` as an allowed redirect URI (exact spelling, no trailing slash)
+4. Save. Note your **Client ID** and **Client Secret** (`shpss_...`) from the Credentials tab
+
+#### 1b. Do a one-time OAuth exchange to get the access token
+
+**Step 1 — Open this URL in your browser** (replace `CLIENT_ID` and `YOUR_STORE`):
+
+```
+https://admin.shopify.com/store/YOUR_STORE/oauth/authorize?client_id=CLIENT_ID&scope=read_products,read_orders,read_inventory&redirect_uri=https://localhost&state=abc123&grant_options[]=offline
+```
+
+Approve the installation. The browser will fail to load `https://localhost` — that's expected. Copy the full URL from the address bar, it will look like:
+
+```
+https://localhost/?code=XXXXXXXXXXXXXXXX&hmac=...&shop=your-store.myshopify.com&state=abc123
+```
+
+**Step 2 — Exchange the code for an access token** (run in terminal, replace the three values):
+
+```bash
+curl -s -X POST "https://YOUR_STORE.myshopify.com/admin/oauth/access_token" \
+  -H "Content-Type: application/json" \
+  -d '{"client_id":"CLIENT_ID","client_secret":"shpss_YOUR_SECRET","code":"CODE_FROM_URL"}'
+```
+
+The response will be:
+
+```json
+{"access_token":"shpat_xxxxxxxxxxxxxxxxxxxx","scope":"read_orders,read_products,read_inventory"}
+```
+
+**Step 3 — Save the token** (`shpat_...`) — this is your Admin API access token. The code is single-use and expires in minutes, so complete the curl step right after getting the code.
+
+> **Token type cheatsheet:**
+> - `shpss_...` = Client Secret (OAuth credential) — **not** an access token, do not use this
+> - `shpat_...` = Admin API Access Token — this is what the plugin needs
 
 ### Step 2: Store Your API Token Securely
 
@@ -58,10 +93,10 @@ Add the token to `~/.openclaw/.env` (created automatically if it doesn't exist):
 
 ```bash
 # Add to ~/.openclaw/.env — never commit this file
-SHOPIFY_ADMIN_TOKEN=shpat_your_token_here
+SHOPIFY_ADMIN_TOKEN=shpat_your_token_here   # from Step 1b
 ```
 
-OpenClaw automatically loads variables from `~/.openclaw/.env`. You'll reference the variable by name in the plugin config (Step 3).
+OpenClaw automatically loads variables from `~/.openclaw/.env` at startup. You reference the variable by name (`SHOPIFY_ADMIN_TOKEN`) in the plugin config (Step 3). After editing this file, restart the gateway: `systemctl --user restart openclaw-gateway.service`
 
 ### Step 3: Configure the Plugin
 
@@ -289,13 +324,22 @@ All responses include natural language summaries with key metrics highlighted.
 
 ## Troubleshooting
 
-**Connection fails**: Verify your `storeDomain` includes `.myshopify.com` and your token has the correct scopes.
+**"Invalid API key or access token" (401)**: Your token is wrong or expired. Common causes:
+- You put the **Client Secret** (`shpss_...`) in the env instead of the access token (`shpat_...`) — these look similar but are completely different things
+- You copied the token from the dev.shopify.com Credentials tab — that page only shows Client ID and Client Secret, never the access token
+- The token was rotated in the Shopify app settings — if rotated, you need to redo the OAuth exchange (Step 1b) to get a new one
+
+**Connection fails with config error**: Verify your `storeDomain` includes `.myshopify.com` and the env var name in your config matches what you set in `~/.openclaw/.env` (default: `SHOPIFY_ADMIN_TOKEN`).
+
+**OAuth code expired or "invalid_request"**: The OAuth code from Step 1b is single-use and expires in ~10 minutes. If the curl exchange fails, redo the browser OAuth step to get a fresh code.
 
 **No data appearing**: Run `shopify.syncNow` to create the initial snapshot. First sync may take a few minutes for stores with many orders.
 
 **Alerts not sending**: Check that `telegram.to` is set to your chat ID (not the bot token). Use `@userinfobot` on Telegram to find your ID.
 
 **Wrong timezone**: Use IANA timezone names like `America/New_York`, `Europe/London`, or `Asia/Tokyo`.
+
+**Gateway not picking up a new token**: After updating `~/.openclaw/.env`, restart the gateway: `systemctl --user restart openclaw-gateway.service`
 
 ## Need Help?
 

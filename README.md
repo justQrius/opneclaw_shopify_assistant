@@ -11,22 +11,28 @@ AI-powered business intelligence for Shopify store owners via OpenClaw.
 
 ## Quick Start
 
-1. Create a [Shopify custom app](https://shopify.dev/docs/apps/build/cli-for-apps) with scopes: `read_orders`, `read_products`, `read_inventory`
+1. Get a Shopify Admin API access token — see [SKILL.md](extensions/shopify-assistant/SKILL.md) Step 1 for the full process (Shopify now uses dev.shopify.com which requires a one-time OAuth exchange)
 2. Install this extension in your OpenClaw `extensions/` directory
-3. Configure in `~/.openclaw/config.yaml`:
+3. Add the token to `~/.openclaw/.env`:
 
-```yaml
-plugins:
-  shopify-assistant:
-    enabled: true
-    storeDomain: "your-store.myshopify.com"
-    adminApiToken:
-      source: "env"
-      provider: "default"
-      id: "SHOPIFY_TOKEN"
-    telegram:
-      to: "YOUR_CHAT_ID"
-    timezone: "America/New_York"
+```bash
+SHOPIFY_ADMIN_TOKEN=shpat_your_token_here
+```
+
+4. Configure in `~/.openclaw/openclaw.json` under `plugins.entries`:
+
+```json
+{
+  "shopify-assistant": {
+    "enabled": true,
+    "config": {
+      "storeDomain": "your-store.myshopify.com",
+      "adminApiToken": { "source": "env", "provider": "default", "id": "SHOPIFY_ADMIN_TOKEN" },
+      "telegram": { "to": "YOUR_CHAT_ID" },
+      "timezone": "America/New_York"
+    }
+  }
+}
 ```
 
 4. Test connection: `openclaw tool shopify.testConnection`
