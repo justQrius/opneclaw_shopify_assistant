@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import * as path from "node:path";
 
 import { isValidTimezone, parseLocalTimeHHMM, toSafeErrorMessage } from "./utils.js";
@@ -87,28 +88,134 @@ type CallGatewayTool = <T = unknown>(
   params?: unknown,
 ) => Promise<T>;
 
-async function loadCallGatewayTool(): Promise<CallGatewayTool> {
-  const baseUrl = new URL(import.meta.url);
-  const candidates: URL[] = [
-    new URL("../../../dist/agents/tools/gateway.js", baseUrl),
-    new URL("../../../src/agents/tools/gateway.ts", baseUrl),
-  ];
+async function callGatewayDirect<T = unknown>(
+  method: string,
+  opts: GatewayCallOptions,
+  params?: unknown,
+): Promise<T> {
+  const port = process.env.OPENCLAW_GATEWAY_PORT ?? "18789";
+  const token = opts.gatewayToken ?? process.env.OPENCLAW_GATEWAY_TOKEN;
+  const url = opts.gatewayUrl ?? `ws://127.0.0.1:${port}`;
+  const timeoutMs = opts.timeoutMs ?? 15_000;
 
-  for (const candidate of candidates) {
-    try {
-      // Note: keep this as a computed import() so TS doesn't require the module at typecheck time.
-      const mod = (await import(candidate.href)) as { callGatewayTool?: unknown };
-      if (typeof mod.callGatewayTool === "function") {
-        return mod.callGatewayTool as CallGatewayTool;
-      }
-    } catch {
-      // keep trying
-    }
+  // Use Node.js 22+ built-in WebSocket (no ws package needed).
+  type MinimalWS = {
+    send(data: string): void;
+    close(): void;
+    onmessage: ((evt: { data: unknown }) => void) | null;
+    onerror: ((evt: unknown) => void) | null;
+    onclose: (() => void) | null;
+  };
+  const WS = (globalThis as Record<string, unknown>)["WebSocket"] as
+    | (new (url: string) => MinimalWS)
+    | undefined;
+  if (typeof WS !== "function") {
+    throw new Error(
+      "globalThis.WebSocket is not available. This plugin requires Node.js 22+ with built-in WebSocket support.",
+    );
   }
 
-  throw new Error(
-    "Unable to load gateway caller (callGatewayTool). Build OpenClaw first, or run from a dev environment with src available.",
-  );
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const done = (err?: Error, value?: T): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        ws.close();
+      } catch {
+        // ignore close errors
+      }
+      if (err) reject(err);
+      else resolve(value as T);
+    };
+
+    const timer = setTimeout(
+      () => done(new Error(`Gateway call timed out after ${timeoutMs}ms (method=${method})`)),
+      timeoutMs,
+    );
+
+    type PendingCb = (frame: {
+      ok: boolean;
+      payload?: unknown;
+      error?: { message?: string };
+    }) => void;
+    const pending = new Map<string, PendingCb>();
+
+    const sendReq = (reqMethod: string, reqParams?: unknown): Promise<unknown> => {
+      const id = randomUUID();
+      return new Promise<unknown>((res, rej) => {
+        pending.set(id, (frame) => {
+          if (frame.ok) res(frame.payload);
+          else rej(new Error(frame.error?.message ?? "gateway RPC error"));
+        });
+        ws.send(JSON.stringify({ type: "req", id, method: reqMethod, params: reqParams }));
+      });
+    };
+
+    const ws = new WS(url);
+
+    ws.onmessage = (evt: { data: unknown }) => {
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(
+          typeof evt.data === "string" ? evt.data : String(evt.data),
+        ) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+
+      // Server sends connect.challenge event first; respond with connect request.
+      if (msg["type"] === "event" && msg["event"] === "connect.challenge") {
+        void (async () => {
+          try {
+            await sendReq("connect", {
+              minProtocol: 1,
+              maxProtocol: 99,
+              client: {
+                id: "shopify-assistant-plugin",
+                version: "dev",
+                platform: process.platform,
+                mode: "backend",
+              },
+              caps: [],
+              auth: token ? { token } : undefined,
+              role: "operator",
+              scopes: ["operator.admin"],
+            });
+            const result = await sendReq(method, params);
+            done(undefined, result as T);
+          } catch (err) {
+            done(err instanceof Error ? err : new Error(String(err)));
+          }
+        })();
+        return;
+      }
+
+      // Route response frames back to their pending callbacks.
+      if (msg["type"] === "res" && typeof msg["id"] === "string") {
+        const cb = pending.get(msg["id"]);
+        if (cb) {
+          pending.delete(msg["id"]);
+          cb(msg as { ok: boolean; payload?: unknown; error?: { message?: string } });
+        }
+      }
+    };
+
+    ws.onerror = (evt: unknown) => {
+      const errMsg =
+        typeof evt === "object" && evt !== null && "message" in evt
+          ? String((evt as { message: unknown }).message)
+          : String(evt);
+      done(new Error(`Gateway WebSocket error: ${errMsg}`));
+    };
+
+    ws.onclose = () => {
+      if (!settled) {
+        done(new Error("Gateway connection closed before request completed"));
+      }
+    };
+  });
 }
 
 type CronInstallState = {
@@ -366,7 +473,7 @@ export const installCronTool = {
       const layout = await ensureStorageLayout(storeKey, { stateDir });
       const statePath = path.join(layout.baseDir, "cron-state.json");
 
-      const callGatewayTool = await loadCallGatewayTool();
+      const callGatewayTool = callGatewayDirect;
       const names = buildJobNames(storeKey);
       const jobs = buildJobs({
         storeKey,
