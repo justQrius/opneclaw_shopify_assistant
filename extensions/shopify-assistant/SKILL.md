@@ -10,7 +10,11 @@ metadata:
 
 # Shopify Assistant
 
-Connect your Shopify store to OpenClaw and get sales analytics, inventory insights, and automated alerts delivered to Telegram. No coding required, just a custom Shopify app and your Telegram chat ID.
+Connect your Shopify store to OpenClaw and get sales analytics, inventory insights, and automated alerts delivered to Telegram.
+
+> **Setup mode:** This guide covers the **developer/self-hosted** setup — intended for technical users deploying their own OpenClaw instance. It requires manually obtaining a Shopify API token via an OAuth exchange.
+>
+> For a **production SaaS deployment** where non-technical clients onboard themselves via a "Connect Shopify" button, see [PRODUCTION.md](../../PRODUCTION.md).
 
 ## Overview
 

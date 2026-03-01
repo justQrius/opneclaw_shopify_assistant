@@ -41,7 +41,8 @@ SHOPIFY_ADMIN_TOKEN=shpat_your_token_here
 
 ## Documentation
 
-See [SKILL.md](extensions/shopify-assistant/SKILL.md) for full setup instructions.
+- [SKILL.md](extensions/shopify-assistant/SKILL.md) — Developer/self-hosted setup guide
+- [PRODUCTION.md](PRODUCTION.md) — Production SaaS deployment: client onboarding flow, OAuth automation, cloud architecture, and what needs to be built for non-technical end users
 
 ## Project Structure
 

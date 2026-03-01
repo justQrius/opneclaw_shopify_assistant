@@ -1,0 +1,247 @@
+# Production Deployment Guide
+
+This document covers what is required to take the Shopify Assistant from a developer
+self-setup to a production SaaS service where non-technical Shopify store owners
+can onboard themselves in minutes.
+
+---
+
+## Current State vs. Production Target
+
+| | Current (Developer Setup) | Production Target |
+|---|---|---|
+| Token acquisition | Manual OAuth via browser + curl | "Connect Shopify" button — automatic |
+| Agent configuration | Manual edits to openclaw.json | Auto-provisioned per tenant |
+| Tool allowlist | Manual `group:plugins` entry | Bundled in deployment template |
+| Client skill level required | Developer | Any Shopify store owner |
+| Time to first value | 30–60 min | Under 5 min |
+
+---
+
+## Production Onboarding Flow (Target)
+
+This is what the client experience should look like:
+
+```
+1. Client visits your website → signs up → enters their store URL
+   (e.g. cleveruseful.myshopify.com)
+
+2. Client clicks "Connect Shopify"
+   → Redirected to Shopify's standard OAuth permission screen
+   → Sees plain-English list of what your app will access
+     (orders, products, inventory — no technical jargon)
+   → Clicks "Install app" (one click, familiar Shopify UI)
+
+3. Shopify redirects back to your callback URL with a code
+   → Your backend exchanges the code for an access token (shpat_...)
+   → Token stored securely per-tenant (never shown to client)
+
+4. Agent auto-provisioned and deployed for the client
+   → openclaw.json generated from template with their store domain + token
+   → group:plugins already in tools.allow in the template
+   → Cron jobs installed automatically
+
+5. Client receives Telegram message:
+   "Your Shopify Assistant is ready! Your store cleveruseful is connected.
+    Ask me anything about your sales, inventory, or top products."
+```
+
+No curl commands. No dev dashboards. No token copying.
+
+---
+
+## What Needs to Be Built
+
+### 1. Onboarding Web App
+
+A minimal web service with these endpoints:
+
+```
+GET  /connect                  → Shows "Enter your store URL" form
+GET  /connect/shopify?shop=... → Builds OAuth URL, redirects to Shopify
+GET  /callback                 → Receives code from Shopify, exchanges for token,
+                                  triggers agent provisioning
+GET  /status/:tenantId         → Shows connection status (connected / error)
+```
+
+The OAuth URL your backend constructs:
+```
+https://{shop}.myshopify.com/admin/oauth/authorize
+  ?client_id={CLIENT_ID}
+  &scope=read_orders,read_products,read_inventory,read_customers
+  &redirect_uri=https://yourservice.com/callback
+  &state={random_csrf_token}
+  &grant_options[]=offline
+```
+
+`grant_options[]=offline` is critical — it gives a permanent token that doesn't
+expire. Without it you get an online token tied to the user's session.
+
+The token exchange your backend does (same curl we did manually, but automated):
+```
+POST https://{shop}.myshopify.com/admin/oauth/access_token
+{ client_id, client_secret, code }
+→ { access_token: "shpat_...", scope: "..." }
+```
+
+Your Shopify app credentials (already created in dev.shopify.com):
+- Client ID: `45312e2a6e2d2b067dbeb0a2ddf5e17e`
+- Client Secret: in your `.env` as `shpss_...`
+
+> **Security:** Validate the `hmac` parameter on the callback to verify the request
+> genuinely came from Shopify before exchanging the code. Shopify documents this
+> verification process in their OAuth guide.
+
+### 2. Agent Provisioning Service
+
+When a callback succeeds, your backend needs to:
+
+1. Store the token securely (encrypted at rest, per-tenant)
+2. Generate an `openclaw.json` from a template for this tenant:
+
+```json
+{
+  "plugins": {
+    "allow": ["shopify-assistant", "telegram", "discord"],
+    "load": { "paths": ["/app/extensions/shopify-assistant"] },
+    "entries": {
+      "shopify-assistant": {
+        "enabled": true,
+        "config": {
+          "storeDomain": "{shop}.myshopify.com",
+          "adminApiToken": { "source": "env", "provider": "default", "id": "SHOPIFY_ADMIN_TOKEN" },
+          "telegram": { "to": "{client_telegram_chat_id}" },
+          "timezone": "{client_timezone}",
+          "refresh": { "everyHours": 6 },
+          "brief": { "atLocalTime": "09:00" },
+          "alerts": { "enabled": true, "lowStockThreshold": 5 }
+        }
+      }
+    }
+  },
+  "tools": {
+    "profile": "full",
+    "allow": [
+      "group:fs", "group:runtime", "group:sessions",
+      "group:memory", "group:web", "group:ui",
+      "group:automation", "group:plugins",
+      "cron", "exec", "process", "web_search", "web_fetch", "message"
+    ]
+  }
+}
+```
+
+3. Spin up an OpenClaw gateway instance for this tenant (Docker container or
+   process with isolated `OPENCLAW_STATE_DIR`)
+4. Inject `SHOPIFY_ADMIN_TOKEN=shpat_...` into that instance's environment
+5. Send the client a Telegram message confirming they're connected
+
+### 3. Token Refresh / Rotation Handling
+
+Shopify offline tokens (`shpat_`) don't expire under normal use, but can be
+invalidated if:
+- Store owner manually revokes the app from their Shopify admin
+- You rotate the app's client secret in dev.shopify.com
+- The app is uninstalled from the store
+
+Your service should listen for the `app/uninstalled` Shopify webhook and:
+1. Mark the tenant's token as revoked
+2. Stop their agent
+3. Notify them to reconnect
+
+---
+
+## Deployment Architecture (Cloud)
+
+Each tenant gets an isolated agent instance. Recommended approach:
+
+```
+┌─────────────────────────────────────────────────┐
+│  Your Service                                   │
+│                                                 │
+│  ┌────────────┐    ┌──────────────────────────┐ │
+│  │ Onboarding │    │  Tenant Manager          │ │
+│  │ Web App    │───▶│  - Provision agents      │ │
+│  │ (Node/Next)│    │  - Store tokens (KMS)    │ │
+│  └────────────┘    │  - Monitor health        │ │
+│                    └──────────┬───────────────┘ │
+│                               │ spawn per tenant │
+│              ┌────────────────┼──────────────┐  │
+│              ▼                ▼              ▼   │
+│         ┌────────┐      ┌────────┐     ┌──────┐ │
+│         │Tenant A│      │Tenant B│     │  ... │ │
+│         │gateway │      │gateway │     │      │ │
+│         └────────┘      └────────┘     └──────┘ │
+└─────────────────────────────────────────────────┘
+```
+
+Each OpenClaw gateway instance runs with:
+- Its own `OPENCLAW_STATE_DIR` (isolated data, sessions, memory)
+- Its own `SHOPIFY_ADMIN_TOKEN` env var
+- Its own Telegram bot token (or shared bot with per-tenant routing)
+- The shopify-assistant plugin loaded from a shared read-only mount
+
+Cloud options (roughly in order of operational simplicity):
+
+| Platform | Fit | Notes |
+|---|---|---|
+| **Railway** | Good | Easy per-tenant env vars, persistent volumes, simple pricing |
+| **Fly.io** | Good | Per-tenant Machines API, fast spin-up, good volume support |
+| **Render** | Moderate | Less flexible for dynamic provisioning |
+| **AWS ECS / GCP Cloud Run** | Full control | More setup, but scales to thousands of tenants |
+| **Docker on VPS** | Simple start | Fine for first 10–50 tenants, manual scaling |
+
+---
+
+## Shopify App Store vs. Direct Install
+
+Two distribution models:
+
+**Direct install (current):** You give clients an install URL. Works fine for
+a closed beta or invite-only service. No App Store review required.
+
+**Shopify App Store listing:** Shopify reviews your app and lists it publicly.
+Clients install it from the App Store like any other app. Requires:
+- A public-facing app URL
+- Privacy policy and terms of service
+- Passing Shopify's app review (they test OAuth flow, scopes, data handling)
+
+For a closed beta, direct install is faster. Plan for App Store listing once
+the product is stable.
+
+---
+
+## What "No Technical Setup" Actually Means for the Client
+
+After the "Connect Shopify" OAuth flow, the only thing a client ever needs to
+provide manually is their **Telegram chat ID** (so the agent knows where to
+send messages). Even this can be automated:
+
+1. Deploy a Telegram bot for your service
+2. Client messages the bot `/start`
+3. Bot captures their chat ID automatically
+4. Onboarding page asks "Have you messaged our Telegram bot?" with a link
+
+That eliminates the last manual step. End-to-end, the client flow becomes:
+- Enter store URL → click Connect Shopify → message Telegram bot → done.
+
+---
+
+## Immediate Next Steps (Before Cloud Deployment)
+
+Before building the full provisioning service, validate the product with a
+simpler setup:
+
+1. **Closed beta:** Manually onboard first 5–10 clients using the developer
+   setup flow documented in SKILL.md. Validate that the product works and
+   clients find value before investing in automation.
+
+2. **Build onboarding web app:** A single-page form that handles the OAuth flow
+   and generates a ready-to-run `openclaw.json` for you to deploy manually.
+   This removes the token pain for clients without requiring full automation.
+
+3. **Automate provisioning:** Once you have a stable client template and cloud
+   provider chosen, build the provisioning service.
+
+The developer setup in SKILL.md remains relevant for self-hosting power users
+even after the production service exists.
