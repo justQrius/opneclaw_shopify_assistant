@@ -34,7 +34,8 @@ This is what the client experience should look like:
 
 3. Shopify redirects back to your callback URL with a code
    → Your backend exchanges the code for an access token (shpat_...)
-   → Token stored securely per-tenant (never shown to client)
+   → Token stored securely per-tenant, never shown to client
+     (storage model: [09 § 1](./09-security-and-access.md#1-the-agents-access-to-secrets) — SecretRef via env injection)
 
 4. Agent auto-provisioned and deployed for the client
    → openclaw.json generated from template with their store domain + token
@@ -90,13 +91,14 @@ Your Shopify app credentials (already created in dev.shopify.com):
 
 > **Security:** Validate the `hmac` parameter on the callback to verify the request
 > genuinely came from Shopify before exchanging the code. Shopify documents this
-> verification process in their OAuth guide.
+> verification process in their OAuth guide. This is the same HMAC pattern used
+> for webhook signature verification (see [09 § 7](./09-security-and-access.md#7-hooks-and-prompt-injection)).
 
 ### 2. Agent Provisioning Service
 
 When a callback succeeds, your backend needs to:
 
-1. Store the token securely (encrypted at rest, per-tenant)
+1. Store the token securely (encrypted at rest, per-tenant — see [09 § 9](./09-security-and-access.md#9-hardening-checklist-for-production-saas) for the full checklist)
 2. Generate an `openclaw.json` from a template for this tenant:
 
 ```json
@@ -109,7 +111,7 @@ When a callback succeeds, your backend needs to:
         "enabled": true,
         "config": {
           "storeDomain": "{shop}.myshopify.com",
-          "adminApiToken": { "source": "env", "provider": "default", "id": "SHOPIFY_ADMIN_TOKEN" },
+          "adminApiToken": { "source": "env", "provider": "default", "id": "SHOPIFY_ADMIN_TOKEN" },  // SecretRef — see 09 § 1
           "delivery": { "channel": "{client_channel}", "to": "{client_chat_id}" },
           "timezone": "{client_timezone}",
           "refresh": { "everyHours": 6 },
@@ -122,10 +124,10 @@ When a callback succeeds, your backend needs to:
   "tools": {
     "profile": "full",
     "allow": [
-      "group:fs", "group:runtime", "group:sessions",
-      "group:memory", "group:web", "group:ui",
-      "group:automation", "group:plugins",
-      "cron", "exec", "process", "web_search", "web_fetch", "message"
+      "group:plugins",
+      "cron", "web_search", "web_fetch", "message"
+      // Production: do NOT include exec, spawn, shell, fs_write, fs_delete
+      // Full hardening checklist: see 09 § 9
     ]
   }
 }
@@ -177,9 +179,12 @@ Each tenant gets an isolated agent instance. Recommended approach:
 
 Each OpenClaw gateway instance runs with:
 - Its own `OPENCLAW_STATE_DIR` (isolated data, sessions, memory)
-- Its own `SHOPIFY_ADMIN_TOKEN` env var
+- Its own `SHOPIFY_ADMIN_TOKEN` env var (never shared across tenants)
 - Its own Telegram bot token (or shared bot with per-tenant routing)
 - The shopify-assistant plugin loaded from a shared read-only mount
+
+This isolation model is the direct answer to OpenClaw's single-tenant design
+(see [09 § 6 — The Multi-Tenancy Gap](./09-security-and-access.md#6-the-multi-tenancy-gap)).
 
 Cloud options (roughly in order of operational simplicity):
 
@@ -207,7 +212,9 @@ Clients install it from the App Store like any other app. Requires:
 - Passing Shopify's app review (they test OAuth flow, scopes, data handling)
 
 For a closed beta, direct install is faster. Plan for App Store listing once
-the product is stable.
+the product is stable. The App Store path requires satisfying Shopify's data
+handling review — see [09 § 11](./09-security-and-access.md#11-future-security-architecture)
+for the security requirements that apply as write scopes and customer data access are added.
 
 ---
 

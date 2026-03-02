@@ -21,7 +21,7 @@ The plugin architecture is designed for these use cases:
 - **Scheduled jobs** — `cron.add` / `cron.list` via the gateway WebSocket API (what we fixed in `cron.ts`)
 - **Telegram/channel delivery** — configured in the plugin's `delivery` block
 - **Data storage** — plugin manages its own state dir under `OPENCLAW_STATE_DIR`
-- **Multi-tenant isolation** — each tenant gets their own gateway instance with isolated state
+- **Multi-tenant isolation** — each tenant gets their own gateway instance with isolated state (security implications: [09 § 6](./09-security-and-access.md#6-the-multi-tenancy-gap))
 
 For a "white-box SaaS where we ship OpenClaw + Shopify plugin", this is:
 
@@ -86,7 +86,7 @@ upstream/openclaw  ←─────────── periodic merges ──�
 
 **Principles:**
 1. **Never modify upstream files in place** if you can override them. Keep your changes in clearly-marked directories (`branding/`, `extensions/`).
-2. **Merge upstream regularly** (monthly or on security releases) — conflicts will be minimal if you followed #1.
+2. **Merge upstream regularly** (monthly or on security releases) — conflicts will be minimal if you followed #1. Security releases are especially important: OpenClaw's gateway auth, secrets resolution, and exec approval system all live in core.
 3. **Your plugin stays in `extensions/`** as it is now — the fix we made (`callGatewayDirect`) means it's fully self-contained and fork-agnostic.
 4. **Config injection stays in your provisioning service** — don't hardcode tenant data into the fork.
 
@@ -112,9 +112,9 @@ upstream/openclaw  ←─────────── periodic merges ──�
 │  │   └── Includes shopify-assistant extension        │
 │  │                                                    │
 │  └── Provisioning Service                            │
-│      ├── OAuth callback → stores shpat_ token        │
-│      ├── Generates openclaw.json per tenant           │
-│      └── Spins up gateway container per tenant        │
+│      ├── OAuth callback → stores shpat_ token (enc.) │  ← 09 § 1
+│      ├── Generates openclaw.json per tenant           │  ← 09 § 9
+│      └── Spins up gateway container per tenant        │  ← 09 § 6
 │                                                       │
 │  Per-tenant container:                               │
 │  ├── Image: yourproduct:latest (your fork)            │
@@ -139,6 +139,18 @@ You don't need to set up the fork before validating the product. Recommended seq
 4. **Provisioning automation**: Build the onboarding web app ([08-production-deployment.md](./08-production-deployment.md)) against the fork's Docker image.
 
 The plugin code (`extensions/shopify-assistant/`) can stay in this separate repo and be referenced from the fork, or moved into the fork's `extensions/` directory — either works.
+
+---
+
+## Security Considerations
+
+The fork/plugin architecture has direct security implications — the thin-fork pattern
+minimises the plugin trust surface because your changes stay in clearly-delimited
+directories. See [09 — Security, Access, and Trust Model](./09-security-and-access.md)
+for the full analysis, particularly:
+- **§ 3** (Plugin Trust Model) — why isolating changes to `extensions/` matters
+- **§ 6** (Multi-Tenancy Gap) — why one container per tenant is the right model
+- **§ 9** (Hardening Checklist) — what the generated `openclaw.json` must include
 
 ---
 

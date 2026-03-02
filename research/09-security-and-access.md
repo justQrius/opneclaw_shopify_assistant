@@ -158,7 +158,9 @@ Installing a plugin grants it:
 
 This is an explicit design choice — plugins are part of the trusted computing
 base. The SECURITY.md explicitly states: *"Malicious-plugin threats are out of
-scope."*
+scope."* The thin-fork pattern in [06 — Deployment Strategy](./06-deployment-strategy.md)
+keeps plugin code isolated in `extensions/` so it's easy to audit separately
+from the core.
 
 ### What This Means for Our Plugin
 
@@ -296,7 +298,8 @@ Specific implications:
 
 ### The Solution: One Container Per Tenant
 
-This is already documented in [07 — Technical Architecture](./07-technical-architecture.md).
+This is already documented in [07 — Technical Architecture](./07-technical-architecture.md)
+and [06 — Deployment Strategy](./06-deployment-strategy.md).
 The per-tenant container model completely sidesteps all multi-tenancy issues:
 
 - Each store owner gets their own gateway process
@@ -326,7 +329,8 @@ Plugins can register hooks that run at every stage of the agent's operation:
 
 Our plugin does not currently register any hooks. But hooks are the right
 mechanism for certain production features (e.g., injecting the current date
-and store context into every prompt).
+and store context into every prompt — as designed in the system prompt in
+[07 § 1a](./07-technical-architecture.md#1a-agent-system-prompt-most-important)).
 
 ### Prompt Injection via External Data
 
@@ -394,6 +398,9 @@ Additional steps:
 
 In addition to the self-hosted checklist, for each tenant container:
 
+For the full provisioning implementation that satisfies this checklist, see
+[08 — Production Deployment Guide](./08-production-deployment.md).
+
 - [ ] Unique gateway auth token per tenant (never reused)
 - [ ] Secrets injected via environment variables only (not written to disk in
   containers)
@@ -426,7 +433,9 @@ token.
 
 **Recommendation**: Implement scope gating — grant write scopes only when the
 store owner explicitly enables write actions, not by default. A leaked read-only
-token is much less dangerous than a leaked full-write token.
+token is much less dangerous than a leaked full-write token. The OAuth scope list
+in the onboarding flow is defined in [08 § 1](./08-production-deployment.md#1-onboarding-web-app)
+— update it there when new scopes are added.
 
 ---
 

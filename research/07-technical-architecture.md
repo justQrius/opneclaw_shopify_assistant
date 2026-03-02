@@ -59,7 +59,7 @@ personality — is your brand. OpenClaw is invisible infrastructure.
 │      ├── shopify.dailyBrief / shopify.evaluateAlerts        │
 │      └── shopify.installCron                                │
 │                                                             │
-│  Env injected by provisioning:                              │
+│  Env injected by provisioning (see 09 § 1 for secrets model):│
 │  ├── SHOPIFY_ADMIN_TOKEN=shpat_...  (this tenant's token)   │
 │  ├── OPENCLAW_STATE_DIR=/data/{tenantId}                    │
 │  └── TELEGRAM_BOT_TOKEN=...  (your shared bot token)        │
@@ -101,6 +101,10 @@ Tools available: [shopify.query, shopify.syncNow, shopify.dailyBrief, ...]
 
 This single change transforms a general-purpose agent into a Shopify business advisor.
 
+> **Security note:** The system prompt is also the primary defence against prompt
+> injection via Shopify data (product titles, order notes containing adversarial text).
+> A strong, explicit persona resists instruction injection. See [09 § 7](./09-security-and-access.md#7-hooks-and-prompt-injection).
+
 ### 1b. Branding (UI, name, metadata)
 
 Changes to the fork's source code:
@@ -119,6 +123,11 @@ The fork ships with a default `openclaw.json` template that pre-configures:
 
 This eliminates all the manual setup steps from SKILL.md. By the time a client's
 container boots, it's already configured correctly.
+
+> **Security note:** The production template must also implement the hardening
+> checklist from [09 — Security, Access, and Trust Model § 9](./09-security-and-access.md#9-hardening-checklist-for-production-saas):
+> deny `exec`/`shell`/`fs_write`, restrict to loopback, and use a per-tenant
+> gateway auth token.
 
 ---
 
@@ -158,7 +167,7 @@ GET  /status/:tenantId          → Shows connection status
 ```
 
 After `/callback` succeeds:
-1. Token stored encrypted in your DB (Postgres + KMS, or equivalent)
+1. Token stored encrypted in your DB (Postgres + KMS, or equivalent) — see [09 § 1](./09-security-and-access.md#1-the-agents-access-to-secrets) for the SecretRef injection pattern and [09 § 9](./09-security-and-access.md#9-hardening-checklist-for-production-saas) for the full token handling checklist
 2. Provisioning service called with `{ tenantId, shopDomain, shpatToken, telegramChatId }`
 3. Welcome message sent to client via Telegram
 
