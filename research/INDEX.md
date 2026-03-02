@@ -102,16 +102,17 @@ hardening checklists for both self-hosted and production SaaS deployments.
 
 ## Phase 6 — Shopify Platform Compliance
 
-### [10 — Shopify App Store Requirements & Best Practices](./10-shopify-app-requirements.md)
-*Read before designing the onboarding flow or billing architecture.*
+### [10 — Shopify Integration Requirements](./10-shopify-app-requirements.md)
+*Read before building the onboarding web app or billing integration.*
 
-Compliance analysis against official Shopify App Store requirements and best
-practices, evaluated specifically for an AI assistant app. Key findings: billing
-must go through Shopify's Billing API for App Store listing (external Stripe billing
-is only allowed for direct install beta); GraphQL-only API requirement already
-satisfied; OAuth flow needs CSRF state token and HMAC validation. Includes
-phase-by-phase compliance checklists and integration table linking to related
-docs (08, 09).
+Platform compliance requirements for a direct-install SaaS (no App Store listing).
+Decision rationale: App Store requires Shopify Billing API exclusively (no Stripe)
+plus ~15–20% revenue share — not justified at premium price points when you have
+your own acquisition channels. Core requirements that apply regardless: CSRF state
+token and HMAC validation in the OAuth flow (both currently missing, needed before
+beta), GraphQL API already compliant, privacy policy required, merchant self-serve
+disconnect UI required. Includes Stripe billing architecture, HMAC/CSRF code
+snippets, operational checklist, and a deferred section for App Store if revisited.
 
 ---
 
@@ -150,6 +151,6 @@ docs (08, 09).
 | 07 | Technical Architecture | Draft complete |
 | 08 | Production Deployment Guide | Draft complete |
 | 09 | Security, Access, and Trust Model | Analysis complete |
-| 10 | Shopify App Store Requirements & Best Practices | Analysis complete |
+| 10 | Shopify Integration Requirements (direct-install SaaS) | Decision made |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*

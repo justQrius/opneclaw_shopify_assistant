@@ -1,7 +1,9 @@
-# Shopify App Store Requirements & Best Practices
+# Shopify Integration Requirements & Platform Compliance
 
-*Compliance analysis for the Shopify AI Assistant — evaluated against official
-Shopify App Store requirements and best practices as of March 2026.*
+*Technical and platform compliance requirements for the Shopify AI Assistant,
+operating as a direct-install SaaS. App Store listing deferred as a future
+option if distribution via Shopify's marketplace ever justifies the revenue
+share cost.*
 
 Sources:
 - https://shopify.dev/docs/apps/launch/shopify-app-store/app-store-requirements
@@ -9,173 +11,177 @@ Sources:
 
 ---
 
-## The Two-Tier Distribution Model
+## Decision: Direct-Install SaaS (Not App Store)
 
-Shopify App Store requirements apply **only if you list on the App Store**. Our
-phased plan (from [08 — Production Deployment](./08-production-deployment.md))
-starts with direct install, which has fewer formal constraints:
+> **"Shopify app" and "listed on the Shopify App Store" are different things.**
 
-| Rule | Direct Install | App Store Listing |
+We are building a Shopify app (OAuth integration, API access). We are **not**
+listing on the Shopify App Store. This is a deliberate choice:
+
+| | Direct-Install SaaS (our path) | App Store Listing (deferred) |
 |---|---|---|
-| Use Shopify Billing API | Not required | **Required** |
-| App review by Shopify | Not required | **Required** |
-| Privacy policy | Good practice | **Required** |
-| UI that merchants can interact with | Strongly recommended | **Required** |
-| GraphQL Admin API only | Not enforced | **Required** (since April 2025) |
-| TLS/SSL certificate | Always required | Always required |
-| OAuth immediately on install | Best practice | **Required** |
+| Billing | Stripe or any external processor | Must use Shopify Billing API only |
+| Revenue share | 0% | ~15–20% to Shopify |
+| App review | None | Required (can take weeks) |
+| Iteration speed | Fast | Gated by each review cycle |
+| Pricing control | Full (annual plans, custom deals) | Constrained by Billing API |
+| Discovery | Own channels (SEO, content, outreach) | Shopify App Store search |
 
-**The key gates:** Billing API and App Review are the two biggest changes
-needed when transitioning from direct install to App Store. Plan for them from
-day one even if you don't implement them immediately.
+**Why this makes sense for our product:** A premium AI assistant at $99–299/month
+is better sold through targeted outreach and content than App Store browsing.
+The economics of forfeiting 15–20% on that price point are hard to justify
+unless App Store organic traffic demonstrably exceeds your own channel volume.
+
+The App Store path is documented in [§9](#9-future-app-store-listing-deferred) for
+reference if we ever revisit this decision.
 
 ---
 
-## 1. What Applies to Us (AI Assistant Product Type)
+## 1. What Applies to Us (Our Product Type)
 
 Our app reads Shopify store data and delivers insights via external channels
 (Telegram, Discord, etc.). It does **not** modify storefronts, process payments,
-customise checkout, or act as a sales channel. This narrows the requirements
+customise checkout, or act as a sales channel. This narrows applicable rules
 substantially.
 
-### Applicable requirements (all phases)
+### Requirements that apply regardless of distribution method
 
 | Requirement | Our Current Design | Status |
 |---|---|---|
-| Use GraphQL Admin API | `client.ts` uses GraphQL — see [07 §2](./07-technical-architecture.md) | ✅ Already compliant |
-| Valid TLS/SSL certificate | Any public deployment will need this | Infrastructure task |
-| Request only necessary scopes | `read_orders,read_products,read_inventory,read_customers` — four standard read scopes | ✅ Minimal scope set |
-| OAuth immediately after install | Onboarding web app handles this | ✅ Already designed |
-| Merchant can see and manage the app | Onboarding web app / status page | Partially built |
+| Use GraphQL Admin API | `client.ts` uses GraphQL | ✅ Already compliant |
+| Valid TLS/SSL certificate | Required for any public endpoint | Infrastructure task |
+| Minimal access scopes | 4 standard read scopes (see §4) | ✅ Already minimal |
+| HMAC validation on OAuth callback | Verifies request is genuinely from Shopify | Missing — needed before beta |
+| CSRF state token in OAuth URL | Prevents cross-site request forgery | Missing — needed before beta |
+| Merchant can disconnect the app | Self-serve, no support ticket needed | Needs UI (see §5) |
+| Privacy policy | Required when handling customer/order data | Needed before public launch |
+| app/uninstalled webhook | Stop agent + delete data on uninstall | Designed in 08 §3 |
 
 ### Not applicable to our product type
 
-These categories have detailed requirements that **do not apply** to an AI
-assistant that reads data and delivers insights externally:
+These categories have detailed requirements that do not apply to an AI assistant
+that reads data and delivers insights externally:
 
-- **Theme app extensions** — only for apps that modify storefronts
-- **Checkout customisation** — only for checkout UI extensions
-- **Payment processing** — we're not a payment gateway
-- **Purchase option / subscriptions** — we're not building subscription commerce
-- **Sales channel apps** — we're not listing merchant products externally
-- **Post-purchase upsells** — we're not adding items to orders
-- **NFT/blockchain** — not applicable
+- Theme app extensions — only for apps that modify storefronts
+- Checkout customisation — only for checkout UI extensions
+- Payment processing — we're not a payment gateway
+- Purchase option / subscriptions (Shopify's commerce feature) — not applicable
+- Sales channel apps — we're not listing merchant products externally
+- Post-purchase upsells — we're not adding items to orders
+- NFT/blockchain — not applicable
 
 ---
 
-## 2. Billing: The Critical Architectural Decision
+## 2. Billing: Stripe (No Shopify Revenue Share)
 
-**This is the most important requirement for the SaaS business model.**
+We bill merchants directly via Stripe or equivalent. Shopify has no involvement
+in our billing, and we owe them no revenue share.
 
-> *"Apps must use Shopify Managed Pricing or Shopify Billing API; off-platform
-> billing is prohibited."* — App Store requirements
+### What this enables
 
-### What this means in practice
+- Full pricing flexibility: monthly, annual, usage-based, custom enterprise deals
+- Standard SaaS trial logic (7-day, 14-day, credit card required or not)
+- Immediate charge capture — no confirm-URL redirect to Shopify admin
+- Dunning, invoices, receipts, MRR tracking — all native to Stripe
+- Customer portal for self-serve plan changes and billing management
 
-For **direct install** (our beta phase): you can charge merchants however you
-like — external Stripe billing, invoices, etc. Shopify does not enforce billing
-rules outside the App Store.
-
-For **App Store listing** (production phase): ALL recurring charges to Shopify
-merchants must go through Shopify's Billing API. You cannot use Stripe or any
-external payment processor for the app subscription fee.
-
-### Shopify Billing API mechanics
+### The Stripe subscription flow
 
 ```
-Merchant installs app
-→ App creates a RecurringApplicationCharge via Billing API
-→ Merchant confirms the charge in Shopify admin
-→ Shopify handles the subscription billing, dunning, cancellations
-→ Shopify pays you monthly via your Partner Dashboard (minus ~20% revenue share)
+Merchant completes OAuth on your website
+→ Redirect to /checkout?session=...  (Stripe Checkout)
+→ Merchant enters payment details
+→ Stripe webhook confirms subscription active
+→ Provisioning service spins up agent container
+→ Welcome message sent via chosen channel
 ```
 
-Merchants can upgrade/downgrade plans without contacting support or reinstalling —
-this is a hard requirement.
+Or for a free trial model:
+```
+Merchant completes OAuth
+→ Trial starts immediately (no card yet)
+→ On day 7: email prompts card entry (Stripe Billing portal link)
+→ Trial end: if no card, agent paused; if card, subscription active
+```
 
-### Implications for our architecture
+### What to build in the onboarding web app
 
-1. **Do now (beta):** Design pricing tiers and trial logic using Stripe or
-   direct invoicing. Validate willingness-to-pay and plan structure.
+```
+POST /billing/subscribe       → Creates Stripe Checkout session, redirects
+GET  /billing/success         → Stripe redirects here after payment; triggers provisioning
+GET  /billing/manage          → Stripe Customer Portal link (self-serve upgrades/cancels)
+POST /billing/webhook         → Receives Stripe events (subscription.deleted, etc.)
+```
 
-2. **Do before App Store listing:** Implement `RecurringApplicationCharge` or
-   `AppSubscription` (GraphQL) in your onboarding web app. When a merchant
-   completes OAuth, create the billing charge immediately.
+When a Stripe `customer.subscription.deleted` event fires, mirror the same
+cleanup as `app/uninstalled`: stop the agent container, retain data per retention
+policy, email the merchant.
 
-3. **Revenue share:** Budget for Shopify taking ~20% of revenue for App Store
-   distributed apps. Price accordingly.
+---
 
-4. **Free trial:** Shopify recommends a 14-day free trial for paid apps. The
-   Billing API supports trial periods natively.
+## 3. OAuth & Installation Flow
 
-### Billing API GraphQL snippet
+Our OAuth design (from [08 §1](./08-production-deployment.md#1-onboarding-web-app))
+is mostly correct. Two security items are still missing and must be added before
+any public launch:
 
-```graphql
-mutation appSubscriptionCreate($name: String!, $returnUrl: URL!, $lineItems: [AppSubscriptionLineItemInput!]!) {
-  appSubscriptionCreate(name: $name, returnUrl: $returnUrl, lineItems: $lineItems) {
-    appSubscription {
-      id
-      status
-    }
-    confirmationUrl
-    userErrors { field message }
-  }
+### Missing: CSRF state token
+
+The `state` parameter prevents an attacker from tricking a merchant into
+authorising your app for a different store.
+
+```typescript
+// In GET /connect/shopify?shop=...
+const state = crypto.randomBytes(16).toString('hex');
+req.session.oauthState = state;
+
+const authUrl = `https://${shop}.myshopify.com/admin/oauth/authorize`
+  + `?client_id=${CLIENT_ID}`
+  + `&scope=read_orders,read_products,read_inventory,read_customers`
+  + `&redirect_uri=${CALLBACK_URL}`
+  + `&state=${state}`
+  + `&grant_options[]=offline`;
+
+res.redirect(authUrl);
+
+// In GET /callback
+if (req.query.state !== req.session.oauthState) {
+  return res.status(403).send('State mismatch — possible CSRF attack');
 }
 ```
 
-After creating the subscription, redirect the merchant to `confirmationUrl` for
-their one-click approval in Shopify admin. When they approve, Shopify calls your
-`returnUrl` with the subscription ID.
+### Missing: HMAC validation
 
----
+Verify the callback is genuinely from Shopify before exchanging the code.
+See [09 §7](./09-security-and-access.md#7-hooks-and-prompt-injection) for the
+same HMAC pattern used for webhook signature verification.
 
-## 3. OAuth & Installation Flow Compliance
+```typescript
+// In GET /callback — validate before anything else
+function validateShopifyHmac(query: Record<string, string>, secret: string): boolean {
+  const { hmac, ...rest } = query;
+  const message = Object.keys(rest).sort()
+    .map(k => `${k}=${rest[k]}`).join('&');
+  const digest = crypto.createHmac('sha256', secret).update(message).digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(digest), Buffer.from(hmac));
+}
 
-Our OAuth design (from [08 §1](./08-production-deployment.md#1-onboarding-web-app))
-is already mostly compliant. Key requirements to verify:
+if (!validateShopifyHmac(req.query, CLIENT_SECRET)) {
+  return res.status(401).send('Invalid HMAC');
+}
+```
 
-### What Shopify requires
-
-1. **Initiate from Shopify surface** — The install URL should originate from an
-   App Store listing or a standard install link. Merchants should not have to
-   manually enter their `myshopify.com` URL on a third-party site.
-   - *Our design:* We ask for the shop URL on our own website. For App Store
-     listing, this changes — install starts from Shopify's UI.
-   - *For direct install (beta):* The shop URL form is fine.
-
-2. **Authenticate immediately after install** — OAuth before any other steps,
-   even on reinstall.
-   - *Our design:* OAuth is the first step in the callback sequence. ✅
-
-3. **Redirect to app UI after install** — After OAuth, land on the app's UI,
-   not an external page.
-   - *Our design:* We redirect to `/status/:tenantId`. This satisfies the
-     requirement. ✅
-
-4. **HMAC validation on callback** — Verify the `hmac` parameter to confirm
-   the request is genuinely from Shopify before exchanging the code.
-   - *Our design:* Documented as required in [08 §1](./08-production-deployment.md).
-   - *See also:* [09 §7](./09-security-and-access.md#7-hooks-and-prompt-injection) —
-     same HMAC pattern used for webhook signature verification.
-
-5. **No pop-ups for OAuth or charge approvals** — Use redirects, not pop-ups,
-   for OAuth flows. Pop-up blockers will prevent the flow from completing.
-   - *Our design:* Standard redirect-based OAuth. ✅
-
-6. **State parameter (CSRF protection)** — Include `state` in the OAuth URL
-   and verify it on callback to prevent CSRF attacks.
-   - This should be implemented in the onboarding web app before any beta launch.
-
-### OAuth checklist
+### Full OAuth checklist
 
 ```
 [ ] Generate random state token, store in server-side session
 [ ] Include state= in OAuth URL
-[ ] On callback: verify state matches session value
-[ ] On callback: verify hmac parameter using HMAC-SHA256 of query params
+[ ] On callback: verify state matches session value (CSRF check)
+[ ] On callback: validate hmac parameter before exchanging code (HMAC check)
 [ ] Exchange code for access token immediately
-[ ] Redirect to /status/:tenantId (app UI) after successful exchange
-[ ] If App Store listing: create AppSubscription billing charge before redirect
+[ ] Redirect to app dashboard after successful exchange
+[ ] Store token encrypted per-tenant (see 09 §1)
+[ ] On reinstall: full OAuth again even if merchant previously installed
 ```
 
 ---
@@ -187,221 +193,178 @@ Our current scope set:
 read_orders, read_products, read_inventory, read_customers
 ```
 
-Shopify's review pays attention to "sensitive scopes" that need justification:
-- `read_all_orders` — requires explanation (we use `read_orders`, not this)
-- `write_*` scopes — require explicit justification
-- `read_customers` — standard, no special review needed
+These are all standard read scopes with no special scrutiny. None of the
+flagged scopes (`read_all_orders`, any `write_*`) are in our set.
 
-**Assessment:** Our four read scopes are standard. None require justification
-beyond "this is what a store analytics assistant needs to read."
-
-When we add capabilities (e.g., updating product descriptions via AI), new
-`write_*` scopes will require justification in the App Store submission form.
+When we add capabilities that require writes (e.g., AI-generated product
+descriptions, draft order creation), add only the specific write scopes needed
+and document the justification. See [09 §10](./09-security-and-access.md#10-shopify-api-scope-minimization)
+for the full scope minimization rationale.
 
 ---
 
-## 5. UI Requirement: Every App Needs a Merchant Interface
+## 5. Merchant Dashboard (Required for Usability)
 
-> *"Have a user interface (UI) that merchants can interact with; all apps require
-> operational UI regardless of launch method."*
+The Telegram/Discord bot alone is not a sufficient merchant interface. Merchants
+need a web-based dashboard to:
 
-Our Telegram bot is not sufficient. Merchants need a web-based UI where they can:
-- See their connection status
+- View connection status and last sync time
 - Configure settings (timezone, alert thresholds, delivery channel)
-- Disconnect the app
-- See billing/plan information
+- Disconnect the app themselves (no support ticket)
+- Manage billing (Stripe Customer Portal link)
 
-### What the onboarding web app must include
-
-The `/connect` and `/status/:tenantId` pages described in [08 §1](./08-production-deployment.md)
-are a start, but the UI must be functional post-onboarding:
+Minimum viable merchant dashboard:
 
 ```
-Merchant dashboard (minimum viable):
-├── /dashboard              → Connection status, store info, subscription plan
-├── /settings               → Timezone, delivery channel, alert thresholds
-├── /disconnect             → Revoke OAuth token, stop agent
-└── /billing (App Store)    → Current plan, upgrade/downgrade, usage
+/dashboard          → Connection status, store info, last sync, current plan
+/settings           → Timezone, delivery channel, alert thresholds
+/billing/manage     → Stripe Customer Portal (upgrade, downgrade, cancel, invoices)
+/disconnect         → Revoke OAuth token, stop agent, confirm data deletion
 ```
 
-This is also required for the "Disconnect without contacting support" rule —
-merchants must be able to disconnect (revoke the app) themselves from your UI.
-
-**Note:** For the beta, a minimal status page is acceptable. For App Store
-listing, a full settings dashboard is required.
+The `/disconnect` flow is important both for trust and for any future App Store
+listing. Merchants should never need to contact support to disconnect.
 
 ---
 
-## 6. Required: Privacy Policy
+## 6. Privacy Policy and Data Handling
 
-A privacy policy is required for App Store listing and strongly recommended
-for direct install (especially since we read customer and order data).
+Required before any public-facing launch (beta or otherwise), since we handle
+orders containing customer names, addresses, and emails.
 
 The policy must cover:
-- What data we access from the store (`read_orders`, `read_products`, etc.)
-- Where data is stored (our servers — per-tenant container, see [09 §6](./09-security-and-access.md#6-the-multi-tenancy-gap))
-- How data is used (AI inference, briefing generation)
-- Data retention and deletion policy
-- Contact information for data requests
 
-Since we handle orders (which contain customer names, addresses, emails), we
-likely fall under GDPR requirements for EU merchants. The privacy policy should
-address this.
+- **Data accessed**: orders, products, inventory, customer records (via Shopify Admin API)
+- **Data stored**: snapshots stored per-tenant on our servers (see [09 §6](./09-security-and-access.md#6-the-multi-tenancy-gap))
+- **Data use**: AI inference for briefings, query responses, alert evaluation
+- **Retention**: how long data is kept after uninstall or subscription cancellation
+- **Deletion**: merchants can request deletion; uninstall triggers automatic cleanup
+- **GDPR**: applies to any merchant with EU customers — we process their customers' personal data as a data processor
+
+Draft this before beta launch. It can be a single-page document initially.
 
 ---
 
 ## 7. Technical Compliance
 
-### GraphQL Admin API (critical for App Store)
+### GraphQL Admin API
 
-> *"As of April 1, 2025, all new public apps must use the GraphQL Admin API
-> exclusively."*
+Our `client.ts` uses GraphQL for all Shopify API calls. ✅
 
-Our `client.ts` already uses GraphQL for all Shopify API calls. ✅
-
-Verify that no REST Admin API calls exist anywhere in the codebase before
-submitting for App Store review.
+This is the right approach regardless of App Store intentions — GraphQL is
+more efficient (request only what you need), better maintained by Shopify,
+and future-proof as REST is gradually deprecated.
 
 ### API Version Policy
 
-Shopify deprecates API versions and gives 90 days notice. Apps using deprecated
-APIs within 90 days of deprecation are non-compliant.
+Shopify releases a new API version quarterly and deprecates old ones with
+90 days notice. Pin `client.ts` to a recent stable version and review
+quarterly.
 
-Ensure `client.ts` uses a recent stable API version (not pinned to an old year).
-Check current stable version at `https://shopify.dev/docs/api/usage/versioning`.
-
-### Performance: Lighthouse Impact
-
-> *"Don't reduce Lighthouse performance scores by more than 10 points."*
-
-This applies to apps that inject code into storefronts (theme app extensions,
-script tags). Our app does **not** modify merchant storefronts — we read data
-and deliver insights via external channels. This requirement does not apply.
+Check current stable version: `https://shopify.dev/docs/api/usage/versioning`
 
 ### TLS/SSL
 
-All endpoints (onboarding web app, callback URL, status API) must use valid
-TLS certificates. Standard for any public web service — use Let's Encrypt or
-the certificate management provided by Railway/Fly.io/AWS.
+All public endpoints (onboarding web app, OAuth callback, Stripe webhook
+receiver, merchant dashboard) require valid TLS certificates. Handled
+automatically by Railway, Fly.io, and most cloud platforms.
+
+### Performance Impact on Merchant Stores
+
+The Lighthouse performance requirement (don't degrade by more than 10 points)
+applies only to apps that inject code into storefronts. Our app does not
+touch the merchant storefront. Not applicable.
 
 ---
 
-## 8. App Store Listing Requirements (When We List)
+## 8. Operational Checklist (Direct-Install SaaS)
 
-These are not relevant for beta but document them here for planning.
-
-### Listing content
-
-- **App name**: Start with brand name (e.g., "YourBrand — Shopify AI Assistant")
-- **Subtitle** (100 chars): Specific merchant benefit tied to business outcome,
-  not a feature list
-- **App details** (500 chars): Functional description, minimal marketing language
-- **Feature list**: Describe merchant value, not technical mechanics
-  - Good: "Daily briefings summarize your sales, inventory, and trends each morning"
-  - Bad: "Uses AI to generate reports"
-
-### Listing content not allowed
-
-- Stats or data claims that aren't substantiated
-- Pricing in images, logos, or description text
-- Reviews, testimonials, or user quotes in listing text
-- "The first," "the best," "the only" type claims
-- Shopify trademarks except for compatibility communication
-
-### Visual assets required
-
-- **App icon**: 1200×1200px (JPEG/PNG), bold colors, simple, no text, no Shopify
-  trademarks, square corners with padding
-- **Screenshots**: 3–6 at 1600×900px (16:9), crop browser chrome, no sensitive
-  data visible, no pricing information
-- **Demo store**: Link to a development store with the app installed
-- **Screencast**: 2–3 minute video demonstrating onboarding and key features
-  (in English or with English subtitles)
-- **Test credentials**: Valid credentials that give reviewers full feature access
-
-### Pricing display
-
-- Use Shopify's designated pricing section only — no pricing in images or text
-- Free plans: mark as "Free" under Recurring Charge to show "Free plan available"
-- Display plans lowest to highest price
-- List enterprise pricing in "Description of additional charges"
-- Consider 14-day free trial for paid plans
-
----
-
-## 9. Best Practices to Follow Now (Before App Store)
-
-These apply regardless of whether we list on the App Store:
-
-### OAuth flow
-- State/CSRF token: generate, store, verify (prevents CSRF attacks)
-- HMAC validation: verify callback authenticity before exchanging code
-- No pop-ups: redirect-only OAuth flows
-- OAuth on reinstall: even returning merchants must go through OAuth again
-
-### Merchant experience
-- Merchants can disconnect without contacting support (self-serve revoke)
-- Pricing plan changes (when we have them) don't require reinstall
-- Clear status communication: what's connected, what's happening, last sync time
-- In-app help documentation
-
-### Privacy and data
-- Privacy policy live before any public launch
-- GDPR data deletion flow: if a merchant uninstalls, delete their data
-- App/uninstalled webhook listener: already planned in [08 §3](./08-production-deployment.md#3-token-refresh--rotation-handling)
-
-### Support
-- Emergency developer contact in Partner Dashboard (even for direct install)
-- Shopify-specific help documentation (not generic "contact us" forms)
-
----
-
-## 10. Compliance Checklist by Phase
-
-### Phase 1 — Closed Beta (Direct Install)
+Everything needed before the first merchant is onboarded:
 
 ```
+Technical
 [x] GraphQL Admin API in client.ts
-[x] Minimal scope set (read_orders, read_products, read_inventory, read_customers)
+[x] Minimal scope set (4 read scopes)
 [x] OAuth flow designed (08 §1)
 [ ] CSRF state token in OAuth flow
 [ ] HMAC validation on callback
-[ ] TLS/SSL certificate on onboarding web app
-[ ] app/uninstalled webhook listener
-[ ] Basic privacy policy (even if not public-facing yet)
-[ ] Emergency developer contact in Partner Dashboard
-[ ] Merchant status page (/status/:tenantId) — functional
-```
+[ ] TLS/SSL on all public endpoints
+[ ] app/uninstalled webhook (stop agent + data cleanup)
+[ ] Stripe billing integration (subscribe, manage, webhook)
 
-### Phase 2 — App Store Submission
+Merchant experience
+[ ] /dashboard — connection status, store info, last sync
+[ ] /settings — timezone, delivery channel, alert thresholds
+[ ] /disconnect — self-serve revoke with confirmation
+[ ] /billing/manage — Stripe Customer Portal link
 
-```
-[ ] Shopify Billing API integration (AppSubscription via GraphQL)
-[ ] Merchant disconnect UI (self-serve revoke)
-[ ] Settings dashboard (timezone, delivery channel, thresholds)
-[ ] Full privacy policy (GDPR, data retention, deletion)
-[ ] Verify no deprecated API versions in use
-[ ] App icon (1200×1200px, compliant)
-[ ] Screenshots (3–6 at 1600×900px)
-[ ] Screencast (2–3 min, English)
-[ ] Demo store with app installed
-[ ] Test credentials for Shopify reviewer
-[ ] Privacy policy URL in listing
-[ ] App Store listing text drafted (no marketing superlatives)
-[ ] App name follows "Brand — Descriptor" convention
+Legal & trust
+[ ] Privacy policy live at /privacy
+[ ] Terms of service live at /terms
+[ ] Data deletion flow on uninstall
+[ ] GDPR processor agreement (if targeting EU merchants)
 ```
 
 ---
 
-## 11. Integration with Other Research Docs
+## 9. Future: App Store Listing (Deferred)
+
+This section documents what would be needed if we ever decide the App Store
+discovery benefit outweighs the revenue share cost. The decision trigger:
+when organic App Store traffic would materially exceed our own channel
+acquisition, and the addressable market there justifies the overhead.
+
+### What changes vs. direct install
+
+1. **Billing**: Replace Stripe with Shopify's `AppSubscription` GraphQL API.
+   All charges go through Shopify; they pay you monthly minus ~15–20%.
+
+2. **Billing flow**: After OAuth, create a subscription charge and redirect
+   merchant to Shopify's `confirmationUrl` for approval. On approval,
+   Shopify calls your `returnUrl`.
+
+3. **App Review**: Submit to Shopify's review team. Provide test credentials,
+   a screencast (2–3 min, English), and a demo store. Review cycles take
+   days to weeks.
+
+4. **Merchant disconnect from Shopify admin**: Merchants can uninstall directly
+   from their Shopify admin — your `app/uninstalled` webhook handles cleanup.
+   Your own disconnect UI still needed for data deletion confirmation.
+
+### App Store listing requirements summary
+
+- App name: start with brand name, ≤30 characters
+- No pricing in images, logos, or description text
+- No unsubstantiated stats or marketing superlatives ("the best", "the only")
+- Privacy policy URL in listing
+- App icon: 1200×1200px, no text, no Shopify trademarks
+- Screenshots: 3–6 at 1600×900px
+- Screencast: 2–3 min, English or English subtitles
+- Demo store with app installed and test credentials provided
+
+### App Store compliance additions
+
+```
+[ ] Shopify Billing API (AppSubscription GraphQL mutation)
+[ ] Merchant plan upgrade/downgrade without reinstall
+[ ] App icon (1200×1200px, compliant)
+[ ] Screenshots (3–6, 1600×900px)
+[ ] Screencast (2–3 min, English)
+[ ] Demo store + test credentials
+[ ] App Store listing text (no superlatives, no pricing in images)
+[ ] Shopify Partner Dashboard: emergency developer contact set
+```
+
+---
+
+## 10. Integration with Other Research Docs
 
 | Topic | This Doc | Related Doc |
 |---|---|---|
-| OAuth flow implementation | §3 (OAuth checklist) | [08 §1](./08-production-deployment.md#1-onboarding-web-app) |
-| Billing via Shopify | §2 (full analysis) | [08 §1](./08-production-deployment.md) |
-| HMAC validation (webhook/OAuth) | §3 (OAuth checklist) | [09 §7](./09-security-and-access.md#7-hooks-and-prompt-injection) |
-| Token handling | §3 | [09 §1](./09-security-and-access.md#1-the-agents-access-to-secrets) |
-| app/uninstalled webhook | §9 (best practices) | [08 §3](./08-production-deployment.md#3-token-refresh--rotation-handling) |
-| App Store vs. direct install | §1, §2 | [08 — Production Deployment](./08-production-deployment.md) |
+| OAuth flow implementation | §3 (code + checklist) | [08 §1](./08-production-deployment.md#1-onboarding-web-app) |
+| HMAC validation | §3 | [09 §7](./09-security-and-access.md#7-hooks-and-prompt-injection) |
+| Token storage (encrypted) | §3 | [09 §1](./09-security-and-access.md#1-the-agents-access-to-secrets) |
+| app/uninstalled webhook | §8, §9 | [08 §3](./08-production-deployment.md#3-token-refresh--rotation-handling) |
 | Access scopes (minimal) | §4 | [09 §10](./09-security-and-access.md#10-shopify-api-scope-minimization) |
 | Per-tenant data isolation | §6 (privacy) | [09 §6](./09-security-and-access.md#6-the-multi-tenancy-gap) |
+| App Store vs. direct install | §intro, §9 | [08 — Production Deployment](./08-production-deployment.md) |

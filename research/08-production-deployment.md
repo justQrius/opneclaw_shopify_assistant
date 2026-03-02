@@ -198,26 +198,27 @@ Cloud options (roughly in order of operational simplicity):
 
 ---
 
-## Shopify App Store vs. Direct Install
+## Distribution: Direct Install (Chosen Path)
 
-Two distribution models:
+We distribute via direct install — merchants visit your website, sign up, and
+connect their store through the standard Shopify OAuth flow. No App Store listing.
 
-**Direct install (current):** You give clients an install URL. Works fine for
-a closed beta or invite-only service. No App Store review required.
+**Why not the App Store:**
+- App Store listing requires using Shopify's Billing API exclusively — no Stripe
+- Shopify takes ~15–20% revenue share on every subscription charge
+- App Review adds weeks of delay to each release
+- At a premium price point ($99–299/month), the economics of 15–20% don't work
+  unless App Store organic traffic materially exceeds your own acquisition channels
 
-**Shopify App Store listing:** Shopify reviews your app and lists it publicly.
-Clients install it from the App Store like any other app. Requires:
-- A public-facing app URL
-- Privacy policy and terms of service
-- Passing Shopify's app review (they test OAuth flow, scopes, data handling)
-- **Billing via Shopify Billing API** (external billing prohibited for App Store apps)
+**From the merchant's perspective, the experience is identical** — they see the
+same standard Shopify OAuth permission screen whether installing from the App Store
+or via your website.
 
-For a closed beta, direct install is faster. Plan for App Store listing once
-the product is stable. The App Store path requires satisfying Shopify's data
-handling review — see [09 § 11](./09-security-and-access.md#11-future-security-architecture)
-for the security requirements, and [10 — Shopify App Store Requirements](./10-shopify-app-requirements.md)
-for the full compliance analysis including billing, OAuth, UI requirements, and
-phase-by-phase checklists.
+The App Store remains a future option if organic discovery there ever justifies
+the tradeoffs. See [10 §9](./10-shopify-app-requirements.md#9-future-app-store-listing-deferred)
+for what that transition would require. The full compliance analysis (OAuth,
+billing architecture, UI requirements, operational checklist) is in
+[10 — Shopify Integration Requirements](./10-shopify-app-requirements.md).
 
 ---
 
