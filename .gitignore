@@ -1,5 +1,6 @@
-# OpenClaw platform (already exists at github.com/openclaw/openclaw)
+# OpenClaw platform reference clone (github.com/openclaw/openclaw)
 Reference/
+reference/
 worktrees/
 
 # Node modules

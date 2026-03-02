@@ -86,6 +86,20 @@ and Shopify App Store vs. direct install tradeoffs.
 
 ---
 
+## Phase 5 — Security and Access
+
+### [09 — Security, Access, and Trust Model](./09-security-and-access.md)
+*Read before going to production. Essential for the SaaS path.*
+
+Comprehensive security analysis of OpenClaw's architecture based on source-code
+review: secrets access model, agent self-modification capabilities, plugin trust
+model, exec/shell access surface, gateway security and network binding, the
+multi-tenancy gap (and why per-tenant containers solve it), hooks and prompt
+injection via external Shopify data, and Shopify API scope minimization. Includes
+hardening checklists for both self-hosted and production SaaS deployments.
+
+---
+
 ## Reading Paths
 
 **"I want the big picture fast"**
@@ -98,7 +112,10 @@ and Shopify App Store vs. direct install tradeoffs.
 → Read [05](./05-full-product-vision.md) → [06](./06-deployment-strategy.md) → [07](./07-technical-architecture.md) → [08](./08-production-deployment.md)
 
 **"I'm setting up production infrastructure"**
-→ Read [07](./07-technical-architecture.md) → [08](./08-production-deployment.md)
+→ Read [07](./07-technical-architecture.md) → [08](./08-production-deployment.md) → [09](./09-security-and-access.md)
+
+**"I need to understand security and access risks"**
+→ Read [09](./09-security-and-access.md) (self-contained; links back to 07 and 08 for architecture context)
 
 ---
 
@@ -114,5 +131,6 @@ and Shopify App Store vs. direct install tradeoffs.
 | 06 | Deployment Strategy: Fork vs. Plugin | Decision made |
 | 07 | Technical Architecture | Draft complete |
 | 08 | Production Deployment Guide | Draft complete |
+| 09 | Security, Access, and Trust Model | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
