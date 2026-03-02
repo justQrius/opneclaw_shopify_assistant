@@ -136,7 +136,7 @@ You don't need to set up the fork before validating the product. Recommended seq
 
 3. **When rebranding begins**: Fork OpenClaw, make branding changes in a clearly-isolated directory, confirm CI/Docker builds work, then start migrating the deployment to the fork.
 
-4. **Provisioning automation**: Build the onboarding web app (PRODUCTION.md) against the fork's Docker image.
+4. **Provisioning automation**: Build the onboarding web app ([08-production-deployment.md](./08-production-deployment.md)) against the fork's Docker image.
 
 The plugin code (`extensions/shopify-assistant/`) can stay in this separate repo and be referenced from the fork, or moved into the fork's `extensions/` directory — either works.
 

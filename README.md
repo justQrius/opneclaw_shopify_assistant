@@ -42,7 +42,8 @@ SHOPIFY_ADMIN_TOKEN=shpat_your_token_here
 ## Documentation
 
 - [SKILL.md](extensions/shopify-assistant/SKILL.md) — Developer/self-hosted setup guide
-- [PRODUCTION.md](PRODUCTION.md) — Production SaaS deployment: client onboarding flow, OAuth automation, cloud architecture, and what needs to be built for non-technical end users
+- [research/INDEX.md](research/INDEX.md) — All research, vision, and architecture documents (start here for the full picture)
+- [research/08-production-deployment.md](research/08-production-deployment.md) — Production SaaS deployment: client onboarding flow, OAuth automation, cloud architecture
 
 ## Project Structure
 

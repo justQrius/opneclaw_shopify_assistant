@@ -147,7 +147,7 @@ What the agent can do after the plugin is loaded:
 
 ## Layer 3: Onboarding Web App (needs to be built)
 
-A minimal Node.js / Next.js service. Four endpoints (per PRODUCTION.md):
+A minimal Node.js / Next.js service. Four endpoints (per [08-production-deployment.md](./08-production-deployment.md)):
 
 ```
 GET  /connect                   → "Enter your store URL" form
@@ -245,7 +245,7 @@ seasonal trends — making it genuinely useful beyond just data retrieval.
 - [x] Shopify Assistant plugin (all tools, cron, alerts, brief, query)
 - [x] `shopify.installCron` working via direct WebSocket gateway call
 - [x] Manual onboarding flow (SKILL.md) — usable for beta
-- [x] Production architecture design (PRODUCTION.md)
+- [x] Production architecture design ([08-production-deployment.md](./08-production-deployment.md))
 - [x] Shopify OAuth flow documented end-to-end
 
 ### Needs to Be Built
@@ -256,7 +256,7 @@ seasonal trends — making it genuinely useful beyond just data retrieval.
 - [ ] Tenant database (token storage, status tracking)
 - [ ] Telegram bot registration (via BotFather — 2 minutes)
 - [ ] Shopify app listing (dev.shopify.com — for production OAuth)
-- [ ] Infrastructure choice (Railway / Fly.io / AWS — see PRODUCTION.md)
+- [ ] Infrastructure choice (Railway / Fly.io / AWS — see [08-production-deployment.md](./08-production-deployment.md))
 
 ### Can Be Deferred
 - [ ] Shopify App Store listing (direct install works for beta)

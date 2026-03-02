@@ -299,7 +299,7 @@ No code changes per tenant — just configuration.
 - [x] Shopify data plugin (metrics, inventory, alerts, brief, cron)
 - [x] cron.ts fix (installCron works in any deployment)
 - [x] Manual onboarding flow (SKILL.md)
-- [x] Architecture documented (PRODUCTION.md)
+- [x] Architecture documented ([08-production-deployment.md](./08-production-deployment.md))
 
 ### Phase 2 — Beta (Next)
 - [ ] Onboarding web app (OAuth flow, Telegram bot ID capture)

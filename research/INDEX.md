@@ -1,0 +1,118 @@
+# Research & Strategy Index
+
+This folder contains all research, concept, and architecture documents for the
+Shopify AI Assistant product. Documents are numbered to reflect the logical reading
+order — from market discovery through to production deployment.
+
+---
+
+## Phase 1 — Market Research: Why This?
+
+### [01 — OpenClaw Ecosystem Market Research](./01-market-research-openclaw-ecosystem.md)
+*Start here for market context.*
+
+Overview of the OpenClaw ecosystem, its revenue profile ($274K/month), the
+existing commercial landscape, and where gaps exist for a focused SaaS product.
+Establishes that there is a real, proven market for managed OpenClaw-based services.
+
+### [02 — Independent Deep Research: Business Opportunity](./02-independent-deep-research.md)
+*A second opinion with harder edges.*
+
+Independent multi-vector analysis of OpenClaw's actual architecture vs. its
+marketing. Key finding: OpenClaw is single-tenant by design, but that makes it
+*ideal* for a managed hosting model — one agent instance per client is a feature,
+not a bug. Sets realistic constraints for the architecture decisions in Phase 3.
+
+---
+
+## Phase 2 — The Opportunity: Why Shopify?
+
+### [03 — Shopify Vertical Analysis](./03-shopify-vertical-analysis.md)
+*Why Shopify store owners, specifically.*
+
+Deep dive into the Shopify vertical: store owner pain points, existing tool
+fragmentation, willingness to pay, and why an AI assistant is uniquely suited
+to this segment. Quantifies the addressable market and competitive landscape.
+
+### [04 — Concept: Shopify Personal Assistant](./04-concept-shopify-personal-assistant.md)
+*The product concept and pitch.*
+
+Defines what the product actually is: not a dashboard, not a chatbot — an
+AI business partner that knows the store, handles routine, and proactively
+surfaces what matters. Includes the core pitch, value proposition, and the
+initial capability map that informed the Shopify plugin build.
+
+---
+
+## Phase 3 — The Vision: What Are We Building?
+
+### [05 — Full Product Vision](./05-full-product-vision.md)
+*The complete picture. Read this to understand the full scope.*
+
+Comprehensive vision built after auditing all 52 OpenClaw skills and 39 extensions.
+Covers the full capability map across three tiers (already built / enabled by
+OpenClaw built-ins / new plugins to build), product tiers (Starter/Growth/Pro/
+Enterprise), competitive differentiation, daily life scenarios, multi-agent
+architecture, and phased build roadmap. The single most important document.
+
+---
+
+## Phase 4 — Technical Strategy: How Do We Build It?
+
+### [06 — Deployment Strategy: Fork vs. Plugin](./06-deployment-strategy.md)
+*The build strategy decision.*
+
+Answers whether to fork OpenClaw or stay purely plugin-based. Conclusion: a fork
+is justified because we want to rebrand. Documents the thin-fork pattern for
+staying close to upstream, what branding changes actually touch in the codebase,
+and deployment architecture with per-tenant container isolation.
+
+### [07 — Technical Architecture: Rebranded Product](./07-technical-architecture.md)
+*How the full stack fits together technically.*
+
+End-to-end architecture of the deployed product: the four layers (fork, plugin,
+onboarding web app, provisioning service), agent system prompt design, per-tenant
+Docker container model, provisioning service pseudocode, and what exists vs.
+what still needs to be built. Includes the phased build roadmap.
+
+### [08 — Production Deployment Guide](./08-production-deployment.md)
+*Implementation details for going live.*
+
+Concrete implementation guide for the production SaaS: OAuth callback handling,
+per-tenant `openclaw.json` template (with `delivery.channel` / `delivery.to`
+for channel-agnostic proactive message routing), agent provisioning sequence,
+token rotation handling, cloud platform comparison (Railway, Fly.io, AWS, etc.),
+and Shopify App Store vs. direct install tradeoffs.
+
+---
+
+## Reading Paths
+
+**"I want the big picture fast"**
+→ Read [04](./04-concept-shopify-personal-assistant.md) then [05](./05-full-product-vision.md)
+
+**"I want to understand the market before the product"**
+→ Read [01](./01-market-research-openclaw-ecosystem.md) → [02](./02-independent-deep-research.md) → [03](./03-shopify-vertical-analysis.md) → [04](./04-concept-shopify-personal-assistant.md) → [05](./05-full-product-vision.md)
+
+**"I'm a developer joining the project"**
+→ Read [05](./05-full-product-vision.md) → [06](./06-deployment-strategy.md) → [07](./07-technical-architecture.md) → [08](./08-production-deployment.md)
+
+**"I'm setting up production infrastructure"**
+→ Read [07](./07-technical-architecture.md) → [08](./08-production-deployment.md)
+
+---
+
+## Document Status
+
+| # | Document | Status |
+|---|---|---|
+| 01 | Market Research — OpenClaw Ecosystem | Research complete |
+| 02 | Independent Deep Research | Research complete |
+| 03 | Shopify Vertical Analysis | Research complete |
+| 04 | Concept: Shopify Personal Assistant | Draft complete |
+| 05 | Full Product Vision | Draft complete |
+| 06 | Deployment Strategy: Fork vs. Plugin | Decision made |
+| 07 | Technical Architecture | Draft complete |
+| 08 | Production Deployment Guide | Draft complete |
+
+*All documents are living drafts — update them as decisions are made and the product evolves.*
