@@ -121,8 +121,8 @@ const plugin = {
         type: "object",
         properties: {},
       },
-      async execute(_args, context) {
-        const rawConfig = context?.pluginConfig as unknown;
+      async execute(_toolCallId: string, _args: unknown) {
+        const rawConfig = api.pluginConfig as unknown;
         const apiVersion = (() => {
           if (!rawConfig || typeof rawConfig !== "object") return "2026-01";
           const v = (rawConfig as { adminApiVersion?: unknown }).adminApiVersion;
@@ -245,7 +245,7 @@ const plugin = {
       label: syncNowTool.label,
       description: syncNowTool.description,
       parameters: syncNowTool.parameters,
-      async execute(args: unknown) {
+      async execute(_toolCallId: string, args: unknown) {
         return syncNowTool.execute(args as Parameters<typeof syncNowTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
@@ -257,7 +257,7 @@ const plugin = {
       label: dailyBriefTool.label,
       description: dailyBriefTool.description,
       parameters: dailyBriefTool.parameters,
-      async execute(args: unknown) {
+      async execute(_toolCallId: string, args: unknown) {
         return dailyBriefTool.execute(args as Parameters<typeof dailyBriefTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
@@ -268,7 +268,7 @@ const plugin = {
       label: evaluateAlertsTool.label,
       description: evaluateAlertsTool.description,
       parameters: evaluateAlertsTool.parameters,
-      async execute(args: unknown) {
+      async execute(_toolCallId: string, args: unknown) {
         return evaluateAlertsTool.execute(args as Parameters<typeof evaluateAlertsTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
@@ -279,7 +279,7 @@ const plugin = {
       label: queryTool.label,
       description: queryTool.description,
       parameters: queryTool.parameters,
-      async execute(args: unknown) {
+      async execute(_toolCallId: string, args: unknown) {
         return queryTool.execute(args as Parameters<typeof queryTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
@@ -290,7 +290,7 @@ const plugin = {
       label: statusTool.label,
       description: statusTool.description,
       parameters: statusTool.parameters,
-      async execute(args: unknown) {
+      async execute(_toolCallId: string, args: unknown) {
         return statusTool.execute(args as Parameters<typeof statusTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
@@ -306,8 +306,8 @@ const plugin = {
         type: "object",
         properties: {},
       },
-      async execute(_args, context) {
-        const rawConfig = context?.pluginConfig as unknown;
+      async execute(_toolCallId: string, _args: unknown) {
+        const rawConfig = api.pluginConfig as unknown;
         const validation = validateConfig(rawConfig);
 
         if (!validation.ok) {

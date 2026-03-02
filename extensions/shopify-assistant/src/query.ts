@@ -146,12 +146,12 @@ function routeIntent(rawQuestion: unknown): { intent: QueryIntent; normalized: s
   const isAlerts = matchesAny(q, ["alerts", "alert", "warnings", "issues", "problems"]);
   if (isAlerts) return { intent: "show_alerts", normalized: q };
 
-  const isRestock = matchesAny(q, ["restock", "low stock", "running low", "out of stock", "inventory low", "need to reorder"]);
+  const isRestock = matchesAny(q, ["restock", "low stock", "running low", "out of stock", "inventory low", "low on inventory", "low inventory", "need to reorder"]);
   if (isRestock) return { intent: "restock_suggestions", normalized: q };
 
   const isTopKeyword = matchesAny(q, [
     "top products", "top product", "best sellers", "bestsellers", "best selling", "top selling", "top performers",
-    "sold best", "what sold",
+    "top sellers", "top seller", "sold best", "what sold",
   ]);
 
   // Check top-products-yesterday before the generic yesterday catch-all below
