@@ -350,7 +350,7 @@ Shopify stores are predominantly **small operations** run by solopreneurs or tin
 4. **Twitter/X** - Build in public, share automation tips
 
 **Secondary**:
-1. **Shopify App Store** - List integration
+1. **Shopify App Store** - *(deferred — direct-install SaaS is the chosen path; App Store listing deferred unless its organic traffic justifies the ~15-20% revenue share. See [10](./10-shopify-app-requirements.md))*
 2. **Gumroad** - Sell skills/templates
 3. **Partnerships** - Shopify agencies, freelancers
 

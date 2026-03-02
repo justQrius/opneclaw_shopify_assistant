@@ -299,13 +299,19 @@ No code changes per tenant — just configuration.
 - [x] Shopify data plugin (metrics, inventory, alerts, brief, cron)
 - [x] cron.ts fix (installCron works in any deployment)
 - [x] Manual onboarding flow (SKILL.md)
-- [x] Architecture documented ([08-production-deployment.md](./08-production-deployment.md))
+- [x] Architecture documented — fork strategy, per-tenant containers, provisioning ([06](./06-deployment-strategy.md), [07](./07-technical-architecture.md), [08](./08-production-deployment.md))
+- [x] Security analysis — secrets model, exec access, multi-tenancy, hardening ([09](./09-security-and-access.md))
+- [x] Distribution decision — direct-install SaaS, Stripe billing, App Store deferred ([10](./10-shopify-app-requirements.md))
 
 ### Phase 2 — Beta (Next)
-- [ ] Onboarding web app (OAuth flow, Telegram bot ID capture)
-- [ ] Provisioning service (auto container spin-up)
-- [ ] System prompt crafted for Shopify expert persona
-- [ ] Fork + initial branding (name, logo, Telegram bot registration)
+- [ ] Onboarding web app (OAuth flow, Telegram bot ID capture) — see [08 §1](./08-production-deployment.md#1-onboarding-web-app)
+- [ ] CSRF state token + HMAC validation in OAuth flow — required before beta ([10 §3](./10-shopify-app-requirements.md#3-oauth--installation-flow))
+- [ ] Stripe billing integration (subscribe, trial, webhook handling) — see [10 §2](./10-shopify-app-requirements.md#2-billing-stripe-no-shopify-revenue-share)
+- [ ] Merchant dashboard UI (status, settings, self-serve disconnect) — see [10 §5](./10-shopify-app-requirements.md#5-merchant-dashboard-required-for-usability)
+- [ ] Privacy policy (required before any public launch) — see [10 §6](./10-shopify-app-requirements.md#6-privacy-policy-and-data-handling)
+- [ ] Provisioning service (auto container spin-up) — see [07 §4](./07-technical-architecture.md#layer-4-provisioning-service-needs-to-be-built), [09 §6](./09-security-and-access.md#6-the-multi-tenancy-gap)
+- [ ] System prompt crafted for Shopify expert persona — see [07 §1a](./07-technical-architecture.md#1a-agent-system-prompt-most-important)
+- [ ] Fork + initial branding (name, logo, Telegram bot registration) — see [06](./06-deployment-strategy.md), [07 §1b](./07-technical-architecture.md#1b-branding-ui-name-metadata)
 - [ ] Docker image build pipeline
 
 ### Phase 3 — Growth Tier
@@ -324,17 +330,17 @@ No code changes per tenant — just configuration.
 
 ### Phase 5 — Platform
 - [ ] Plugin marketplace (store owners can add/remove integrations)
-- [ ] Shopify App Store listing
+- [ ] Shopify App Store listing *(optional/deferred — only if App Store organic discovery justifies ~15-20% revenue share; see [10 §9](./10-shopify-app-requirements.md#9-future-app-store-listing-deferred))*
 - [ ] Partner integrations (ShipBob, Gorgias, Recharge, etc.)
 
 ---
 
 ## Open Questions / Decisions Needed
 
-1. **Product name** — drives domain, Telegram bot name, Shopify App Store identity, brand
+1. **Product name** — drives domain, Telegram bot name, brand identity
 2. **Primary channel** — Telegram first, then WhatsApp? Or launch both simultaneously?
 3. **First beta clients** — which 3–5 store owners to onboard manually to validate?
-4. **Hosting** — Railway vs. Fly.io vs. self-hosted VPS for beta phase?
+4. **Hosting** — Railway vs. Fly.io vs. self-hosted VPS for beta phase? (comparison in [08](./08-production-deployment.md))
 5. **LLM model selection** — Claude Sonnet 4.6 as default? What's the cost per tenant at scale?
-6. **Shopify App Store** — required for scale, but adds review/compliance overhead. Timeline?
+6. ~~**Shopify App Store**~~ — **Decided: deferred.** We distribute as direct-install SaaS with Stripe billing. No App Store listing unless organic discovery there materially exceeds our own acquisition channels. See [10](./10-shopify-app-requirements.md).
 7. **Support ticket → human escalation** — when does the AI say "let me connect you with the team"?
