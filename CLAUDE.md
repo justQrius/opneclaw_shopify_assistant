@@ -146,3 +146,25 @@ built-in) and reads `OPENCLAW_GATEWAY_TOKEN` / `OPENCLAW_GATEWAY_PORT` from
 internal source tree (`../../../src/...`) and can only run from inside the OpenClaw
 repo. It does NOT run standalone from this repo. Do not move it back into the plugin
 directory.
+
+## Reconstructing Development History
+
+If you need to recover the full history of bugs and decisions across all sessions:
+
+```bash
+# All bugs fixed and features added, with root cause explanations
+git log --format="%H %s%n%b" | head -200
+
+# Curated lessons (this file)
+cat CLAUDE.md
+
+# Claude's private cross-session memory (machine-specific paths, secrets format)
+cat ~/.claude/projects/-media-justqrius-New-Volume1-Projects-opneclaw-shopify-assistant/memory/MEMORY.md
+
+# Recent gateway errors and plugin stderr
+journalctl --user -u openclaw-gateway -n 200
+```
+
+Git commit bodies are the ground truth — every bug fix commit contains the root
+cause in the message body. This file (`CLAUDE.md`) distills the lessons that are
+still relevant going forward.
