@@ -39,20 +39,30 @@ a complete product.
 
 ## The Experience Layer: How Store Owners Interact
 
-### Primary Channel: Telegram (or WhatsApp)
-The owner adds the bot. That's it. No dashboard to learn. No new app. Just messaging.
-They already know how to use Telegram. The assistant meets them there.
+### Channel: Owner's Choice (Discord is our current default)
 
-Other channels available for the same assistant:
-- **WhatsApp** — for owners who prefer it (most common globally)
-- **Discord** — for stores with a community (gaming, streetwear, collectibles)
-- **Slack** — for stores with an operations team
+The channel is not hardwired — it's a configuration value (`delivery.channel` in
+`openclaw.json`). Each store owner connects whichever channel they already use.
+During onboarding, they pick one; the agent delivers proactive messages (briefs,
+alerts) there, and they can start conversations from it too.
+
+**Why Discord as the current default:**
+- Works globally without a phone number requirement (unlike WhatsApp)
+- Free and widely used by ecommerce communities
+- Supports rich formatting, embeds, and threads natively
+- Strong fit for owner + small team setups (server channels = topics)
+- Bot setup is frictionless compared to WhatsApp Business API
+
+The agent works the same way on any channel — same memory, same context, same
+personality. Channel is just the delivery interface.
+
+**Supported channels (owner picks one at onboarding, can change later):**
+- **Discord** — current default; rich formatting, no phone required
+- **Telegram** — instant, lightweight, popular with technical users
+- **WhatsApp** — highest global reach, requires Business API setup
+- **Slack** — best for stores with an operations team
 - **Voice** — phone call for urgent alerts ("Your top product just went out of stock")
-- **iMessage** — for Apple ecosystem users
-- **Web chat** — backup, available at yourbrand.com/chat
-
-**The assistant has one identity across all channels.** Same memory, same context, same
-personality. Channel is just the interface.
+- **iMessage** — Apple ecosystem users only
 
 ---
 
@@ -73,27 +83,105 @@ These work today on our system:
 
 ### Tier 2 — Enabled by OpenClaw Built-ins (No New Plugin Code)
 
-These work by wiring together existing OpenClaw capabilities with the right system prompt
-and skill configuration:
+These work by wiring together existing OpenClaw capabilities with the right system
+prompt and skill configuration. All 52 built-in skills were audited against the
+actual reference codebase — the table below reflects what's verified to exist.
 
-| Capability | OpenClaw Feature Used |
-|---|---|
-| Web search for market research | `web_search` (Brave/Perplexity) |
-| Monitor competitor prices | `web_fetch` on competitor URLs, cron-scheduled |
-| Extract data from supplier PDFs | `nano-pdf` skill |
-| Summarize product reviews from web | `summarize` skill + `web_fetch` |
-| Draft product descriptions | LLM + web_search for SEO keywords |
-| Generate marketing copy | LLM + image description from `media` tool |
-| Send email reports | `himalaya` skill (IMAP/SMTP) |
-| Slack team notifications | `slack` extension/skill |
-| Read/write Notion inventory DB | `notion` skill |
-| Track tasks in Trello | `trello` skill |
-| Social media monitoring (X/Twitter) | `xurl` skill |
-| Remember customer preferences | `memory-core` + `memory-lancedb` |
-| Schedule any agent task | `cron` tool |
-| Run parallel research tasks | `sessions_spawn` sub-agents |
-| Voice alerts for urgent issues | `voice-call` extension (Twilio/Telnyx) |
-| Generate product images (AI) | `openai-image-gen` skill |
+See the **Security Constraints** section below for which of these are safe to
+enable in the hardened production deployment.
+
+**Market & Competitive Intelligence**
+
+| Capability | OpenClaw Skill | What It Does |
+|---|---|---|
+| Web search for market research | `web_search` | Brave/Perplexity search API |
+| Monitor competitor prices | `web_fetch` + `cron` | Scheduled HTTP fetch of competitor pages |
+| Summarize competitor pages / reviews | `summarize` | Extracts key points from any URL |
+| Monitor competitor blogs & RSS feeds | `blogwatcher` | Watch RSS/Atom feeds, flag updates |
+| Monitor brand mentions on X/Twitter | `xurl` | Search, post, reply, DM on X |
+| Check weather for seasonal planning | `weather` | Current conditions + forecasts (no API key) |
+
+**Content Creation**
+
+| Capability | OpenClaw Skill | What It Does |
+|---|---|---|
+| Draft product descriptions | LLM + `web_search` | SEO-informed copy generation |
+| Generate product / marketing images | `openai-image-gen` | DALL-E / GPT-Image batch generation |
+| Generate voice briefings (TTS) | `sag` | ElevenLabs text-to-speech audio |
+| Transcribe voice messages from owner | `openai-whisper-api` | Whisper API transcription |
+
+**Team & Operations**
+
+| Capability | OpenClaw Skill | What It Does |
+|---|---|---|
+| Send Slack notifications to team | `slack` | Post, pin, react in any channel |
+| Send Discord notifications / embeds | `discord` | Rich embeds, threads, polls |
+| Track fulfillment tasks in Trello | `trello` | Create/move cards, add comments |
+| Read/write Notion operations database | `notion` | Query DB, create pages, update fields |
+| Send email reports to owner / team | `himalaya` | IMAP/SMTP — ⚠️ subprocess check needed |
+| Post product announcements to X | `xurl` | Upload media + post thread |
+
+**Memory & Automation**
+
+| Capability | OpenClaw Skill | What It Does |
+|---|---|---|
+| Remember owner preferences | `memory-core` | Persistent memory across sessions |
+| Schedule any recurring task | `cron` | Any recurrence pattern, cron-triggered |
+| Run parallel research sub-tasks | `sessions_spawn` | Spawn isolated sub-agents in parallel |
+
+**Documents**
+
+| Capability | OpenClaw Skill | What It Does |
+|---|---|---|
+| Extract data from supplier PDFs | `nano-pdf` | Natural language PDF editing/extraction — ⚠️ subprocess check needed |
+
+### Security Constraints: What's Allowed in Production
+
+Not all of OpenClaw's capabilities are safe to expose in a multi-tenant SaaS
+deployment. Our hardened production config (see [09 §9](./09-security-and-access.md#9-hardening-checklist-for-production-saas))
+explicitly limits what the agent can do:
+
+**Always allowed (safe for any tenant):**
+- `group:plugins` — our Shopify plugin tools only
+- `web_search`, `web_fetch` — read-only, no side effects
+- `cron` — schedule agent tasks
+- `message` — send messages via the delivery channel
+- `memory` (read) — access persistent memory
+
+**Always denied (production config explicitly blocks these):**
+- `exec`, `spawn`, `shell` — no arbitrary command execution on the host
+- `fs_write`, `fs_delete`, `fs_move` — no filesystem writes
+- Any tool that requires launching a subprocess
+
+**This affects which Tier 2 capabilities are available.** OpenClaw skills that
+shell out to external processes are off-limits in production. Before enabling
+any Tier 2 capability, it must be verified as subprocess-free. The updated
+Tier 2 table below marks each capability's production safety status.
+
+| Capability | OpenClaw Feature | Safe in Production? | Notes |
+|---|---|---|---|
+| Web search for market research | `web_search` | ✅ Yes | API call only |
+| Monitor competitor prices | `web_fetch` + cron | ✅ Yes | HTTP fetch only |
+| Summarize product reviews from web | `summarize` + `web_fetch` | ✅ Yes | LLM + HTTP |
+| Draft product descriptions | LLM + `web_search` | ✅ Yes | No subprocess |
+| Generate marketing copy | LLM + context | ✅ Yes | No subprocess |
+| Generate product images (AI) | `openai-image-gen` | ✅ Yes | API call only |
+| Discord team notifications | `discord` extension | ✅ Yes | Webhook/API |
+| Slack team notifications | `slack` skill | ✅ Yes | API call only |
+| Social media monitoring (X/Twitter) | `xurl` skill | ✅ Yes | API call only |
+| Remember owner preferences | `memory-core` | ✅ Yes | Read/write memory |
+| Schedule any agent task | `cron` tool | ✅ Yes | Built-in scheduler |
+| Read/write Notion inventory DB | `notion` skill | ✅ Yes | API call only |
+| Track tasks in Trello | `trello` skill | ✅ Yes | API call only |
+| Run parallel research tasks | `sessions_spawn` sub-agents | ✅ Yes | Agent spawning, not OS spawning |
+| Send email reports | `himalaya` skill | ⚠️ Verify | Wraps a CLI binary — needs subprocess check |
+| Extract data from supplier PDFs | `nano-pdf` skill | ⚠️ Verify | May shell out to PDF tool |
+| Voice alerts for urgent issues | `voice-call` extension | ⚠️ Verify | May use exec for audio/dialing |
+| Browser automation (supplier sites) | OpenClaw browser tools | ❌ No | Requires subprocess (Chrome/Chromium) |
+| Transcribe voice messages | `openai-whisper` skill | ⚠️ Verify | API vs. local model variant |
+
+*⚠️ = needs individual verification before enabling in production tenant config.*
+*❌ = confirmed subprocess-dependent; not available without relaxing exec policy.*
 
 ### Tier 3 — New Plugins to Build (Extend the Platform)
 
