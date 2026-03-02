@@ -118,7 +118,7 @@ Edit `~/.openclaw/openclaw.json` and add the plugin under `plugins`:
         "config": {
           "storeDomain": "your-store.myshopify.com",
           "adminApiToken": { "source": "env", "provider": "default", "id": "SHOPIFY_ADMIN_TOKEN" },
-          "telegram": { "to": "YOUR_TELEGRAM_CHAT_ID" },
+          "delivery": { "channel": "telegram", "to": "YOUR_CHAT_ID" },
           "timezone": "America/New_York",
           "refresh": { "everyHours": 6 },
           "brief": { "atLocalTime": "09:00" },
@@ -134,6 +134,8 @@ Key notes:
 - The config file is `~/.openclaw/openclaw.json` (not `config.yaml`)
 - Plugin-specific fields go inside `"config": { ... }`, not at the top level of the entry
 - `adminApiToken` uses `SecretRef` format: `source` is `"env"`, `id` is the env var name from Step 2
+- `delivery.channel` is the messaging channel to use for proactive messages (daily brief, alerts). Set to `"telegram"`, `"discord"`, `"whatsapp"`, etc. — must match a channel you have configured in OpenClaw. `delivery.channel` is optional if you only have one channel configured.
+- `delivery.to` is your chat/peer ID on that channel
 - Replace `/path/to/shopify-assistant` with the actual path to the extension directory
 
 ### Step 3b: Allow Plugin Tools in the Agent
@@ -179,7 +181,7 @@ This triggers `shopify.syncNow` and creates the initial cache of orders, product
 
 Send a message to your agent:
 
-> "Install Shopify cron jobs for your-store.myshopify.com, send alerts to Telegram chat YOUR_TELEGRAM_CHAT_ID"
+> "Install Shopify cron jobs for your-store.myshopify.com, send to chat ID YOUR_CHAT_ID on telegram"
 
 This triggers `shopify.installCron` and schedules:
 - Data refresh every 6 hours (configurable)
@@ -303,7 +305,8 @@ pnpm -C Reference/openclaw gateway:dev
 3. Configure these required fields:
    - **storeDomain**: Your Shopify store domain (e.g., `your-store.myshopify.com`)
    - **adminApiToken**: Click "Add Secret" and select SecretRef type (e.g., 1Password, environment variable, or file)
-   - **telegram.to**: Your Telegram chat ID (where messages will be sent)
+   - **delivery.channel**: The channel for proactive messages, e.g. `telegram`, `discord`, `whatsapp`
+   - **delivery.to**: Your chat/peer ID on that channel
    - **timezone**: Your local timezone (e.g., `America/New_York`, `Europe/London`)
 4. Save the configuration
 
@@ -327,7 +330,7 @@ This downloads orders, products, and inventory data. First sync may take a few m
 
 Send a message to your agent:
 
-> "Install Shopify cron jobs for your-store.myshopify.com, send to Telegram chat YOUR_TELEGRAM_CHAT_ID"
+> "Install Shopify cron jobs for your-store.myshopify.com, send to chat ID YOUR_CHAT_ID on telegram"
 
 This sets up:
 - Data refresh every 6 hours
@@ -364,7 +367,7 @@ All responses include natural language summaries with key metrics highlighted.
 
 **No data appearing**: Run `shopify.syncNow` to create the initial snapshot. First sync may take a few minutes for stores with many orders.
 
-**Alerts not sending**: Check that `telegram.to` is set to your chat ID (not the bot token). Use `@userinfobot` on Telegram to find your ID.
+**Alerts not sending**: Check that `delivery.to` is set to your chat/peer ID (not a bot token) and that `delivery.channel` matches a channel configured in OpenClaw. For Telegram, use `@userinfobot` to find your chat ID.
 
 **Wrong timezone**: Use IANA timezone names like `America/New_York`, `Europe/London`, or `Asia/Tokyo`.
 

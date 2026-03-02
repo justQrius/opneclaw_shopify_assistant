@@ -110,7 +110,7 @@ When a callback succeeds, your backend needs to:
         "config": {
           "storeDomain": "{shop}.myshopify.com",
           "adminApiToken": { "source": "env", "provider": "default", "id": "SHOPIFY_ADMIN_TOKEN" },
-          "telegram": { "to": "{client_telegram_chat_id}" },
+          "delivery": { "channel": "{client_channel}", "to": "{client_chat_id}" },
           "timezone": "{client_timezone}",
           "refresh": { "everyHours": 6 },
           "brief": { "atLocalTime": "09:00" },
@@ -213,17 +213,25 @@ the product is stable.
 
 ## What "No Technical Setup" Actually Means for the Client
 
-After the "Connect Shopify" OAuth flow, the only thing a client ever needs to
-provide manually is their **Telegram chat ID** (so the agent knows where to
-send messages). Even this can be automated:
+After the "Connect Shopify" OAuth flow, the client needs to choose their preferred
+channel and connect it so the agent knows where to send proactive messages
+(daily brief, alerts, cron results). This can be streamlined:
 
-1. Deploy a Telegram bot for your service
-2. Client messages the bot `/start`
-3. Bot captures their chat ID automatically
-4. Onboarding page asks "Have you messaged our Telegram bot?" with a link
+**Onboarding question:** "Where would you like to receive your daily briefings and alerts?"
+- Telegram → client messages your bot `/start`, bot captures their chat ID automatically
+- WhatsApp → similar flow via WhatsApp bot
+- Discord → client joins your server, bot captures their user/channel ID
+- Slack → client installs your Slack app, bot captures their user ID
 
-That eliminates the last manual step. End-to-end, the client flow becomes:
-- Enter store URL → click Connect Shopify → message Telegram bot → done.
+The captured `{ channel, chatId }` pair feeds directly into the provisioning service
+as `delivery.channel` and `delivery.to` in the tenant's config.
+
+Note: this is only for **proactive delivery**. The client can still have a conversation
+with the agent on any channel OpenClaw has configured — the delivery setting only
+controls where unsolicited messages (briefs, alerts) go.
+
+End-to-end, the client flow becomes:
+- Enter store URL → click Connect Shopify → choose channel → connect bot → done.
 
 ---
 

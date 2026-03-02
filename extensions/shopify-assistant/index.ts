@@ -17,7 +17,8 @@ export interface ShopifyConfig {
   storeDomain: string;
   adminApiVersion?: string;
   adminApiToken: SecretRef;
-  telegram: { to: string };
+  /** Where proactive messages (daily brief, alerts, cron results) are delivered. */
+  delivery: { channel?: string; to: string };
   timezone: string;
   refresh?: { everyHours?: number };
   brief?: { atLocalTime?: string };
@@ -63,9 +64,9 @@ export function validateConfig(
     return { ok: false, error: "adminApiToken.id is required" };
   }
 
-  // Validate telegram.to
-  if (!c.telegram?.to || typeof c.telegram.to !== "string" || !c.telegram.to.trim()) {
-    return { ok: false, error: "telegram.to is required" };
+  // Validate delivery.to
+  if (!c.delivery?.to || typeof c.delivery.to !== "string" || !c.delivery.to.trim()) {
+    return { ok: false, error: "delivery.to is required (the chat/peer ID for proactive messages)" };
   }
 
   // Validate brief.atLocalTime (if provided)
@@ -299,8 +300,8 @@ const plugin = {
     // Register send test message tool
     api.registerTool({
       name: "shopify.sendTestMessage",
-      label: "Send Test Message to Telegram",
-      description: "Send a deterministic test message to the configured Telegram chat to verify delivery works.",
+      label: "Send Test Delivery Message",
+      description: "Send a deterministic test message to the configured delivery target to verify proactive message delivery works.",
       parameters: {
         type: "object",
         properties: {},
@@ -317,23 +318,26 @@ const plugin = {
         }
 
         const config = rawConfig as ShopifyConfig;
-        const telegramTo = config.telegram?.to;
+        const deliveryTo = config.delivery?.to;
+        const deliveryChannel = config.delivery?.channel;
 
-        if (!telegramTo) {
+        if (!deliveryTo) {
           return {
-            content: [{ type: "text" as const, text: "telegram.to is not configured" }],
-            details: { ok: false, error: "MISSING_TELEGRAM_TARGET" },
+            content: [{ type: "text" as const, text: "delivery.to is not configured" }],
+            details: { ok: false, error: "MISSING_DELIVERY_TARGET" },
           };
         }
 
-        const text = `Shopify Assistant test message from ${config.storeDomain}\n\nIf you see this, Telegram delivery is working correctly.`;
+        const channelLabel = deliveryChannel ?? "configured channel";
+        const text = `Shopify Assistant test message from ${config.storeDomain}\n\nIf you see this, delivery via ${channelLabel} is working correctly.`;
 
         return {
           content: [{ type: "text" as const, text }],
           details: {
             ok: true,
             storeDomain: config.storeDomain,
-            telegramTo,
+            deliveryChannel,
+            deliveryTo,
             message: text,
           },
         };

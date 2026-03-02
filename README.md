@@ -28,7 +28,7 @@ SHOPIFY_ADMIN_TOKEN=shpat_your_token_here
     "config": {
       "storeDomain": "your-store.myshopify.com",
       "adminApiToken": { "source": "env", "provider": "default", "id": "SHOPIFY_ADMIN_TOKEN" },
-      "telegram": { "to": "YOUR_CHAT_ID" },
+      "delivery": { "channel": "telegram", "to": "YOUR_CHAT_ID" },
       "timezone": "America/New_York"
     }
   }

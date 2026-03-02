@@ -231,8 +231,13 @@ type CronInstallState = {
 export type InstallCronArgs = {
   /** Storage key used for state and to disambiguate job names. */
   storeKey: string;
-  /** Telegram chat id (or peer id) for announce delivery. */
-  telegramChatId: string;
+  /** Chat/peer ID for proactive message delivery (daily brief, alerts, cron results). */
+  chatId: string;
+  /**
+   * Optional channel identifier (e.g. "telegram", "discord", "whatsapp").
+   * When omitted, OpenClaw routes by peer ID using whichever channel owns it.
+   */
+  channel?: string;
   /** Optional override for OPENCLAW_STATE_DIR / ~/.openclaw. */
   stateDir?: string;
 
@@ -272,13 +277,18 @@ function buildJobNames(storeKey: string) {
 
 function buildJobs(params: {
   storeKey: string;
-  telegramChatId: string;
+  chatId: string;
+  channel?: string;
   refreshEveryHours: number;
   dailyBriefAtLocalTime: { hh: number; mm: number };
   timezone: string;
 }) {
   const names = buildJobNames(params.storeKey);
-  const delivery: CronDelivery = { mode: "announce", to: params.telegramChatId };
+  const delivery: CronDelivery = {
+    mode: "announce",
+    channel: params.channel,
+    to: params.chatId,
+  };
   const sessionTarget: CronSessionTarget = "isolated";
   const wakeMode: CronWakeMode = "next-heartbeat";
 
@@ -406,7 +416,8 @@ export const installCronTool = {
     type: "object",
     properties: {
       storeKey: { type: "string" },
-      telegramChatId: { type: "string" },
+      chatId: { type: "string", description: "Chat/peer ID for proactive message delivery" },
+      channel: { type: "string", description: "Channel identifier, e.g. telegram, discord, whatsapp. Omit to let OpenClaw route by peer ID." },
       stateDir: { type: "string" },
       refreshEveryHours: { type: "number", minimum: 1, maximum: 24 },
       dailyBriefAtLocalTime: { type: "string", description: "HH:MM" },
@@ -415,18 +426,18 @@ export const installCronTool = {
       gatewayToken: { type: "string" },
       timeoutMs: { type: "number", minimum: 1 },
     },
-    required: ["storeKey", "telegramChatId"],
+    required: ["storeKey", "chatId"],
   },
   async execute(_toolCallId: string, args: InstallCronArgs) {
     const storeKey = typeof args.storeKey === "string" ? args.storeKey.trim().toLowerCase() : "";
-    const telegramChatId =
-      typeof args.telegramChatId === "string" ? args.telegramChatId.trim() : "";
+    const chatId = typeof args.chatId === "string" ? args.chatId.trim() : "";
+    const channel = typeof args.channel === "string" && args.channel.trim() ? args.channel.trim() : undefined;
     if (!storeKey) {
       const details: InstallCronDetails = { ok: false, error: "storeKey is required" };
       return { content: [{ type: "text" as const, text: details.error }], details };
     }
-    if (!telegramChatId) {
-      const details: InstallCronDetails = { ok: false, error: "telegramChatId is required" };
+    if (!chatId) {
+      const details: InstallCronDetails = { ok: false, error: "chatId is required" };
       return { content: [{ type: "text" as const, text: details.error }], details };
     }
 
@@ -477,7 +488,8 @@ export const installCronTool = {
       const names = buildJobNames(storeKey);
       const jobs = buildJobs({
         storeKey,
-        telegramChatId,
+        chatId,
+        channel,
         refreshEveryHours,
         dailyBriefAtLocalTime,
         timezone,

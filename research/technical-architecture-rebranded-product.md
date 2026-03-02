@@ -176,10 +176,11 @@ Called after a successful OAuth callback. Does this sequence:
 ```typescript
 async function provisionTenant(tenant: {
   tenantId: string;
-  shopDomain: string;      // cleveruseful.myshopify.com
-  shpatToken: string;      // shpat_...
-  telegramChatId: string;  // from Telegram /start
-  timezone: string;        // from onboarding form
+  shopDomain: string;   // cleveruseful.myshopify.com
+  shpatToken: string;   // shpat_...
+  channel: string;      // "telegram" | "discord" | "whatsapp" — chosen during onboarding
+  chatId: string;       // peer ID on that channel, captured by the bot on /start
+  timezone: string;     // from onboarding form
 }) {
   // 1. Encrypt and store token
   await storeEncryptedToken(tenant.tenantId, tenant.shpatToken);
@@ -194,7 +195,6 @@ async function provisionTenant(tenant: {
     env: {
       SHOPIFY_ADMIN_TOKEN: tenant.shpatToken,
       OPENCLAW_STATE_DIR: `/data/${tenant.tenantId}`,
-      TELEGRAM_BOT_TOKEN: process.env.SHARED_TELEGRAM_BOT_TOKEN,
     },
     config,          // written to /home/openclaw/.openclaw/openclaw.json
     volume: `/data/${tenant.tenantId}`,
@@ -204,7 +204,8 @@ async function provisionTenant(tenant: {
   await waitForGatewayReady(tenant.tenantId);
   await callTenantGateway(tenant.tenantId, "shopify.installCron", {
     storeKey: tenant.shopDomain,
-    telegramChatId: tenant.telegramChatId,
+    chatId: tenant.chatId,       // peer ID on their chosen channel
+    channel: tenant.channel,     // e.g. "telegram", "discord", "whatsapp"
     timezone: tenant.timezone,
   });
 
