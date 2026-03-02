@@ -1,3 +1,23 @@
+/**
+ * E2E integration test for shopify.installCron — gateway cron registration + delivery routing.
+ *
+ * ⚠️  MONOREPO-ONLY TEST
+ * This file imports from OpenClaw's internal source tree via relative paths
+ * (e.g. `../extensions/shopify-assistant/src/...` relative to the OpenClaw root,
+ * `../../../src/...` relative to the original plugin location).
+ *
+ * To run this test, copy it to the following location inside the OpenClaw source tree:
+ *
+ *   extensions/shopify-assistant/src/cron.e2e.test.ts
+ *
+ * Then run from the OpenClaw repo root:
+ *
+ *   pnpm vitest run extensions/shopify-assistant/src/cron.e2e.test.ts
+ *
+ * This test cannot run standalone from this repo. It lives here for source control
+ * and review purposes only — it is NOT part of the plugin distribution.
+ */
+
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -71,7 +91,7 @@ async function waitFor(condition: () => boolean, timeoutMs = 10_000): Promise<vo
 describe("shopify.installCron e2e (cron + delivery)", () => {
   let configRoot = "";
   const gatewayToken = `test-gateway-token-${randomUUID()}`;
-  const telegramChatId = "123";
+  const chatId = "123";
 
   beforeEach(async () => {
     runSubagentAnnounceFlowMock.mockReset();
@@ -195,7 +215,7 @@ describe("shopify.installCron e2e (cron + delivery)", () => {
           tool: "shopify.installCron",
           args: {
             storeKey: "demo",
-            telegramChatId,
+            chatId,
             stateDir: path.join(configRoot, "shopify-assistant-state"),
             timezone: "UTC",
           },
@@ -231,13 +251,13 @@ describe("shopify.installCron e2e (cron + delivery)", () => {
         expect(deliveryResolutions.length).toBeGreaterThan(0);
         expect(deliveryResolutions[0]?.ok).toBe(true);
         expect(deliveryResolutions[0]?.channel).toBe("telegram");
-        expect(deliveryResolutions[0]?.to).toBe(telegramChatId);
+        expect(deliveryResolutions[0]?.to).toBe(chatId);
 
         const announceArgs = runSubagentAnnounceFlowMock.mock.calls[0]?.[0] as {
           requesterOrigin?: { channel?: string; to?: string };
         };
         expect(announceArgs?.requesterOrigin?.channel).toBe("telegram");
-        expect(announceArgs?.requesterOrigin?.to).toBe(telegramChatId);
+        expect(announceArgs?.requesterOrigin?.to).toBe(chatId);
       });
     },
   );
@@ -288,7 +308,7 @@ describe("shopify.installCron e2e (cron + delivery)", () => {
           tool: "shopify.installCron",
           args: {
             storeKey: "demo",
-            telegramChatId,
+            chatId,
             stateDir: path.join(configRoot, "shopify-assistant-state"),
           },
         });

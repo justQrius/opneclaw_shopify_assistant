@@ -14,7 +14,7 @@ Connect your Shopify store to OpenClaw and get sales analytics, inventory insigh
 
 > **Setup mode:** This guide covers the **developer/self-hosted** setup — intended for technical users deploying their own OpenClaw instance. It requires manually obtaining a Shopify API token via an OAuth exchange.
 >
-> For a **production SaaS deployment** where non-technical clients onboard themselves via a "Connect Shopify" button, see [08 — Production Deployment Guide](../../research/08-production-deployment.md).
+> For a **production SaaS deployment** (automated OAuth flow, per-tenant provisioning, "Connect Shopify" onboarding button), refer to your service's internal deployment documentation. This plugin is designed to be deployed and configured programmatically by a provisioning service — the steps in this guide are for manual/self-hosted use only.
 
 ## Overview
 
