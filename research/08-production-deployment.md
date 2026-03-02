@@ -210,11 +210,14 @@ Clients install it from the App Store like any other app. Requires:
 - A public-facing app URL
 - Privacy policy and terms of service
 - Passing Shopify's app review (they test OAuth flow, scopes, data handling)
+- **Billing via Shopify Billing API** (external billing prohibited for App Store apps)
 
 For a closed beta, direct install is faster. Plan for App Store listing once
 the product is stable. The App Store path requires satisfying Shopify's data
 handling review — see [09 § 11](./09-security-and-access.md#11-future-security-architecture)
-for the security requirements that apply as write scopes and customer data access are added.
+for the security requirements, and [10 — Shopify App Store Requirements](./10-shopify-app-requirements.md)
+for the full compliance analysis including billing, OAuth, UI requirements, and
+phase-by-phase checklists.
 
 ---
 

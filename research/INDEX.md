@@ -100,6 +100,21 @@ hardening checklists for both self-hosted and production SaaS deployments.
 
 ---
 
+## Phase 6 — Shopify Platform Compliance
+
+### [10 — Shopify App Store Requirements & Best Practices](./10-shopify-app-requirements.md)
+*Read before designing the onboarding flow or billing architecture.*
+
+Compliance analysis against official Shopify App Store requirements and best
+practices, evaluated specifically for an AI assistant app. Key findings: billing
+must go through Shopify's Billing API for App Store listing (external Stripe billing
+is only allowed for direct install beta); GraphQL-only API requirement already
+satisfied; OAuth flow needs CSRF state token and HMAC validation. Includes
+phase-by-phase compliance checklists and integration table linking to related
+docs (08, 09).
+
+---
+
 ## Reading Paths
 
 **"I want the big picture fast"**
@@ -117,6 +132,9 @@ hardening checklists for both self-hosted and production SaaS deployments.
 **"I need to understand security and access risks"**
 → Read [09](./09-security-and-access.md) (self-contained; links back to 07 and 08 for architecture context)
 
+**"I need to ensure we're compliant with Shopify's platform rules"**
+→ Read [10](./10-shopify-app-requirements.md) (direct rules + phase-by-phase checklists)
+
 ---
 
 ## Document Status
@@ -132,5 +150,6 @@ hardening checklists for both self-hosted and production SaaS deployments.
 | 07 | Technical Architecture | Draft complete |
 | 08 | Production Deployment Guide | Draft complete |
 | 09 | Security, Access, and Trust Model | Analysis complete |
+| 10 | Shopify App Store Requirements & Best Practices | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
