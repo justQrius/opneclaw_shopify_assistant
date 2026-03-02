@@ -4,7 +4,7 @@ AI-powered business intelligence for Shopify store owners via OpenClaw.
 
 ## What It Does
 
-- **Daily Telegram briefings** with sales metrics (revenue, orders, AOV, top products)
+- **Daily briefings** with sales metrics (revenue, orders, AOV, top products) — delivered to any configured channel (Telegram, Discord, WhatsApp, etc.)
 - **Natural language queries** - Ask "How did yesterday compare to last week?"
 - **Proactive alerts** - Low stock warnings and sales drop notifications
 - **Automated data syncing** from Shopify Admin API
@@ -35,9 +35,9 @@ SHOPIFY_ADMIN_TOKEN=shpat_your_token_here
 }
 ```
 
-4. Test connection: `openclaw tool shopify.testConnection`
-5. Sync data: `openclaw tool shopify.syncNow`
-6. Ask questions: `openclaw tool shopify.query --question "What were my sales yesterday?"`
+5. Test connection: `openclaw tool shopify.testConnection`
+6. Sync data: `openclaw tool shopify.syncNow`
+7. Ask questions: `openclaw tool shopify.query --question "What were my sales yesterday?"`
 
 ## Documentation
 
@@ -48,7 +48,7 @@ SHOPIFY_ADMIN_TOKEN=shpat_your_token_here
 ## Project Structure
 
 ```
-extensions/shopify-assistant/     # The extension code
+extensions/shopify-assistant/     # The plugin (self-contained, ships to clients)
 ├── index.ts                      # Plugin entry point
 ├── src/
 │   ├── client.ts                 # GraphQL client with retry/throttling
@@ -56,15 +56,19 @@ extensions/shopify-assistant/     # The extension code
 │   ├── query.ts                  # NL query router (10 intents)
 │   ├── brief.ts                  # Daily briefing generator
 │   ├── alerts.ts                 # Low stock & sales drop alerts
-│   └── ...
-└── SKILL.md                      # Full documentation
+│   └── cron.ts                   # Cron job installer (gateway WebSocket)
+└── SKILL.md                      # Full self-contained setup documentation
 
-research/                          # Market analysis
-├── openclaw-independent-deep-research.md
-├── shopify-personal-assistant-concept.md
-└── shopify-vertical-analysis.md
+research/                         # Product research & architecture docs (dev only)
+├── INDEX.md                      # Start here — reading guide and doc map
+├── 01–04-*.md                    # Market research, concept, vertical analysis
+├── 05-full-product-vision.md     # Full product vision & capability map
+├── 06-deployment-strategy.md     # Fork vs. plugin architecture decision
+├── 07-technical-architecture.md  # Technical stack for rebranded product
+└── 08-production-deployment.md   # Production SaaS deployment guide
 
-.sisyphus/                         # Project plans & evidence
+tests/                            # Monorepo-only integration tests (dev only)
+└── cron.e2e.test.ts              # E2E test for installCron (runs inside OpenClaw)
 ```
 
 ## Prerequisites
@@ -72,7 +76,7 @@ research/                          # Market analysis
 - OpenClaw Gateway (v2026.2.27+)
 - Node.js 22+
 - Shopify store with Admin API access
-- Telegram bot configured in OpenClaw
+- At least one messaging channel configured in OpenClaw (Telegram, Discord, WhatsApp, etc.)
 
 ## License
 
