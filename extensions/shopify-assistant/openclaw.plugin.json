@@ -67,13 +67,17 @@
           }
         }
       },
-      "telegram": {
+      "delivery": {
         "type": "object",
-        "description": "Telegram configuration",
+        "description": "Delivery target for proactive messages (daily brief, alerts, cron results)",
         "properties": {
+          "channel": {
+            "type": "string",
+            "description": "Channel name (e.g. telegram, discord, whatsapp). Optional if only one channel is configured."
+          },
           "to": {
             "type": "string",
-            "description": "Telegram chat ID where notifications will be sent"
+            "description": "Chat/peer ID on the delivery channel"
           }
         },
         "required": ["to"]
@@ -124,7 +128,7 @@
         }
       }
     },
-    "required": ["storeDomain", "adminApiToken", "telegram", "timezone"]
+    "required": ["storeDomain", "adminApiToken", "delivery", "timezone"]
   },
   "uiHints": {
     "enabled": {
@@ -160,9 +164,13 @@
       "help": "Webhook route path (default: /webhooks/shopify)",
       "advanced": true
     },
-    "telegram.to": {
-      "label": "Telegram Chat ID",
-      "help": "Telegram chat ID where notifications will be sent"
+    "delivery.channel": {
+      "label": "Delivery Channel",
+      "help": "Channel for proactive messages (e.g. telegram, discord, whatsapp). Leave blank if only one channel is configured."
+    },
+    "delivery.to": {
+      "label": "Delivery Chat/Peer ID",
+      "help": "Your chat or peer ID on the delivery channel (e.g. Telegram chat ID)"
     },
     "timezone": {
       "label": "Timezone",
