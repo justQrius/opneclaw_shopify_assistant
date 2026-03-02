@@ -114,7 +114,7 @@ function weekdayIndexInTimeZone(now: Date, timezone: string): number {
 function normalizeQuestion(question: string): string {
   return question
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^a-z0-9\s]+/g, " ")
     .trim()
     .replace(/\s+/g, " ");
 }
@@ -140,34 +140,45 @@ function routeIntent(rawQuestion: unknown): { intent: QueryIntent; normalized: s
   const isSyncHowTo = matchesAny(q, ["how to sync", "run sync", "sync now", "refresh now", "update data"]);
   if (isSyncHowTo) return { intent: "sync_now_instructions", normalized: q };
 
-  const isRefreshStatus = matchesAny(q, ["last refresh", "last synced", "refresh status", "data as of", "freshness", "stale"]);
+  const isRefreshStatus = matchesAny(q, ["last refresh", "last sync", "last synced", "refresh status", "data as of", "freshness", "stale"]);
   if (isRefreshStatus) return { intent: "last_refresh_status", normalized: q };
 
   const isAlerts = matchesAny(q, ["alerts", "alert", "warnings", "issues", "problems"]);
   if (isAlerts) return { intent: "show_alerts", normalized: q };
 
-  const isRestock = matchesAny(q, ["restock", "low stock", "out of stock", "inventory low", "need to reorder"]);
+  const isRestock = matchesAny(q, ["restock", "low stock", "running low", "out of stock", "inventory low", "need to reorder"]);
   if (isRestock) return { intent: "restock_suggestions", normalized: q };
 
-  const isTopProductsYesterday =
-    matchesAny(q, ["top products", "top product", "best sellers", "bestsellers"]) && matchesAny(q, ["yesterday"]);
-  if (isTopProductsYesterday) return { intent: "top_products_yesterday", normalized: q };
+  const isTopKeyword = matchesAny(q, [
+    "top products", "top product", "best sellers", "bestsellers", "best selling", "top selling", "top performers",
+    "sold best", "what sold",
+  ]);
 
-  const isTopProducts7d =
-    matchesAny(q, ["top products", "top product", "best sellers", "bestsellers"]) &&
-    matchesAny(q, [/\b7\b/, "7d", "last 7", "seven", "past week", "last week"]);
-  if (isTopProducts7d) return { intent: "top_products_7d", normalized: q };
+  // Check top-products-yesterday before the generic yesterday catch-all below
+  if (isTopKeyword && matchesAny(q, ["yesterday"])) {
+    return { intent: "top_products_yesterday", normalized: q };
+  }
 
+  // "this week" counts as a 7-day window for top products
+  if (isTopKeyword && matchesAny(q, [/\b7\b/, "7d", "last 7", "seven", "past week", "last week", "this week", "week"])) {
+    return { intent: "top_products_7d", normalized: q };
+  }
+
+  // Top products with no time qualifier → default to 7-day view
+  if (isTopKeyword) return { intent: "top_products_7d", normalized: q };
+
+  // Compare: needs an explicit comparison word AND "yesterday"
   const isCompare =
-    matchesAny(q, ["compare", "vs", "versus", "same day last week", "last week"]) && matchesAny(q, ["yesterday"]);
+    matchesAny(q, ["compare", "vs", "versus", "same day last week"]) && matchesAny(q, ["yesterday"]);
   if (isCompare) return { intent: "compare_yesterday_vs_lastweek", normalized: q };
 
-  const isYesterday = matchesAny(q, ["yesterday"]) && matchesAny(q, ["kpi", "revenue", "orders", "aov", "performance"]);
-  if (isYesterday) return { intent: "yesterday_kpis", normalized: q };
+  // "yesterday" alone is enough — no need to also say "revenue" / "kpi"
+  if (matchesAny(q, ["yesterday"])) return { intent: "yesterday_kpis", normalized: q };
 
-  const isWtd =
-    matchesAny(q, ["week to date", "wtd", "this week"]) && matchesAny(q, ["kpi", "revenue", "orders", "aov", "performance"]);
-  if (isWtd) return { intent: "week_to_date_kpis", normalized: q };
+  // "this week" / "week to date" alone is enough
+  if (matchesAny(q, ["week to date", "wtd", "this week", "week so far"])) {
+    return { intent: "week_to_date_kpis", normalized: q };
+  }
 
   return { intent: "help_supported_questions", normalized: q };
 }
