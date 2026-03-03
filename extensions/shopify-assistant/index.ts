@@ -17,6 +17,7 @@ export interface ShopifyConfig {
   storeDomain: string;
   adminApiVersion?: string;
   adminApiToken: SecretRef;
+  webhooks?: { enabled?: boolean; secret?: SecretRef; path?: string };
   /** Where proactive messages (daily brief, alerts, cron results) are delivered. */
   delivery: { channel?: string; to: string };
   timezone: string;
@@ -85,6 +86,20 @@ export function validateConfig(
   if (c.refresh?.everyHours !== undefined) {
     if (c.refresh.everyHours < 1 || c.refresh.everyHours > 24) {
       return { ok: false, error: "refresh.everyHours must be between 1 and 24" };
+    }
+  }
+
+  // Validate webhooks.secret when webhooks.enabled is true
+  if (c.webhooks?.enabled) {
+    if (!c.webhooks.secret || typeof c.webhooks.secret !== "object") {
+      return { ok: false, error: "webhooks.secret is required when webhooks.enabled is true" };
+    }
+    const secret = c.webhooks.secret as Record<string, unknown>;
+    if (typeof secret.source !== "string" || !secret.source.trim()) {
+      return { ok: false, error: "webhooks.secret.source is required" };
+    }
+    if (typeof secret.id !== "string" || !secret.id.trim()) {
+      return { ok: false, error: "webhooks.secret.id is required" };
     }
   }
 
