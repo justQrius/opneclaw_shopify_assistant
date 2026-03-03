@@ -27,10 +27,10 @@ type ShopifyAssistantConfig = {
   storeDomain: string;
   adminApiVersion?: string;
   adminApiToken: SecretRef;
+  delivery?: { channel?: string; to?: string };
   timezone: string;
   refresh?: { everyHours?: number };
   brief?: { atLocalTime?: string };
-  telegram?: { to?: string };
   alerts?: { enabled?: boolean; lowStockThreshold?: number };
 };
 
@@ -62,7 +62,8 @@ type StatusDetails = {
   activeLowStockCount?: number;
   timezone?: string;
   briefAtLocalTime?: string;
-  telegramTo?: string;
+  deliveryChannel?: string;
+  deliveryTo?: string;
   error?: string;
 };
 
@@ -85,7 +86,8 @@ function parseConfig(raw: unknown):
       timezone: string;
       refreshEveryHours: number;
       briefAtLocalTime: string;
-      telegramTo: string;
+      deliveryChannel?: string;
+      deliveryTo: string;
       alertsEnabled: boolean;
       lowStockThreshold: number;
     }
@@ -129,7 +131,14 @@ function parseConfig(raw: unknown):
       : DEFAULT_DAILY_BRIEF_AT_LOCAL_TIME;
   const briefAtLocalTime = parseLocalTimeHHMM(briefAtLocalTimeRaw) ? briefAtLocalTimeRaw : DEFAULT_DAILY_BRIEF_AT_LOCAL_TIME;
 
-  const telegramTo = typeof c.telegram?.to === "string" ? c.telegram.to.trim() : "";
+  const deliveryChannel =
+    typeof c.delivery?.channel === "string" && c.delivery.channel.trim()
+      ? c.delivery.channel.trim()
+      : undefined;
+  const deliveryTo = typeof c.delivery?.to === "string" ? c.delivery.to.trim() : "";
+  if (!deliveryTo) {
+    return { ok: false, error: "delivery.to is required" };
+  }
 
   const alertsEnabled = (() => {
     const v = c.alerts?.enabled;
@@ -151,7 +160,8 @@ function parseConfig(raw: unknown):
     timezone: c.timezone,
     refreshEveryHours,
     briefAtLocalTime,
-    telegramTo,
+    deliveryChannel,
+    deliveryTo,
     alertsEnabled,
     lowStockThreshold,
   };
@@ -329,7 +339,8 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
       : "Cron Jobs: none installed";
 
   const dailyBriefTime = `${parsed.briefAtLocalTime} ${parsed.timezone}`;
-  const telegramText = parsed.telegramTo ? parsed.telegramTo : "(not set)";
+  const deliveryChannelText = parsed.deliveryChannel ?? "(default route)";
+  const deliveryToText = parsed.deliveryTo || "(not set)";
 
   const alertEnabledText = parsed.alertsEnabled ? "Yes" : "No";
 
@@ -346,7 +357,8 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     "",
     "Daily Brief Settings:",
     `- Time: ${dailyBriefTime}`,
-    `- Telegram: ${telegramText}`,
+    `- Delivery Channel: ${deliveryChannelText}`,
+    `- Delivery To: ${deliveryToText}`,
     "",
     "Alert Settings:",
     `- Enabled: ${alertEnabledText}`,
@@ -371,7 +383,8 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     activeLowStockCount: parsed.alertsEnabled && snapshotsAvailable ? activeLowStockCount : undefined,
     timezone: parsed.timezone,
     briefAtLocalTime: parsed.briefAtLocalTime,
-    telegramTo: parsed.telegramTo || undefined,
+    deliveryChannel: parsed.deliveryChannel,
+    deliveryTo: parsed.deliveryTo || undefined,
   };
 
   return { content: [{ type: "text" as const, text }], details };
