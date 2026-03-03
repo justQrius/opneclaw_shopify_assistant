@@ -150,13 +150,16 @@ OpenClaw's core infrastructure. No community OpenClaw skills are used.
 | Klaviyo email marketing data | `mcporter` → Klaviyo MCP (verify vendor) or plugin | MCP or plugin |
 | Shopify storefront queries | `mcporter` → Shopify Storefront MCP (official) | MCP (official) |
 
-**Memory & Automation** — all OpenClaw core
+**Memory & Automation** — OpenClaw core + QMD backend
 
 | Capability | How | Method |
 |---|---|---|
-| Remember owner preferences | `memory-core` (core) | OpenClaw core |
+| Remember owner preferences | QMD backend (`memory.backend = "qmd"`) — BM25+vector hybrid | OpenClaw core (config) |
+| Temporal knowledge (facts that change) | Zep/Graphiti via `mcporter` (Phase 2) | MCP official |
 | Schedule recurring tasks | `cron` (core) | OpenClaw core |
 | Parallel research sub-tasks | `sessions_spawn` (core) | OpenClaw core |
+
+*Memory deep-dive: [12 — Memory Architecture](./12-memory-architecture.md)*
 
 **Documents**
 
@@ -237,24 +240,34 @@ This gives:
 
 ### Memory Architecture
 
+Memory is a three-layer stack — see [doc 12](./12-memory-architecture.md) for the
+full evaluation. Summary:
+
 ```
-Per-tenant memory (vector DB)
-├── Store knowledge
-│   ├── Product catalog (embeddings)
-│   ├── Historical sales patterns
-│   └── Supplier contacts and terms
-├── Owner preferences
-│   ├── Communication style
-│   ├── Priorities and goals
-│   └── What they care about most
-└── Customer knowledge (if support enabled)
-    ├── Customer order history
-    ├── Past issues and resolutions
-    └── Preferences and notes
+Layer 3 (Phase 2+): Temporal Knowledge — Zep/Graphiti
+  Facts that change over time: inventory states, supplier changes,
+  time-bounded promotions, strategic pivots. Tracks when facts become
+  valid and when they are superseded.
+
+Layer 2 (Phase 1): Semantic Memory — QMD (BM25+vector hybrid)
+  Owner preferences, standing instructions, past decisions, business
+  context. Hybrid full-text + vector search. Local, zero API cost.
+  Temporal decay surfaces recent context over stale facts.
+
+Layer 1 (Already built): Operational Store Data — Shopify plugin
+  Live sales, inventory, products, orders via GraphQL. Not "memory"
+  — structured data fetched on demand.
 ```
 
-The front agent injects relevant memory into every conversation automatically.
-The owner never has to repeat themselves. After a week, the assistant knows their business.
+Memory categories stored in QMD:
+- **Owner preferences** — communication style, alert thresholds, report schedule
+- **Business profile** — target audience, product positioning, flagship products
+- **Past decisions** — what was decided and why
+- **Recurring patterns** — seasonal norms, operational rhythms
+
+The agent injects relevant memory into every conversation automatically. The owner
+never has to repeat themselves. After a week, the assistant knows their business.
+Per-tenant isolation: each container has its own QMD index — no cross-tenant leakage.
 
 ---
 

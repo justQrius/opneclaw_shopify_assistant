@@ -122,8 +122,6 @@ catalog of verified official MCP servers (Shopify, Stripe, Notion, GitHub) and
 the definitive capability map showing the integration method for every planned
 feature.
 
-
-
 ### [10 — Shopify Integration Requirements](./10-shopify-app-requirements.md)
 *Read before building the onboarding web app or billing integration.*
 
@@ -146,6 +144,22 @@ snippets, operational checklist, and a deferred section for App Store if revisit
 Defines go/no-go gates (trust, onboarding, PMF loop, paid beta), feature
 exploration constraints for fast AI-agent delivery, weekly operating cadence, and
 platform readiness gates for workflow durability and observability/eval coverage.
+
+---
+
+## Phase 8 — Memory Architecture
+
+### [13 — Memory Architecture: OpenClaw Options & External Alternatives](./13-memory-architecture.md)
+*Read before configuring the memory backend or adding memory-related capabilities.*
+
+Deep evaluation of memory options for a business AI assistant. Covers the four types
+of memory needed (operational data, semantic memory, episodic, temporal), OpenClaw's
+three built-in backends (builtin/SQLite, QMD/BM25+vector hybrid, LanceDB/vector),
+and external options (Mem0 hybrid graph, Zep/Graphiti temporal knowledge graph,
+Qdrant vector store). Recommendation: QMD as the Phase 1 semantic memory layer
+(local, zero API cost, BM25+vector hybrid); Zep/Graphiti as Phase 2 temporal
+knowledge layer for business facts that change over time. Includes per-tenant
+isolation analysis, system prompt guidance for onboarding, and a phased migration path.
 
 ---
 
@@ -178,6 +192,9 @@ platform readiness gates for workflow durability and observability/eval coverage
 **"I'm running beta with fast AI-agent implementation and need execution control"**
 → Read [12](./12-execution-gates-beta-learning-ai-agents.md) then [05](./05-full-product-vision.md) and [08](./08-production-deployment.md)
 
+**"I need to configure or improve the agent's memory?"**
+→ Read [13](./13-memory-architecture.md) (memory types, QMD vs. Graphiti, phased roadmap)
+
 ---
 
 ## Document Status
@@ -196,5 +213,6 @@ platform readiness gates for workflow durability and observability/eval coverage
 | 10 | Shopify Integration Requirements (direct-install SaaS) | Decision made |
 | 11 | Integration Strategy: Official APIs, MCP Servers & GitHub Refs | Decision made |
 | 12 | Execution Gates, Beta Learning Loop & AI-Agent Delivery | Active governance |
+| 13 | Memory Architecture: OpenClaw Options & External Alternatives | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
