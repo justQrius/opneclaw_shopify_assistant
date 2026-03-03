@@ -281,6 +281,11 @@ touch the merchant storefront. Not applicable.
 
 Everything needed before the first merchant is onboarded:
 
+This checklist maps directly to execution gates in
+[12 — Execution Gates, Beta Learning Loop, and AI-Agent Delivery Model](./12-execution-gates-beta-learning-ai-agents.md):
+- **G0 (Trust Foundation):** OAuth CSRF/HMAC, uninstall cleanup, privacy/legal baseline
+- **G1 (Onboarding Reliability):** dashboard status/settings/disconnect + stable provisioning path
+
 ```
 Technical
 [x] GraphQL Admin API in client.ts

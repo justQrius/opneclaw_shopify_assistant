@@ -296,11 +296,28 @@ At each step: does this require exec at the agent level?
 
 ---
 
+## Beta Exploration Guardrails for New Integrations
+
+Fast AI-agent implementation is encouraged during beta, but new integrations
+must remain controlled:
+
+1. Every integration experiment needs a written hypothesis and one primary metric.
+2. Roll out to a limited beta cohort first (flagged rollout), not all tenants.
+3. Keep agent tool surface unchanged unless explicitly approved by security review.
+4. Prefer read-only integration mode first; add writes only after proven value.
+5. Any experiment that requires agent-level `exec` is rejected by default.
+
+If trust/onboarding gates are red, pause integration expansion and close those
+gaps first. See [12](./12-execution-gates-beta-learning-ai-agents.md).
+
+---
+
 ## References
 
 - [05 — Full Product Vision](./05-full-product-vision.md) — capability map by tier
 - [09 §5 — Exec Access](./09-security-and-access.md) — why agent exec is denied
 - [09 §9 — Hardening Checklist](./09-security-and-access.md#9-hardening-checklist-for-production-saas) — production config
+- [12 — Execution Gates, Beta Learning Loop, and AI-Agent Delivery Model](./12-execution-gates-beta-learning-ai-agents.md) — beta execution control
 - [mcporter SKILL.md](../reference/openclaw/skills/mcporter/SKILL.md) — mcporter CLI reference
 - [Shopify Storefront MCP](https://shopify.dev/docs/apps/build/storefront-mcp) — official docs
 - [modelcontextprotocol/servers](https://github.com/modelcontextprotocol/servers) — official MCP reference implementations

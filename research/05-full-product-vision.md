@@ -376,6 +376,26 @@ No code changes per tenant — just configuration.
 
 ---
 
+## Beta Execution Model (Fast Build, Controlled Risk)
+
+We will ship quickly with AI coding agents, but execution is constrained by
+explicit gates and measurable outcomes.
+
+Operating rules:
+
+1. Gate order is fixed: trust foundation -> onboarding reliability -> PMF loop -> paid beta.
+2. Exploration is allowed in beta, but only behind flags and with a defined hypothesis + metric.
+3. If trust or onboarding gates are red, expansion features are deprioritized automatically.
+4. Every exploratory feature must have an adopt/iterate/kill decision window.
+
+Canonical execution governance is defined in:
+- [12 — Execution Gates, Beta Learning Loop, and AI-Agent Delivery Model](./12-execution-gates-beta-learning-ai-agents.md)
+
+Use this vision doc for direction and scope; use [12](./12-execution-gates-beta-learning-ai-agents.md)
+for weekly execution control and prioritization.
+
+---
+
 ## Build Roadmap (Technical)
 
 ### Phase 1 — Current (Done)
@@ -396,6 +416,7 @@ No code changes per tenant — just configuration.
 - [ ] System prompt crafted for Shopify expert persona — see [07 §1a](./07-technical-architecture.md#1a-agent-system-prompt-most-important)
 - [ ] Fork + initial branding (name, logo, Telegram bot registration) — see [06](./06-deployment-strategy.md), [07 §1b](./07-technical-architecture.md#1b-branding-ui-name-metadata)
 - [ ] Docker image build pipeline
+- [ ] Run G0/G1 go-no-go checks from [12](./12-execution-gates-beta-learning-ai-agents.md) before expanding feature scope
 
 ### Phase 3 — Growth Tier
 - [ ] `shopify-admin-actions` plugin (refunds, order edits via API)

@@ -131,6 +131,17 @@ snippets, operational checklist, and a deferred section for App Store if revisit
 
 ---
 
+## Phase 7 — Execution Governance (Beta)
+
+### [12 — Execution Gates, Beta Learning Loop, and AI-Agent Delivery Model](./12-execution-gates-beta-learning-ai-agents.md)
+*Read before planning weekly implementation work.*
+
+Defines go/no-go gates (trust, onboarding, PMF loop, paid beta), feature
+exploration constraints for fast AI-agent delivery, and the weekly operating
+cadence for experiment-driven execution.
+
+---
+
 ## Reading Paths
 
 **"I want the big picture fast"**
@@ -154,6 +165,9 @@ snippets, operational checklist, and a deferred section for App Store if revisit
 **"I need to add a new capability — how should I integrate it?"**
 → Read [11](./11-integration-strategy.md) (decision checklist + MCP server catalog + GitHub refs)
 
+**"I'm running beta with fast AI-agent implementation and need execution control"**
+→ Read [12](./12-execution-gates-beta-learning-ai-agents.md) then [05](./05-full-product-vision.md) and [08](./08-production-deployment.md)
+
 ---
 
 ## Document Status
@@ -171,5 +185,6 @@ snippets, operational checklist, and a deferred section for App Store if revisit
 | 09 | Security, Access, and Trust Model | Analysis complete |
 | 10 | Shopify Integration Requirements (direct-install SaaS) | Decision made |
 | 11 | Integration Strategy: Official APIs, MCP Servers & GitHub Refs | Decision made |
+| 12 | Execution Gates, Beta Learning Loop & AI-Agent Delivery | Active governance |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*

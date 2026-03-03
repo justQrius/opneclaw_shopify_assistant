@@ -456,6 +456,22 @@ additional security work will be needed:
 
 ---
 
+## 12. Security Invariants During Beta Exploration
+
+Beta experimentation is expected, but security posture cannot be experimental.
+When AI coding agents ship fast, keep these invariants fixed:
+
+- Per-tenant isolation remains mandatory (one gateway/container per store).
+- Agent-level `exec`, `shell`, and write-capable filesystem tools remain denied in production.
+- OAuth CSRF (`state`) and callback HMAC verification remain mandatory.
+- Uninstall cleanup and data deletion flow remain active for every tenant.
+- Scope minimization remains enforced; write scopes require explicit product approval.
+
+Execution governance for fast beta iteration is documented in
+[12 — Execution Gates, Beta Learning Loop, and AI-Agent Delivery Model](./12-execution-gates-beta-learning-ai-agents.md).
+
+---
+
 ## Summary
 
 | Area | Current Risk | Mitigation Available | Required for SaaS |

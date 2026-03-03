@@ -246,6 +246,22 @@ End-to-end, the client flow becomes:
 
 ---
 
+## Beta Delivery Protocol (AI-Agent Fast Iteration)
+
+During beta, implementation speed can be high with AI coding agents. Deployment
+discipline must still be explicit:
+
+1. Keep trust and onboarding gates ahead of feature expansion (see [12](./12-execution-gates-beta-learning-ai-agents.md)).
+2. Ship exploratory features only behind rollout guards for selected beta tenants.
+3. Require a hypothesis and primary metric for every exploration change.
+4. Ensure every experiment has a rollback path that does not require tenant data migration.
+5. Record adopt/iterate/kill decisions weekly and feed them back into [05](./05-full-product-vision.md).
+
+If G0 or G1 in [12](./12-execution-gates-beta-learning-ai-agents.md) is not green,
+pause exploratory deployments and focus on reliability gaps.
+
+---
+
 ## Immediate Next Steps (Before Cloud Deployment)
 
 Before building the full provisioning service, validate the product with a
