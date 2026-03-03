@@ -33,6 +33,26 @@ closing that gate.
 
 ---
 
+## SLO and Error-Budget Policy
+
+Operational gates must be backed by explicit reliability targets.
+
+Minimum SLO set:
+
+1. Provisioning success rate >= 99% weekly
+2. Median time-to-first-value < 10 minutes
+3. Snapshot freshness compliance >= 95%
+4. Alert delivery success >= 99%
+5. Webhook processing latency p95 < 120 seconds
+
+Error-budget rule:
+
+- If any trust/onboarding SLO breaches budget, exploratory rollout pauses.
+- Reliability remediation is prioritized over net-new features.
+- Exploration resumes after two consecutive green checks.
+
+---
+
 ## Beta Exploration Policy (Fast AI-Agent Delivery)
 
 Exploration is required in beta. It is not a free-for-all.
@@ -54,6 +74,7 @@ Every exploratory feature must include:
 3. Feature flag or explicit rollout guard (subset of beta tenants)
 4. A rollback/disable path that does not require schema surgery
 5. No violation of security invariants from [09](./09-security-and-access.md)
+6. For write-capable features, explicit policy tier (`read_only`, `draft_only`, `approved_write`, `auto_write_limited`)
 
 ### Exploration Exit Outcomes
 
@@ -81,6 +102,24 @@ Rollback plan:
 ```
 
 No work packet, no implementation.
+
+---
+
+## Testing Strategy for Agentic Systems
+
+Unit tests are necessary but insufficient. Every significant feature should map
+to one of these test layers:
+
+1. Contract tests (Shopify API schema/version assumptions)
+2. Replay/idempotency tests (webhooks and retries)
+3. Policy tests (action tier enforcement and approval gates)
+4. Adversarial tests (prompt-injection and unsafe tool invocation attempts)
+5. End-to-end tenant flow tests (onboarding to first successful brief/alert/action)
+
+Promotion rule:
+
+- No feature moves from exploration cohort to general beta without passing its
+  required test layers.
 
 ---
 
@@ -129,8 +168,9 @@ Track these every week:
 5. Alert delivery success rate
 6. Weekly active beta stores
 7. Action approval rate
-8. Paid conversion rate
-9. 30-day retention
+8. Webhook processing p95 latency
+9. Paid conversion rate
+10. 30-day retention
 
 These metrics drive priority decisions more than feature requests.
 
@@ -145,3 +185,13 @@ These metrics drive priority decisions more than feature requests.
 - Integration constraints: [11 — Integration Strategy](./11-integration-strategy.md)
 
 Use this document as the weekly execution layer above those strategy docs.
+
+---
+
+## External Best-Practice References
+
+- Shopify API versioning policy: https://shopify.dev/docs/api/usage/versioning
+- Shopify webhook best practices: https://shopify.dev/docs/apps/build/webhooks/best-practices
+- MCP security best practices: https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices
+- OWASP Top 10 for LLM Applications: https://owasp.org/www-project-top-10-for-large-language-model-applications/
+- NIST AI RMF 1.0: https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-ai-rmf-10

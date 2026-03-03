@@ -388,6 +388,14 @@ Operating rules:
 3. If trust or onboarding gates are red, expansion features are deprioritized automatically.
 4. Every exploratory feature must have an adopt/iterate/kill decision window.
 
+Near-term architecture bets for scalable beta:
+
+1. Control plane reconciliation for tenant lifecycle
+2. Event-first webhook pipeline with periodic reconciliation syncs
+3. Centralized action policy tiers for all write-capable flows
+4. Cost governor with per-tenant limits and degrade modes
+5. SLO/error-budget-driven release discipline
+
 Canonical execution governance is defined in:
 - [12 — Execution Gates, Beta Learning Loop, and AI-Agent Delivery Model](./12-execution-gates-beta-learning-ai-agents.md)
 
@@ -417,6 +425,10 @@ for weekly execution control and prioritization.
 - [ ] Fork + initial branding (name, logo, Telegram bot registration) — see [06](./06-deployment-strategy.md), [07 §1b](./07-technical-architecture.md#1b-branding-ui-name-metadata)
 - [ ] Docker image build pipeline
 - [ ] Run G0/G1 go-no-go checks from [12](./12-execution-gates-beta-learning-ai-agents.md) before expanding feature scope
+- [ ] Define and instrument core SLOs (provisioning, TTFV, freshness, alert delivery, webhook lag)
+- [ ] Implement tenant lifecycle state machine + control plane reconciler
+- [ ] Introduce event-first webhook processing with reconciliation worker
+- [ ] Implement centralized action policy tiers (`read_only`, `draft_only`, `approved_write`, `auto_write_limited`)
 
 ### Phase 3 — Growth Tier
 - [ ] `shopify-admin-actions` plugin (refunds, order edits via API)

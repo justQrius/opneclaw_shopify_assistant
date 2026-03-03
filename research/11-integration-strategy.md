@@ -67,6 +67,19 @@ mcporter config add <server-name> --url https://mcp.example.com
 mcporter config add <server-name> --stdio "npx @vendor/mcp-server"
 ```
 
+### A1. MCP Broker Policy (Required in Production)
+
+Do not expose MCP servers directly to unrestricted agent calls. Add a broker
+policy layer with:
+
+1. Approved server allowlist
+2. Approved tool allowlist per server
+3. Per-tenant credentials only
+4. Audit trail for every MCP invocation
+5. Fast revoke path for compromised credentials or servers
+
+Security linkage: [09 §13](./09-security-and-access.md#13-mcp-broker-and-authorization-boundary).
+
 ### B. Our Own Plugins Calling Official Vendor APIs Directly
 
 Same pattern as `shopify-assistant`: a TypeScript plugin that imports the vendor's
@@ -306,6 +319,7 @@ must remain controlled:
 3. Keep agent tool surface unchanged unless explicitly approved by security review.
 4. Prefer read-only integration mode first; add writes only after proven value.
 5. Any experiment that requires agent-level `exec` is rejected by default.
+6. MCP experiments must pass broker policy review (`server/tool allowlists`) before rollout.
 
 If trust/onboarding gates are red, pause integration expansion and close those
 gaps first. See [12](./12-execution-gates-beta-learning-ai-agents.md).
@@ -321,4 +335,6 @@ gaps first. See [12](./12-execution-gates-beta-learning-ai-agents.md).
 - [mcporter SKILL.md](../reference/openclaw/skills/mcporter/SKILL.md) — mcporter CLI reference
 - [Shopify Storefront MCP](https://shopify.dev/docs/apps/build/storefront-mcp) — official docs
 - [modelcontextprotocol/servers](https://github.com/modelcontextprotocol/servers) — official MCP reference implementations
+- [MCP authorization spec](https://modelcontextprotocol.io/specification/2025-03-26/basic/authorization) — auth boundary guidance
+- [MCP security best practices](https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices) — production hardening
 - [Shopify/shop-chat-agent](https://github.com/Shopify/shop-chat-agent) — Shopify's reference AI agent

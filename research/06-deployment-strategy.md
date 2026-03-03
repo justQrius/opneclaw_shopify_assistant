@@ -126,6 +126,26 @@ upstream/openclaw  ←─────────── periodic merges ──�
 
 ---
 
+## Control Plane Separation (Best Practice)
+
+Keep the tenant control plane outside the OpenClaw fork:
+
+- Fork responsibilities: runtime engine, branding, default config template.
+- Control plane responsibilities: tenant lifecycle state machine, provisioning
+  reconciliation, health checks, and incident workflow.
+
+Why:
+
+1. Keeps upstream merges simpler (thin fork remains thin).
+2. Prevents operational logic from being coupled to runtime code releases.
+3. Allows independent iteration speed for onboarding/provisioning reliability.
+
+Design note: model tenant state transitions explicitly (`oauth_verified`,
+`billing_active`, `container_ready`, `healthy`) and reconcile desired vs observed
+state continuously rather than one-shot provisioning scripts.
+
+---
+
 ## Immediate Next Steps (Before Full Fork)
 
 You don't need to set up the fork before validating the product. Recommended sequence:

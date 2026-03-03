@@ -263,6 +263,16 @@ quarterly.
 
 Check current stable version: `https://shopify.dev/docs/api/usage/versioning`
 
+### Webhook Reliability Pattern (Recommended)
+
+For production robustness, webhook handling should be:
+
+1. Idempotent (safe on duplicate deliveries)
+2. Retry-tolerant (at-least-once semantics)
+3. Backed by periodic reconciliation syncs against Shopify source-of-truth
+
+This aligns with Shopify webhook delivery expectations and prevents silent data drift.
+
 ### TLS/SSL
 
 All public endpoints (onboarding web app, OAuth callback, Stripe webhook

@@ -72,8 +72,9 @@ and deployment architecture with per-tenant container isolation.
 
 End-to-end architecture of the deployed product: the four layers (fork, plugin,
 onboarding web app, provisioning service), agent system prompt design, per-tenant
-Docker container model, provisioning service pseudocode, and what exists vs.
-what still needs to be built. Includes the phased build roadmap.
+Docker container model, provisioning service pseudocode, control-plane state
+reconciliation, event-first webhook data pipeline, and what exists vs. what
+still needs to be built. Includes the phased build roadmap.
 
 ### [08 — Production Deployment Guide](./08-production-deployment.md)
 *Implementation details for going live.*
@@ -81,8 +82,9 @@ what still needs to be built. Includes the phased build roadmap.
 Concrete implementation guide for the production SaaS: OAuth callback handling,
 per-tenant `openclaw.json` template (with `delivery.channel` / `delivery.to`
 for channel-agnostic proactive message routing), agent provisioning sequence,
-token rotation handling, cloud platform comparison (Railway, Fly.io, AWS, etc.),
-and Shopify App Store vs. direct install tradeoffs.
+token rotation handling, reliability SLO/error-budget policy, cloud platform
+comparison (Railway, Fly.io, AWS, etc.), and Shopify App Store vs. direct
+install tradeoffs.
 
 ---
 

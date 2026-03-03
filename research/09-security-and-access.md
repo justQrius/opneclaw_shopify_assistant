@@ -472,6 +472,24 @@ Execution governance for fast beta iteration is documented in
 
 ---
 
+## 13. MCP Broker and Authorization Boundary
+
+As MCP integrations grow, introduce an explicit broker policy layer between the
+agent and external MCP servers.
+
+Required controls:
+
+1. MCP server allowlist (only approved vendor servers).
+2. Tool allowlist per server (deny by default).
+3. Per-tenant credentials and token scoping (no shared auth context).
+4. Full audit logging for MCP tool calls (tenant, tool, args summary, result status).
+5. Egress controls so MCP traffic only reaches approved endpoints.
+
+Without this layer, fast integration expansion can widen the trust boundary
+faster than security review can keep up.
+
+---
+
 ## Summary
 
 | Area | Current Risk | Mitigation Available | Required for SaaS |

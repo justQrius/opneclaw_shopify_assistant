@@ -228,6 +228,75 @@ async function provisionTenant(tenant: {
 
 ---
 
+## Control Plane Architecture (Recommended for Scale)
+
+Treat provisioning and tenant operations as a control plane, not a one-shot script.
+The control plane should reconcile desired tenant state continuously.
+
+Suggested tenant lifecycle state machine:
+
+```
+created
+  -> oauth_verified
+  -> billing_active
+  -> container_provisioning
+  -> container_ready
+  -> cron_installed
+  -> healthy
+```
+
+Failure states (with retry and operator visibility):
+
+```
+oauth_failed | billing_failed | provisioning_failed | cron_install_failed | unhealthy
+```
+
+Best-practice behavior:
+
+1. Store both `desiredState` and `observedState` per tenant.
+2. Reconcile asynchronously with idempotent operations.
+3. Keep retries bounded with dead-letter routing for manual review.
+4. Expose a tenant status timeline for support and incident response.
+
+---
+
+## Data Plane: Event-First, Snapshot-Backed
+
+Current snapshot architecture is a strong base. For production reliability at
+scale, evolve to an event-first pipeline:
+
+1. Ingest Shopify webhooks into an internal queue/inbox table.
+2. Process events idempotently (dedupe by event ID/topic/hash).
+3. Update read models/snapshots incrementally.
+4. Run periodic reconciliation syncs to recover from missed or delayed webhooks.
+
+Design targets:
+
+- Webhook processing is at-least-once and idempotent.
+- Reconciliation jobs close drift between Shopify source-of-truth and local state.
+- Alerting and briefing read from stable snapshot/read models, not raw transient events.
+
+---
+
+## Action Safety Architecture
+
+As write actions are introduced, separate language generation from authority.
+
+Policy tiers:
+
+1. `read_only` — analytics and diagnostics only.
+2. `draft_only` — generate suggested actions but do not execute.
+3. `approved_write` — execute only after explicit merchant approval.
+4. `auto_write_limited` — restricted automatic actions with strict guardrails.
+
+Enforcement best practice:
+
+- One centralized policy engine for all tool actions.
+- Deterministic checks for permissions, limits, and scope.
+- Full audit log for decision, approver, and execution result.
+
+---
+
 ## What the Agent Knows and Can Do
 
 Once provisioned, the agent is a genuine Shopify expert for that store.
@@ -263,6 +332,13 @@ seasonal trends — making it genuinely useful beyond just data retrieval.
 - [ ] Onboarding web app (OAuth flow, 4 endpoints)
 - [ ] Provisioning service (container spin-up, config injection)
 - [ ] Tenant database (token storage, status tracking)
+- [ ] Tenant control plane (desired/observed state reconciliation + lifecycle state machine)
+- [ ] Event pipeline for webhook inbox processing + idempotent consumers
+- [ ] Periodic reconciliation worker between Shopify truth and local snapshots
+- [ ] Action policy engine (read/draft/approved/auto-limited tiers)
+- [ ] Cost governor (per-tenant budget caps, degrade modes, hard stop thresholds)
+- [ ] Observability stack (SLIs/SLOs, trace IDs, tenant incident timeline)
+- [ ] Contract/integration test harness (Shopify API contracts, webhook replay, prompt-injection safety tests)
 - [ ] Telegram bot registration (via BotFather — 2 minutes)
 - [ ] Shopify app listing (dev.shopify.com — for production OAuth)
 - [ ] Infrastructure choice (Railway / Fly.io / AWS — see [08-production-deployment.md](./08-production-deployment.md))
@@ -294,11 +370,13 @@ Phase 3 — Fork + branding
 
 Phase 4 — Full automation
   Build provisioning service (auto container spin-up)
+  Introduce control plane reconciler and lifecycle states
+  Move webhook flow to event-first pipeline with periodic reconciliation
   Connect onboarding web app → provisioning service
   First clients onboard without manual intervention
 
 Phase 5 — Scale
-  Monitoring, billing, Shopify App Store listing
+  SLO-driven operations, cost governance, billing, Shopify App Store listing
 ```
 
 The plugin code (`extensions/shopify-assistant/`) is already production-ready

@@ -198,6 +198,44 @@ Cloud options (roughly in order of operational simplicity):
 
 ---
 
+## Reliability Model: SLOs, SLIs, and Error Budgets
+
+Production quality should be measured, not inferred.
+
+Initial SLI/SLO set:
+
+| SLI | Target SLO | Notes |
+|---|---|---|
+| Tenant provisioning success rate | >= 99% weekly | Includes container ready + cron installed |
+| Time to first value (TTFV) | p50 < 10 min, p90 < 20 min | OAuth start to first usable insight |
+| Snapshot freshness compliance | >= 95% tenants within refresh window | Derived from `meta.asOf` |
+| Alert delivery success | >= 99% attempted alerts delivered | Per configured channel |
+| Webhook processing latency | p95 < 120s | Ingest to processed state |
+| Critical tool success rate | >= 99% | `syncNow`, `dailyBrief`, `evaluateAlerts`, `query` |
+
+Error-budget policy:
+
+1. If any trust/onboarding SLO breaches budget, exploratory feature rollout pauses.
+2. Recovery work takes priority over net-new capabilities.
+3. Resume exploration only after two consecutive green checks.
+
+---
+
+## Webhook and Reconciliation Best Practice
+
+Use both real-time events and periodic reconciliation.
+
+Recommended pattern:
+
+1. Webhooks for fast updates.
+2. Idempotent event processing with dedupe keys.
+3. Daily/periodic reconciliation sync against Shopify source-of-truth.
+4. Dead-letter queue for failed events with replay tooling.
+
+This avoids silent drift from missed or delayed webhook delivery.
+
+---
+
 ## Distribution: Direct Install (Chosen Path)
 
 We distribute via direct install — merchants visit your website, sign up, and
@@ -277,6 +315,9 @@ simpler setup:
 
 3. **Automate provisioning:** Once you have a stable client template and cloud
    provider chosen, build the provisioning service.
+
+4. **Instrument SLIs from day one:** Add telemetry for provisioning success,
+   TTFV, snapshot freshness, webhook lag, and alert delivery before scaling beta.
 
 The developer setup in SKILL.md remains relevant for self-hosting power users
 even after the production service exists.
