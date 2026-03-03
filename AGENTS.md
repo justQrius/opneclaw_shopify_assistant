@@ -30,6 +30,11 @@ extensions/shopify-assistant/     # The plugin (self-contained, ships to clients
 
 tests/cron.e2e.test.ts            # Monorepo-only E2E test (runs inside OpenClaw source tree)
 research/                         # Product research docs (dev only, not shipped)
+.handoff/                         # Cross-agent coordination (work packets, decisions)
+├── CURRENT.md                    # Active work packet (one at a time)
+├── BACKLOG.md                    # Prioritized work queue
+├── DECISIONS.md                  # Append-only decision log
+└── archive/                      # Completed work packets
 ```
 
 ## Development Workflow
@@ -178,3 +183,75 @@ journalctl --user -u openclaw-gateway -n 200
 
 Git commit bodies are the ground truth. This file distills lessons that remain
 relevant for future sessions.
+
+## Collaboration Process: Claude Code + Codex + Owner
+
+This project uses a three-party workflow. Read this section before doing any work.
+
+### Roles
+
+| Role | Agent | Responsibilities |
+|---|---|---|
+| **Planner / Reviewer** | Claude Code (reads CLAUDE.md) | Research, architecture, work packet drafting, code review, security review |
+| **Implementor / Reviewer** | Codex (you) | Implementation, testing, reviewing Claude Code's proposals for feasibility and edge cases |
+| **Approver** | Owner (human) | Final approval, tiebreaker, priority decisions |
+
+### The Rule: Consensus Before Work
+
+**No implementation begins until all three parties agree on the work packet.**
+Claude Code proposes, you review the proposal, Owner approves. If any party
+has objections, they are resolved before work starts.
+
+### Shared Workspace: `.handoff/`
+
+```
+.handoff/
+├── CURRENT.md      # The one active work packet (only one at a time)
+├── BACKLOG.md      # Prioritized queue of upcoming work packets
+├── DECISIONS.md    # Append-only architectural decision log
+└── archive/        # Completed work packets (moved here when done)
+```
+
+### Workflow
+
+```
+1. Claude Code drafts a work packet → writes to CURRENT.md (status: draft)
+2. Owner relays to you (or you read CURRENT.md directly)
+3. You review → add notes/objections to CURRENT.md
+4. Iterate until consensus → status moves to: approved
+5. You implement → status: in-progress
+6. You finish → status: review-requested
+7. Claude Code reviews the diff → approves or requests changes
+8. Owner gives final approval → status: done, moved to archive/
+```
+
+### Work Packet Format
+
+Every work packet in CURRENT.md includes: title, gate (G0-G3), hypothesis,
+scope, affected files, acceptance criteria, safety constraints, rollback plan,
+and a review checklist. See `.handoff/CURRENT.md` for the full template.
+
+### Decision Log
+
+Architectural decisions go in `.handoff/DECISIONS.md` (append-only). Once
+recorded, a decision stands unless the Owner explicitly reopens it. Neither
+agent revisits decided topics without Owner direction.
+
+### Rules for Codex (You)
+
+1. **Always read CURRENT.md before starting work.** Only implement what is in
+   an approved work packet.
+2. **Review proposals critically.** When Claude Code drafts a work packet, check
+   it for: implementability, missing edge cases, test coverage gaps, and whether
+   the scope is realistic.
+3. **Add your review notes** directly to the Notes / Discussion section of
+   CURRENT.md with a `[Codex]` prefix.
+4. **Follow AGENTS.md conventions strictly** — especially the execute signature
+   (`_toolCallId, args`), `openclaw.plugin.json` sync rule, and cache-clear
+   requirement.
+5. **Do not start implementation** until CURRENT.md status is `approved`.
+6. **When done implementing**, set status to `review-requested` and summarize
+   what was done in the Notes section.
+7. **Claude Code is responsible for drafting work packets** when CURRENT.md is empty.
+   You may suggest packets but Claude Code writes the formal draft.
+8. **Timestamp all notes** in UTC ISO-8601 format (e.g., `2026-03-03T18:45:00Z`).
