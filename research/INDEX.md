@@ -163,6 +163,22 @@ isolation analysis, system prompt guidance for onboarding, and a phased migratio
 
 ---
 
+## Phase 9 — Infrastructure
+
+### [14 — Infrastructure: Cloud Platform Evaluation & Deployment Strategy](./14-infrastructure.md)
+*Read before choosing where to deploy or setting up automated provisioning.*
+
+Comprehensive evaluation of all cloud platforms for the per-tenant always-on
+container model: Fly.io (Machines API, official one-app-per-customer pattern),
+Northflank (purpose-built for per-tenant SaaS, strong alternative), Railway
+(good for control plane only), Render and AWS Fargate (not recommended),
+and Hetzner self-managed + K3s (right at 500+ tenants). Includes pricing tables
+at 10/100/1,000 tenants, the critical Fly.io 20-app quota gotcha, E2B.dev
+infrastructure as a comparable benchmark, supporting services (database, secrets,
+monitoring), and a phased deployment roadmap tied to tenant count.
+
+---
+
 ## Reading Paths
 
 **"I want the big picture fast"**
@@ -195,6 +211,9 @@ isolation analysis, system prompt guidance for onboarding, and a phased migratio
 **"I need to configure or improve the agent's memory?"**
 → Read [13](./13-memory-architecture.md) (memory types, QMD vs. Graphiti, phased roadmap)
 
+**"I need to choose a cloud platform or set up automated provisioning?"**
+→ Read [14](./14-infrastructure.md) (Fly.io vs. Hetzner, costs, provisioning API, phased rollout)
+
 ---
 
 ## Document Status
@@ -214,5 +233,6 @@ isolation analysis, system prompt guidance for onboarding, and a phased migratio
 | 11 | Integration Strategy: Official APIs, MCP Servers & GitHub Refs | Decision made |
 | 12 | Execution Gates, Beta Learning Loop & AI-Agent Delivery | Active governance |
 | 13 | Memory Architecture: OpenClaw Options & External Alternatives | Analysis complete |
+| 14 | Infrastructure: Cloud Platform Evaluation & Deployment Strategy | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
