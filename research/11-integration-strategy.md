@@ -156,6 +156,22 @@ No vetting needed — these are maintained by OpenClaw directly.
 
 ---
 
+## Model Provider Abstraction (Cross-Vertical Requirement)
+
+Integrations should not hard-bind the product to a single model provider.
+
+Required pattern:
+
+1. Define workload classes (`fast`, `deep`, `tool-heavy`, `batch`).
+2. Map each class to an ordered provider/model policy (primary + fallback).
+3. Keep provider-specific SDK logic behind adapters, not inside business flows.
+4. Emit normalized telemetry per model call (latency, token/cost, failure type).
+
+This lets us optimize quality/cost and switch providers per vertical without
+rewriting plugins.
+
+---
+
 ## GitHub First: Reference Implementations
 
 > **Always search GitHub before building. Adapt > copy > build from scratch.**
@@ -303,6 +319,10 @@ When someone proposes a new capability, run through this:
    Yes → plugin wraps it internally with execFile (Method C)
    No  → evaluate whether the integration is worth building at all
 
+5. Does this integration hard-code a single model provider?
+   Yes → add provider adapter and routing policy before rollout
+   No  → continue
+
 At each step: does this require exec at the agent level?
    Yes → reject or restructure (exec must stay inside plugin code, never agent-facing)
 ```
@@ -320,6 +340,7 @@ must remain controlled:
 4. Prefer read-only integration mode first; add writes only after proven value.
 5. Any experiment that requires agent-level `exec` is rejected by default.
 6. MCP experiments must pass broker policy review (`server/tool allowlists`) before rollout.
+7. New integrations must emit traceable telemetry and eval evidence before broad rollout.
 
 If trust/onboarding gates are red, pause integration expansion and close those
 gaps first. See [12](./12-execution-gates-beta-learning-ai-agents.md).

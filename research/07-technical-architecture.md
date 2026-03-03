@@ -43,6 +43,16 @@ personality — is your brand. OpenClaw is invisible infrastructure.
 │  └── /status/:tenantId       ├── Spins up tenant container  │
 │                              └── Sends welcome Telegram msg │
 └────────────────────────┬────────────────────────────────────┘
+                         │
+┌────────────────────────▼────────────────────────────────────┐
+│  PLATFORM LAYERS  (cross-vertical control plane)            │
+│                                                             │
+│  Workflow Engine   Control Plane DB   Observability/Evals   │
+│  ├── Durable       ├── Tenant state   ├── OTel traces/logs  │
+│  │   retries       ├── Audit/event    ├── SLO dashboards    │
+│  ├── Compensation  │   timelines      └── LLM/tool evals     │
+│  └── Replay        └── Policy state                         │
+└────────────────────────┬────────────────────────────────────┘
                          │ spawns per tenant
 ┌────────────────────────▼────────────────────────────────────┐
 │  PER-TENANT AGENT  (one per store owner)                    │
@@ -228,6 +238,31 @@ async function provisionTenant(tenant: {
 
 ---
 
+## Layer 5: Platform Control Plane (Cross-Vertical)
+
+This layer is shared infrastructure across all verticals. It should not be
+implemented inside individual plugins.
+
+Core components:
+
+1. **Workflow engine**: durable execution for provisioning, retries, billing
+   lifecycle events, offboarding, and repair operations.
+2. **Control plane database**: system-of-record for tenant state transitions,
+   desired vs observed state, policy configuration, and incident metadata.
+3. **Observability/evals pipeline**: OpenTelemetry for runtime telemetry plus
+   model/tool evaluation datasets and regression verdicts per release.
+4. **Provider router**: model-provider abstraction (`fast`, `deep`,
+   `tool-heavy` policies) to avoid single-provider lock-in.
+
+Recommended baseline stack for this layer:
+
+- TypeScript services for onboarding/control plane APIs.
+- Postgres for stateful records and timeline/audit queries.
+- Redis for ephemeral locks, rate limits, and short-lived coordination.
+- Object storage for artifacts (replay payloads, eval evidence, exports).
+
+---
+
 ## Control Plane Architecture (Recommended for Scale)
 
 Treat provisioning and tenant operations as a control plane, not a one-shot script.
@@ -254,9 +289,11 @@ oauth_failed | billing_failed | provisioning_failed | cron_install_failed | unhe
 Best-practice behavior:
 
 1. Store both `desiredState` and `observedState` per tenant.
-2. Reconcile asynchronously with idempotent operations.
-3. Keep retries bounded with dead-letter routing for manual review.
-4. Expose a tenant status timeline for support and incident response.
+2. Drive transitions through a durable workflow engine (not ad-hoc cron jobs).
+3. Reconcile asynchronously with idempotent operations.
+4. Keep retries bounded with dead-letter routing for manual review.
+5. Expose a tenant status timeline for support and incident response.
+6. Attach trace IDs and workflow IDs to every state transition for debugging.
 
 ---
 
@@ -275,6 +312,22 @@ Design targets:
 - Webhook processing is at-least-once and idempotent.
 - Reconciliation jobs close drift between Shopify source-of-truth and local state.
 - Alerting and briefing read from stable snapshot/read models, not raw transient events.
+
+---
+
+## Observability and Evals Plane
+
+Reliability and model quality need one shared telemetry surface:
+
+1. Emit OpenTelemetry traces for onboarding, workflow steps, tool calls, and
+   external API requests.
+2. Persist structured logs keyed by `tenantId`, `workflowId`, and `traceId`.
+3. Track SLI/SLO dashboards plus error-budget burn.
+4. Run eval suites for prompt/tool behavior before rollout (regression, policy,
+   adversarial).
+
+Release gate: no feature graduates from beta cohort without both reliability
+signals (SLO) and behavior signals (eval pass thresholds).
 
 ---
 
@@ -333,11 +386,14 @@ seasonal trends — making it genuinely useful beyond just data retrieval.
 - [ ] Provisioning service (container spin-up, config injection)
 - [ ] Tenant database (token storage, status tracking)
 - [ ] Tenant control plane (desired/observed state reconciliation + lifecycle state machine)
+- [ ] Durable workflow orchestration layer for provisioning/retries/offboarding
 - [ ] Event pipeline for webhook inbox processing + idempotent consumers
 - [ ] Periodic reconciliation worker between Shopify truth and local snapshots
 - [ ] Action policy engine (read/draft/approved/auto-limited tiers)
 - [ ] Cost governor (per-tenant budget caps, degrade modes, hard stop thresholds)
-- [ ] Observability stack (SLIs/SLOs, trace IDs, tenant incident timeline)
+- [ ] Platform data layer split (Postgres system-of-record + Redis ephemeral + object storage artifacts)
+- [ ] Model provider router (policy-based provider/model selection)
+- [ ] Observability + eval stack (SLIs/SLOs, trace IDs, tenant incident timeline, regression evals)
 - [ ] Contract/integration test harness (Shopify API contracts, webhook replay, prompt-injection safety tests)
 - [ ] Telegram bot registration (via BotFather — 2 minutes)
 - [ ] Shopify app listing (dev.shopify.com — for production OAuth)
@@ -370,13 +426,13 @@ Phase 3 — Fork + branding
 
 Phase 4 — Full automation
   Build provisioning service (auto container spin-up)
-  Introduce control plane reconciler and lifecycle states
+  Introduce control plane reconciler, lifecycle states, and durable workflows
   Move webhook flow to event-first pipeline with periodic reconciliation
   Connect onboarding web app → provisioning service
   First clients onboard without manual intervention
 
 Phase 5 — Scale
-  SLO-driven operations, cost governance, billing, Shopify App Store listing
+  SLO-driven operations, eval-gated releases, cost governance, billing, Shopify App Store listing
 ```
 
 The plugin code (`extensions/shopify-assistant/`) is already production-ready

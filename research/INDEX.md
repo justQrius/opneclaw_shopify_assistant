@@ -1,8 +1,9 @@
 # Research & Strategy Index
 
 This folder contains all research, concept, and architecture documents for the
-Shopify AI Assistant product. Documents are numbered to reflect the logical reading
-order — from market discovery through to production deployment.
+Shopify AI Assistant product and its broader multi-vertical platform direction.
+Documents are numbered to reflect the logical reading order — from market
+discovery through to production deployment.
 
 ---
 
@@ -53,7 +54,8 @@ Comprehensive vision built after auditing all 52 OpenClaw skills and 39 extensio
 Covers the full capability map across three tiers (already built / enabled by
 OpenClaw built-ins / new plugins to build), product tiers (Starter/Growth/Pro/
 Enterprise), competitive differentiation, daily life scenarios, multi-agent
-architecture, and phased build roadmap. The single most important document.
+architecture, cross-vertical platform layers (workflow engine, control plane,
+observability/evals), and phased build roadmap. The single most important document.
 
 ---
 
@@ -73,8 +75,10 @@ and deployment architecture with per-tenant container isolation.
 End-to-end architecture of the deployed product: the four layers (fork, plugin,
 onboarding web app, provisioning service), agent system prompt design, per-tenant
 Docker container model, provisioning service pseudocode, control-plane state
-reconciliation, event-first webhook data pipeline, and what exists vs. what
-still needs to be built. Includes the phased build roadmap.
+reconciliation, durable workflow orchestration, event-first webhook data pipeline,
+platform data-layer split (Postgres/Redis/object storage), observability/evals
+pipeline, and what exists vs. what still needs to be built. Includes the phased
+build roadmap.
 
 ### [08 — Production Deployment Guide](./08-production-deployment.md)
 *Implementation details for going live.*
@@ -83,8 +87,8 @@ Concrete implementation guide for the production SaaS: OAuth callback handling,
 per-tenant `openclaw.json` template (with `delivery.channel` / `delivery.to`
 for channel-agnostic proactive message routing), agent provisioning sequence,
 token rotation handling, reliability SLO/error-budget policy, cloud platform
-comparison (Railway, Fly.io, AWS, etc.), and Shopify App Store vs. direct
-install tradeoffs.
+comparison (Railway, Fly.io, AWS, etc.), durable workflow/retry patterns,
+DLQ/replay operations, and Shopify App Store vs. direct install tradeoffs.
 
 ---
 
@@ -112,10 +116,11 @@ official vendor integrations only — no community OpenClaw skills, no unvetted
 packages in the agent's trust boundary. Documents OpenClaw's built-in `mcporter`
 MCP client (connects to any official vendor MCP server), the four-tier integration
 hierarchy (MCP → own plugin → CLI-in-plugin → core), the GitHub-first development
-principle (adapt reference implementations before building from scratch), and a
-per-capability decision checklist. Includes a catalog of verified official MCP
-servers (Shopify, Stripe, Notion, GitHub) and the definitive capability map
-showing the integration method for every planned feature.
+principle (adapt reference implementations before building from scratch), model
+provider abstraction rules, and a per-capability decision checklist. Includes a
+catalog of verified official MCP servers (Shopify, Stripe, Notion, GitHub) and
+the definitive capability map showing the integration method for every planned
+feature.
 
 
 
@@ -139,8 +144,8 @@ snippets, operational checklist, and a deferred section for App Store if revisit
 *Read before planning weekly implementation work.*
 
 Defines go/no-go gates (trust, onboarding, PMF loop, paid beta), feature
-exploration constraints for fast AI-agent delivery, and the weekly operating
-cadence for experiment-driven execution.
+exploration constraints for fast AI-agent delivery, weekly operating cadence, and
+platform readiness gates for workflow durability and observability/eval coverage.
 
 ---
 
@@ -157,6 +162,9 @@ cadence for experiment-driven execution.
 
 **"I'm setting up production infrastructure"**
 → Read [07](./07-technical-architecture.md) → [08](./08-production-deployment.md) → [09](./09-security-and-access.md)
+
+**"I need the platform stack baseline beyond Shopify (multi-vertical)"**
+→ Read [07](./07-technical-architecture.md) → [11](./11-integration-strategy.md) → [12](./12-execution-gates-beta-learning-ai-agents.md)
 
 **"I need to understand security and access risks"**
 → Read [09](./09-security-and-access.md) (self-contained; links back to 07 and 08 for architecture context)

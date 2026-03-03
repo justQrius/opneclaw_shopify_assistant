@@ -33,6 +33,20 @@ closing that gate.
 
 ---
 
+## Platform Readiness Checks (Applies to Any Vertical)
+
+In addition to G0-G3, platform layers must be green before broad rollout:
+
+1. **Workflow durability**: critical tenant flows run through replay-safe workflows.
+2. **Control-plane integrity**: every tenant transition has `desiredState`,
+   `observedState`, and immutable timeline events.
+3. **Observability coverage**: critical paths emit trace IDs and SLI metrics.
+4. **Eval coverage**: required regression suites run on every release candidate.
+
+If any of these checks fail, rollout remains cohort-limited.
+
+---
+
 ## SLO and Error-Budget Policy
 
 Operational gates must be backed by explicit reliability targets.
@@ -44,6 +58,10 @@ Minimum SLO set:
 3. Snapshot freshness compliance >= 95%
 4. Alert delivery success >= 99%
 5. Webhook processing latency p95 < 120 seconds
+6. Workflow completion success >= 99%
+7. Workflow stuck-run rate < 0.5%
+8. Trace coverage >= 95% on critical paths
+9. Eval regression pass rate = 100% for required suite
 
 Error-budget rule:
 
@@ -99,6 +117,7 @@ Affected docs:
 Safety constraints:
 Acceptance tests:
 Rollback plan:
+Telemetry/eval plan:
 ```
 
 No work packet, no implementation.
@@ -115,6 +134,8 @@ to one of these test layers:
 3. Policy tests (action tier enforcement and approval gates)
 4. Adversarial tests (prompt-injection and unsafe tool invocation attempts)
 5. End-to-end tenant flow tests (onboarding to first successful brief/alert/action)
+6. Observability tests (trace propagation + SLI emission on critical paths)
+7. Eval regression tests (quality and policy behavior baseline)
 
 Promotion rule:
 
@@ -171,6 +192,10 @@ Track these every week:
 8. Webhook processing p95 latency
 9. Paid conversion rate
 10. 30-day retention
+11. Workflow completion success rate
+12. Workflow stuck-run rate
+13. Critical-path trace coverage
+14. Eval regression pass rate
 
 These metrics drive priority decisions more than feature requests.
 
@@ -193,5 +218,7 @@ Use this document as the weekly execution layer above those strategy docs.
 - Shopify API versioning policy: https://shopify.dev/docs/api/usage/versioning
 - Shopify webhook best practices: https://shopify.dev/docs/apps/build/webhooks/best-practices
 - MCP security best practices: https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices
+- OpenTelemetry docs: https://opentelemetry.io/docs/
+- Temporal docs (durable workflow patterns): https://docs.temporal.io/
 - OWASP Top 10 for LLM Applications: https://owasp.org/www-project-top-10-for-large-language-model-applications/
 - NIST AI RMF 1.0: https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-ai-rmf-10

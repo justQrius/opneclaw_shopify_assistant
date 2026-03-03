@@ -273,6 +273,17 @@ For production robustness, webhook handling should be:
 
 This aligns with Shopify webhook delivery expectations and prevents silent data drift.
 
+### Platform-Layer Reliability Requirements
+
+Even though this document is Shopify-specific, onboarding/billing/install
+operations should run on shared platform layers (used by all verticals):
+
+1. Durable workflow execution for OAuth success, billing activation, and
+   offboarding cleanup.
+2. Idempotent state transitions persisted in a control-plane database.
+3. Trace IDs and audit events linked across callback -> billing -> provisioning.
+4. Replay tooling for failed onboarding or uninstall flows.
+
 ### TLS/SSL
 
 All public endpoints (onboarding web app, OAuth callback, Stripe webhook
@@ -306,6 +317,10 @@ Technical
 [ ] TLS/SSL on all public endpoints
 [ ] app/uninstalled webhook (stop agent + data cleanup)
 [ ] Stripe billing integration (subscribe, manage, webhook)
+[ ] Durable workflow for callback -> billing -> provisioning path
+[ ] Control-plane state log for install/offboard lifecycle
+[ ] Trace IDs across OAuth, billing, and provisioning operations
+[ ] Replay tooling for failed onboarding/uninstall runs
 
 Merchant experience
 [ ] /dashboard — connection status, store info, last sync
@@ -382,4 +397,5 @@ acquisition, and the addressable market there justifies the overhead.
 | app/uninstalled webhook | §8, §9 | [08 §3](./08-production-deployment.md#3-token-refresh--rotation-handling) |
 | Access scopes (minimal) | §4 | [09 §10](./09-security-and-access.md#10-shopify-api-scope-minimization) |
 | Per-tenant data isolation | §6 (privacy) | [09 §6](./09-security-and-access.md#6-the-multi-tenancy-gap) |
+| Durable onboarding/offboarding workflows | §7, §8 | [07 §Layer 5](./07-technical-architecture.md#layer-5-platform-control-plane-cross-vertical), [08 §Platform Baseline](./08-production-deployment.md#platform-baseline-for-multi-vertical-scale) |
 | App Store vs. direct install | §intro, §9 | [08 — Production Deployment](./08-production-deployment.md) |

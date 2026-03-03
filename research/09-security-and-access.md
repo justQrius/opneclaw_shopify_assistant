@@ -490,6 +490,33 @@ faster than security review can keep up.
 
 ---
 
+## 14. Security Requirements for Platform Layers
+
+As control-plane and observability layers are introduced, extend security
+controls beyond the gateway/plugin boundary:
+
+1. **Workflow engine security**
+   - Signed workflow input envelopes for external triggers.
+   - Idempotency keys on all mutation steps.
+   - Compensating actions defined for partial failure paths.
+2. **Control plane data security**
+   - Strict RBAC for tenant state mutation APIs.
+   - Immutable append-only transition log (`actor`, `from`, `to`, `reason`).
+   - PII/token fields encrypted at rest with key-rotation policy.
+3. **Observability/evals data security**
+   - Redact secrets and customer PII before logs/traces leave runtime.
+   - Tenant-scoped access controls for dashboards and replay artifacts.
+   - Retention windows for traces/eval artifacts aligned to privacy policy.
+4. **Object storage and replay security**
+   - Store replay payloads in tenant-scoped prefixes.
+   - Signed short-lived URLs only; no public bucket access.
+   - Delete replay/eval artifacts on tenant offboarding per retention policy.
+
+These controls should be treated as mandatory production requirements, not
+optional hardening.
+
+---
+
 ## Summary
 
 | Area | Current Risk | Mitigation Available | Required for SaaS |
@@ -504,6 +531,8 @@ faster than security review can keep up.
 | Prompt injection via Shopify data | Low-medium — structured output helps | System prompt hardening, data labeling | System prompt hardening |
 | Webhook payload injection | Low — HMAC verification implemented | Already done | Keep enabled |
 | Shopify token scope | Low (read-only) | Minimize scopes; gate writes | Scope gating for write features |
+| Workflow tampering/replay | Medium — added by control-plane scale | Signed triggers + idempotency + immutable transition logs | Mandatory in workflow layer |
+| Telemetry data leakage | Medium — traces/logs may contain PII | Redaction + tenant-scoped access + retention policy | Mandatory in observability layer |
 
 The most important takeaway: **OpenClaw's single-tenant design is a feature for
 our SaaS model, not a limitation** — it means isolation is achieved at the

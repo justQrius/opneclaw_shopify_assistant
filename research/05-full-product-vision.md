@@ -258,6 +258,31 @@ The owner never has to repeat themselves. After a week, the assistant knows thei
 
 ---
 
+## Cross-Vertical Platform Layers (Required)
+
+Shopify is the first vertical, not the final architecture boundary. To support
+additional verticals without rewriting core systems, the product needs these
+shared platform layers:
+
+1. **Durable workflow orchestration** — tenant provisioning, retries, webhook
+   repair, billing lifecycle, and offboarding run as replay-safe workflows
+   (not ad-hoc background jobs).
+2. **Control plane state model** — canonical tenant record with explicit
+   `desiredState` and `observedState`, plus operator-visible timelines.
+3. **Data layer split by purpose**:
+   - Postgres for system-of-record entities (tenants, plans, policy, workflow state)
+   - Redis for ephemeral coordination (locks, rate limits, short-lived queues)
+   - Object storage for artifacts (trace payloads, replay files, exports, evidence)
+4. **Unified observability + evals** — OpenTelemetry traces/metrics/logs plus
+   LLM eval datasets and regression checks in the same release workflow.
+5. **Model provider abstraction** — route by policy and workload class
+   (`fast`, `deep`, `tool-heavy`) so the platform is not pinned to one provider.
+
+Without these layers, each new vertical increases operational complexity faster
+than feature velocity.
+
+---
+
 ## The Daily Life of a Store Owner With This Assistant
 
 ### Morning (automatic, no input required)
@@ -391,10 +416,11 @@ Operating rules:
 Near-term architecture bets for scalable beta:
 
 1. Control plane reconciliation for tenant lifecycle
-2. Event-first webhook pipeline with periodic reconciliation syncs
-3. Centralized action policy tiers for all write-capable flows
-4. Cost governor with per-tenant limits and degrade modes
-5. SLO/error-budget-driven release discipline
+2. Durable workflow engine for onboarding, billing, and repair paths
+3. Event-first webhook pipeline with periodic reconciliation syncs
+4. Centralized action policy tiers for all write-capable flows
+5. Unified observability/evals pipeline and SLO/error-budget release discipline
+6. Cost governor with per-tenant limits and degrade modes
 
 Canonical execution governance is defined in:
 - [12 — Execution Gates, Beta Learning Loop, and AI-Agent Delivery Model](./12-execution-gates-beta-learning-ai-agents.md)
@@ -427,8 +453,12 @@ for weekly execution control and prioritization.
 - [ ] Run G0/G1 go-no-go checks from [12](./12-execution-gates-beta-learning-ai-agents.md) before expanding feature scope
 - [ ] Define and instrument core SLOs (provisioning, TTFV, freshness, alert delivery, webhook lag)
 - [ ] Implement tenant lifecycle state machine + control plane reconciler
+- [ ] Introduce durable workflow orchestration for provisioning, retries, and offboarding
 - [ ] Introduce event-first webhook processing with reconciliation worker
 - [ ] Implement centralized action policy tiers (`read_only`, `draft_only`, `approved_write`, `auto_write_limited`)
+- [ ] Establish platform data layer split (Postgres system-of-record + Redis ephemeral + object storage artifacts)
+- [ ] Add OpenTelemetry tracing/metrics/logs and eval regression checks to release gates
+- [ ] Implement model-provider abstraction with policy-based routing (no single-provider lock-in)
 
 ### Phase 3 — Growth Tier
 - [ ] `shopify-admin-actions` plugin (refunds, order edits via API)

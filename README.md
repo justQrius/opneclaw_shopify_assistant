@@ -43,7 +43,9 @@ SHOPIFY_ADMIN_TOKEN=shpat_your_token_here
 
 - [SKILL.md](extensions/shopify-assistant/SKILL.md) — Developer/self-hosted setup guide
 - [research/INDEX.md](research/INDEX.md) — All research, vision, and architecture documents (start here for the full picture)
+- [research/07-technical-architecture.md](research/07-technical-architecture.md) — End-to-end architecture including control plane, durable workflows, and platform data/observability layers
 - [research/08-production-deployment.md](research/08-production-deployment.md) — Production SaaS deployment: client onboarding flow, OAuth automation, cloud architecture
+- [research/11-integration-strategy.md](research/11-integration-strategy.md) — Integration and model-provider strategy for multi-vertical expansion
 - [research/12-execution-gates-beta-learning-ai-agents.md](research/12-execution-gates-beta-learning-ai-agents.md) — Go/no-go gates, beta experimentation rules, and AI-agent delivery cadence
 
 ## Project Structure

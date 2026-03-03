@@ -146,6 +146,28 @@ state continuously rather than one-shot provisioning scripts.
 
 ---
 
+## Platform Layers to Keep Outside the Fork
+
+Beyond tenant provisioning, treat these as shared platform services across all
+verticals (not Shopify-specific logic):
+
+1. **Workflow engine** (durable execution): handles long-running onboarding,
+   retries, backoff, compensation steps, and offboarding.
+2. **Control plane database**: canonical tenant, plan, state transition, and
+   incident records (`desiredState` vs `observedState`).
+3. **Observability/eval plane**: OpenTelemetry telemetry plus model/tool eval
+   regressions tied to release gates.
+4. **Shared policy engine**: action tier enforcement and approval checks reused
+   by every plugin/vertical.
+
+Why this split matters:
+
+1. The fork stays thin and merge-friendly.
+2. Operational behavior can evolve without runtime fork releases.
+3. New vertical plugins can reuse the same reliability/security infrastructure.
+
+---
+
 ## Immediate Next Steps (Before Full Fork)
 
 You don't need to set up the fork before validating the product. Recommended sequence:
@@ -157,6 +179,9 @@ You don't need to set up the fork before validating the product. Recommended seq
 3. **When rebranding begins**: Fork OpenClaw, make branding changes in a clearly-isolated directory, confirm CI/Docker builds work, then start migrating the deployment to the fork.
 
 4. **Provisioning automation**: Build the onboarding web app ([08-production-deployment.md](./08-production-deployment.md)) against the fork's Docker image.
+
+5. **Platform baseline**: Add durable workflow orchestration, control-plane DB
+   schema, and OTel/eval instrumentation before scaling to multi-vertical usage.
 
 The plugin code (`extensions/shopify-assistant/`) can stay in this separate repo and be referenced from the fork, or moved into the fork's `extensions/` directory — either works.
 

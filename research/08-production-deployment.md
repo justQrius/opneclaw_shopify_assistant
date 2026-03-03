@@ -198,6 +198,25 @@ Cloud options (roughly in order of operational simplicity):
 
 ---
 
+## Platform Baseline for Multi-Vertical Scale
+
+Shopify is the first vertical; production infrastructure should be vertical-agnostic.
+
+Shared platform services:
+
+1. **Workflow engine** for durable onboarding/provisioning/billing/offboarding flows.
+2. **Control plane API + DB** for tenant lifecycle, desired/observed state, and incident timelines.
+3. **Queue + DLQ + replay tooling** for webhook/event durability and repair workflows.
+4. **Observability/evals pipeline** for OTel telemetry and model/tool regression checks.
+
+Recommended baseline data split:
+
+- Postgres: system-of-record entities, workflow state, audit timeline.
+- Redis: locks, idempotency windows, rate limits, short-lived queue metadata.
+- Object storage: replay payloads, exported reports, eval artifacts.
+
+---
+
 ## Reliability Model: SLOs, SLIs, and Error Budgets
 
 Production quality should be measured, not inferred.
@@ -212,6 +231,10 @@ Initial SLI/SLO set:
 | Alert delivery success | >= 99% attempted alerts delivered | Per configured channel |
 | Webhook processing latency | p95 < 120s | Ingest to processed state |
 | Critical tool success rate | >= 99% | `syncNow`, `dailyBrief`, `evaluateAlerts`, `query` |
+| Workflow completion success | >= 99% | Provision/offboard/billing workflows finish without operator intervention |
+| Workflow stuck-run rate | < 0.5% | Runs exceeding max expected duration |
+| Trace coverage | >= 95% critical paths | Provisioning, webhook handling, tool execution have end-to-end trace IDs |
+| Eval regression pass rate | 100% required suite | Blocking suite for policy + adversarial + contract checks |
 
 Error-budget policy:
 
@@ -233,6 +256,19 @@ Recommended pattern:
 4. Dead-letter queue for failed events with replay tooling.
 
 This avoids silent drift from missed or delayed webhook delivery.
+
+---
+
+## Observability and Eval Release Gate
+
+Before rolling a feature from beta cohort to all tenants:
+
+1. Reliability gate passes (SLOs in this document are green).
+2. Required eval suites pass (policy, adversarial, replay/idempotency, contract).
+3. Trace coverage for the changed path is confirmed.
+4. Rollback runbook exists and is tested.
+
+This keeps fast AI-agent delivery compatible with production reliability.
 
 ---
 
@@ -318,6 +354,12 @@ simpler setup:
 
 4. **Instrument SLIs from day one:** Add telemetry for provisioning success,
    TTFV, snapshot freshness, webhook lag, and alert delivery before scaling beta.
+
+5. **Add durable workflows before broad rollout:** Provisioning and offboarding
+   should run through workflow state machines with replay, not one-shot workers.
+
+6. **Add eval + trace gates before GA:** Enforce required eval suites and
+   end-to-end tracing on all critical tenant flows.
 
 The developer setup in SKILL.md remains relevant for self-hosting power users
 even after the production service exists.
