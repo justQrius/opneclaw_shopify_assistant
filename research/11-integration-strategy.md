@@ -1,0 +1,307 @@
+# Integration Strategy: Official APIs, MCP Servers, and Reference Implementations
+
+*Governs how every capability beyond the Shopify plugin gets built or connected.
+The principle: only use official, vendor-maintained integrations — no community
+OpenClaw skills, no unvetted third-party packages in the agent's trust boundary.*
+
+---
+
+## The Core Principle
+
+> **Before writing a line of code, search GitHub. Before choosing an integration
+> method, verify it's vendor-maintained. Before giving the agent a tool, confirm
+> it doesn't need exec.**
+
+Three reasons this matters:
+
+1. **Supply chain** — A community OpenClaw skill or unvetted MCP server runs
+   inside our agent's process with full plugin trust. A compromised or poorly
+   written skill can exfiltrate secrets, modify memory, or call arbitrary APIs.
+
+2. **Maintenance** — Official vendor integrations are updated when APIs change.
+   Community wrappers go stale silently and fail in production.
+
+3. **Auditability** — Official integrations have known behavior. We can point to
+   the vendor's documentation and changelog. Community code is a black box.
+
+---
+
+## Integration Method Hierarchy
+
+Ranked from most preferred to least:
+
+### A. Official Vendor MCP Servers via mcporter
+
+OpenClaw includes `mcporter` — a full MCP client CLI that connects to any MCP
+server over HTTP or stdio, with OAuth support and TypeScript code generation.
+
+```bash
+mcporter list                              # see configured servers
+mcporter call stripe.list_customers        # call a tool directly
+mcporter auth notion                       # OAuth flow for Notion
+mcporter emit-ts stripe --mode client      # generate typed client
+```
+
+When a vendor publishes an official MCP server, this is the preferred integration
+path: vendor-maintained, follows the vendor's own auth and rate-limit patterns,
+and automatically gets their updates.
+
+**Verified official MCP servers for our use cases:**
+
+| Service | MCP Server | Vendor-Maintained? | Key Capabilities |
+|---|---|---|---|
+| **Shopify Storefront** | `shopify.dev/docs/apps/build/storefront-mcp` | ✅ Shopify | Product search, cart, policies, order status |
+| **Shopify Admin** | `shopify.dev/docs/agents/catalog/mcp` | ✅ Shopify | Catalog, orders (verify Admin API scope) |
+| **Stripe** | `github.com/stripe/agent-toolkit` | ✅ Stripe | Payments, invoices, customers, refunds, disputes |
+| **Notion** | `github.com/makenotion/notion-mcp-server` | ✅ Notion | Query DBs, create/update pages, search |
+| **GitHub** | `github.com/github/github-mcp-server` | ✅ GitHub | Issues, PRs, repos, code search |
+| **Klaviyo** | `github.com/mattcoatsworth/Klaviyo-MCP-Server` | ⚠️ Verify | Profiles, campaigns, flows, segments |
+| **Slack** | — | ❌ No official yet | Use official Bolt SDK in a plugin instead |
+
+*⚠️ = check if maintained by the vendor directly or a community contributor.*
+
+**How to add an MCP server to mcporter:**
+```bash
+mcporter config add <server-name> --url https://mcp.example.com
+# or for stdio:
+mcporter config add <server-name> --stdio "npx @vendor/mcp-server"
+```
+
+### B. Our Own Plugins Calling Official Vendor APIs Directly
+
+Same pattern as `shopify-assistant`: a TypeScript plugin that imports the vendor's
+official SDK or calls their REST/GraphQL API directly. We control the code, choose
+exactly which operations to expose to the agent, and can add business logic
+(e.g., "only allow read operations").
+
+Use this when:
+- No official MCP server exists for the service
+- The integration needs custom business logic (filtering, formatting, combining calls)
+- The service requires write operations that need careful scope control
+
+**Example pattern (same as shopify-assistant):**
+```typescript
+// plugins/klaviyo-plugin/src/campaigns.ts
+export async function getCampaignMetrics(args: CampaignArgs, config: KlaviyoConfig) {
+  const client = new KlaviyoAPI({ apiKey: config.apiKey });
+  const data = await client.campaigns.getCampaignRecipientEstimation(args.campaignId);
+  return formatForAgent(data);
+}
+```
+
+### C. Official CLI Tools as Plugin Internals
+
+Official vendor CLIs (Stripe CLI, GitHub CLI `gh`, Shopify CLI) are
+well-tested, vendor-maintained, and often expose operations not yet in REST/GraphQL
+APIs. They can be called from inside a plugin — the plugin has exec access to
+specific whitelisted commands; the agent does not.
+
+**The key distinction:**
+```
+❌ Agent has exec → agent can run anything (dangerous)
+✅ Plugin has exec for one specific CLI command → plugin exposes only what it wants
+```
+
+**Example:**
+```typescript
+// Inside a plugin (trusted code — not agent-facing)
+import { execFile } from "child_process";
+
+async function stripeBalance(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile("stripe", ["balance", "retrieve", "--format=json"],
+      { env: { ...process.env } },
+      (err, stdout) => err ? reject(err) : resolve(stdout)
+    );
+  });
+}
+```
+
+The agent calls `plugin.stripeBalance()` — it never touches exec.
+
+**Official CLIs worth wrapping this way:**
+| CLI | Vendor | What it enables |
+|---|---|---|
+| `stripe` | Stripe | Balance, payout, dispute management |
+| `gh` | GitHub | Issues, PRs, repo ops |
+| `shopify` | Shopify | App deployment, theme, CLI-only admin ops |
+
+### D. OpenClaw Core Infrastructure (Always Fine)
+
+These are OpenClaw's own first-party tools — not third-party integrations at all:
+
+| Tool | Use |
+|---|---|
+| `web_search` | Search the web (Brave/Perplexity) |
+| `web_fetch` | Fetch any URL |
+| `cron` | Schedule recurring tasks |
+| `memory` | Persistent cross-session memory |
+| `message` | Deliver messages to the owner's channel |
+| `sessions_spawn` | Spawn sub-agents for parallel tasks |
+
+No vetting needed — these are maintained by OpenClaw directly.
+
+---
+
+## GitHub First: Reference Implementations
+
+> **Always search GitHub before building. Adapt > copy > build from scratch.**
+
+There is almost always a reference implementation to learn from. The time saved
+finding a solid starting point vastly outweighs the cost of a 10-minute GitHub
+search.
+
+### Key repos to check before building anything
+
+**Shopify-specific:**
+| Repo | What it is |
+|---|---|
+| [`Shopify/shop-chat-agent`](https://github.com/Shopify/shop-chat-agent) | Official Shopify reference: storefront AI chat agent with MCP tools, product search, cart, checkout |
+| [`Shopify/reasonableai`](https://github.com/Shopify/reasonableai) | Shopify's own auditable generative AI framework — good patterns for safe AI in ecommerce |
+
+**MCP servers & tools:**
+| Repo | What it is |
+|---|---|
+| [`modelcontextprotocol/servers`](https://github.com/modelcontextprotocol/servers) | Official MCP reference implementations (fetch, filesystem, git, memory, time) |
+| [`ever-works/awesome-mcp-servers`](https://github.com/ever-works/awesome-mcp-servers) | Curated list — search here for the service you need |
+| [`makenotion/notion-mcp-server`](https://github.com/makenotion/notion-mcp-server) | Official Notion MCP server |
+| [`github/github-mcp-server`](https://github.com/github/github-mcp-server) | Official GitHub MCP server |
+
+**Search strategy:**
+```
+Before building a Klaviyo integration:
+  GitHub search: "klaviyo mcp server" → check if vendor-maintained
+  GitHub search: "klaviyo shopify agent" → reference implementations
+  GitHub search: "klaviyo node client" → official SDK to wrap
+
+Before building any new plugin:
+  1. Is there an official vendor MCP server? → use mcporter
+  2. Is there a reference implementation? → adapt it
+  3. Is there an official SDK? → wrap it as a plugin
+  4. Only then: build from scratch against the raw API
+```
+
+---
+
+## What's Off the Table
+
+| Integration type | Why |
+|---|---|
+| Community OpenClaw skills (`himalaya`, `nano-pdf`, `xurl`, etc.) | Unreviewed code in our agent's trust boundary; wraps unvetted CLIs |
+| Community MCP servers (not vendor-published) | Unknown maintainer, no accountability, may exfiltrate data |
+| Direct agent `exec` access | Agent can run anything on the host — covered in [09 §5](./09-security-and-access.md) |
+| Third-party npm packages in plugins without review | Supply chain risk — pin versions, audit before adding |
+| OpenClaw skills for services we haven't audited | Even if they "work," the code hasn't been reviewed for our threat model |
+
+**The test for any new integration:**
+> "If this integration were compromised or buggy, what's the worst it could do?"
+>
+> - Access to the Shopify token? → scoped by what the plugin exposes
+> - Access to other tenants' data? → per-tenant container isolation prevents this
+> - Ability to run shell commands? → only if agent or plugin has exec, which we deny
+> - Ability to call arbitrary external URLs? → only via `web_fetch`, which we allow deliberately
+
+---
+
+## Capability Map: Integration Method for Each Feature
+
+This is the definitive reference for how each planned capability gets integrated.
+Update this when a new integration is added or a method changes.
+
+### Already Built
+
+| Capability | Integration Method | Status |
+|---|---|---|
+| Shopify data (sales, inventory, products) | Our plugin (`shopify-assistant`) → Shopify GraphQL Admin API | ✅ Production |
+
+### Market & Competitive Intelligence
+
+| Capability | Integration Method | Notes |
+|---|---|---|
+| Web search | OpenClaw core `web_search` | No change needed |
+| Monitor competitor prices/pages | OpenClaw core `web_fetch` + `cron` | No change needed |
+| Summarize competitor content | OpenClaw core `web_search` + LLM | No change needed |
+| Monitor RSS/blog feeds | Plugin → direct HTTP fetch of RSS XML | Simpler than `blogwatcher`; no CLI dep |
+| Monitor X/Twitter mentions | Plugin → official X API v2 | Official SDK: `twitter-api-v2` |
+| Weather for seasonal planning | Plugin → Open-Meteo (free, no key) or wttr.in | Open-Meteo has no auth requirement |
+
+### Content Creation
+
+| Capability | Integration Method | Notes |
+|---|---|---|
+| Draft product descriptions | LLM + `web_search` (core) | No new integration needed |
+| Generate product/marketing images | Plugin → OpenAI Images API (official) | `openai` SDK |
+| Voice briefings (TTS) | Plugin → ElevenLabs API (official) OR OpenAI TTS | Official APIs, no CLI |
+| Transcribe owner voice notes | Plugin → OpenAI Whisper API (official) | API variant only, no local model |
+
+### Team & Operations
+
+| Capability | Integration Method | Notes |
+|---|---|---|
+| Discord notifications/embeds | OpenClaw built-in Discord channel (first-party) | Already configured as delivery channel |
+| Slack notifications | Plugin → official Slack Web API (`@slack/web-api`) | No official Slack MCP yet |
+| Notion operations database | `mcporter` → `makenotion/notion-mcp-server` (official) | Vendor-maintained MCP |
+| Trello task tracking | Plugin → official Trello REST API | Simple REST API, no MCP server |
+| Email reports/alerts | Plugin → Resend or SendGrid official API | No CLI; pure API integration |
+| Post to X/Twitter | Plugin → official X API v2 | Same plugin as monitoring |
+
+### Commerce & Billing
+
+| Capability | Integration Method | Notes |
+|---|---|---|
+| Stripe payments/refunds (admin) | `mcporter` → Stripe official MCP server | Vendor-maintained |
+| Klaviyo email marketing | `mcporter` → Klaviyo MCP server (verify vendor) OR plugin → official API | Verify MCP ownership |
+| Shopify storefront queries | `mcporter` → Shopify Storefront MCP (official) | Separate from our Admin API plugin |
+
+### Memory & Automation
+
+| Capability | Integration Method | Notes |
+|---|---|---|
+| Persistent memory | OpenClaw core `memory-core` | No change |
+| Scheduled tasks | OpenClaw core `cron` | No change |
+| Parallel sub-tasks | OpenClaw core `sessions_spawn` | No change |
+
+### Documents
+
+| Capability | Integration Method | Notes |
+|---|---|---|
+| PDF extraction | Plugin → PDF.js (pure JS, no CLI) or AWS Textract API | No subprocess needed |
+
+---
+
+## Adding a New Integration: Decision Checklist
+
+When someone proposes a new capability, run through this:
+
+```
+1. Is there an official vendor MCP server?
+   Yes → use mcporter (Method A)
+   No  → continue
+
+2. Is there a reference implementation on GitHub?
+   Yes → review it; adapt if vendor-maintained or quality is high
+   No  → continue
+
+3. Does the vendor have an official SDK or REST/GraphQL API?
+   Yes → build a plugin wrapping it (Method B)
+   No  → continue
+
+4. Does the vendor have an official CLI tool?
+   Yes → plugin wraps it internally with execFile (Method C)
+   No  → evaluate whether the integration is worth building at all
+
+At each step: does this require exec at the agent level?
+   Yes → reject or restructure (exec must stay inside plugin code, never agent-facing)
+```
+
+---
+
+## References
+
+- [05 — Full Product Vision](./05-full-product-vision.md) — capability map by tier
+- [09 §5 — Exec Access](./09-security-and-access.md) — why agent exec is denied
+- [09 §9 — Hardening Checklist](./09-security-and-access.md#9-hardening-checklist-for-production-saas) — production config
+- [mcporter SKILL.md](../reference/openclaw/skills/mcporter/SKILL.md) — mcporter CLI reference
+- [Shopify Storefront MCP](https://shopify.dev/docs/apps/build/storefront-mcp) — official docs
+- [modelcontextprotocol/servers](https://github.com/modelcontextprotocol/servers) — official MCP reference implementations
+- [Shopify/shop-chat-agent](https://github.com/Shopify/shop-chat-agent) — Shopify's reference AI agent

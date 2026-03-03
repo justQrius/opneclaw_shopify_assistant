@@ -81,107 +81,102 @@ These work today on our system:
 | Data sync (every 6h) | `shopify.syncNow` → cron-triggered |
 | Natural language queries | `shopify.query` → 10 intent router |
 
-### Tier 2 — Enabled by OpenClaw Built-ins (No New Plugin Code)
+### Integration Policy
 
-These work by wiring together existing OpenClaw capabilities with the right system
-prompt and skill configuration. All 52 built-in skills were audited against the
-actual reference codebase — the table below reflects what's verified to exist.
+> **Official integrations only — official vendor APIs, official vendor MCP servers,
+> or OpenClaw core infrastructure. No community OpenClaw skills, no unvetted
+> third-party packages in the agent's trust boundary.**
 
-See the **Security Constraints** section below for which of these are safe to
-enable in the hardened production deployment.
+OpenClaw includes **mcporter** — a built-in MCP client that connects to any
+official vendor MCP server (HTTP or stdio, with OAuth). This means we can use
+Stripe's official MCP server, Notion's official MCP server, and Shopify's own
+MCP servers directly, without writing wrapper code.
 
-**Market & Competitive Intelligence**
+Integration methods in preference order:
+1. **Official vendor MCP server via mcporter** — vendor-maintained, auto-updated
+2. **Our own plugin calling official vendor API/SDK** — full control, same pattern as `shopify-assistant`
+3. **Official vendor CLI wrapped inside a plugin** — exec stays in trusted plugin code, never agent-facing
+4. **OpenClaw core tools** — `web_search`, `web_fetch`, `cron`, `memory`, `message` — always fine
 
-| Capability | OpenClaw Skill | What It Does |
+Before building anything: **search GitHub first**. There is almost always a
+reference implementation. Key repos: [`Shopify/shop-chat-agent`](https://github.com/Shopify/shop-chat-agent),
+[`modelcontextprotocol/servers`](https://github.com/modelcontextprotocol/servers),
+[`ever-works/awesome-mcp-servers`](https://github.com/ever-works/awesome-mcp-servers).
+
+Full integration strategy, MCP server catalog, security constraints, and the
+decision checklist for new integrations: [11 — Integration Strategy](./11-integration-strategy.md).
+
+### Tier 2 — Beyond the Shopify Plugin
+
+These capabilities extend the assistant using official integrations and
+OpenClaw's core infrastructure. No community OpenClaw skills are used.
+
+**Market & Competitive Intelligence** — all via OpenClaw core
+
+| Capability | How | Method |
 |---|---|---|
-| Web search for market research | `web_search` | Brave/Perplexity search API |
-| Monitor competitor prices | `web_fetch` + `cron` | Scheduled HTTP fetch of competitor pages |
-| Summarize competitor pages / reviews | `summarize` | Extracts key points from any URL |
-| Monitor competitor blogs & RSS feeds | `blogwatcher` | Watch RSS/Atom feeds, flag updates |
-| Monitor brand mentions on X/Twitter | `xurl` | Search, post, reply, DM on X |
-| Check weather for seasonal planning | `weather` | Current conditions + forecasts (no API key) |
+| Web search / market research | `web_search` (core) | OpenClaw core |
+| Monitor competitor prices / pages | `web_fetch` + `cron` (core) | OpenClaw core |
+| Summarize competitor content | `web_search` + LLM (core) | OpenClaw core |
+| Monitor RSS / blog feeds | Plugin → direct RSS HTTP fetch | Build: plugin |
+| Monitor brand mentions on X/Twitter | Plugin → official X API v2 | Build: plugin |
+| Weather for seasonal planning | Plugin → Open-Meteo API (free, no auth) | Build: plugin |
 
-**Content Creation**
+**Content Creation** — all via official APIs
 
-| Capability | OpenClaw Skill | What It Does |
+| Capability | How | Method |
 |---|---|---|
-| Draft product descriptions | LLM + `web_search` | SEO-informed copy generation |
-| Generate product / marketing images | `openai-image-gen` | DALL-E / GPT-Image batch generation |
-| Generate voice briefings (TTS) | `sag` | ElevenLabs text-to-speech audio |
-| Transcribe voice messages from owner | `openai-whisper-api` | Whisper API transcription |
+| Draft product descriptions | LLM + `web_search` (core) | OpenClaw core |
+| Generate product / marketing images | Plugin → OpenAI Images API | Build: plugin |
+| Voice briefings (TTS) | Plugin → ElevenLabs or OpenAI TTS API | Build: plugin |
+| Transcribe owner voice notes | Plugin → OpenAI Whisper API | Build: plugin |
 
-**Team & Operations**
+**Team & Operations** — official MCP servers where available
 
-| Capability | OpenClaw Skill | What It Does |
+| Capability | How | Method |
 |---|---|---|
-| Send Slack notifications to team | `slack` | Post, pin, react in any channel |
-| Send Discord notifications / embeds | `discord` | Rich embeds, threads, polls |
-| Track fulfillment tasks in Trello | `trello` | Create/move cards, add comments |
-| Read/write Notion operations database | `notion` | Query DB, create pages, update fields |
-| Send email reports to owner / team | `himalaya` | IMAP/SMTP — ⚠️ subprocess check needed |
-| Post product announcements to X | `xurl` | Upload media + post thread |
+| Discord notifications / embeds | OpenClaw built-in Discord (first-party channel) | Core channel |
+| Slack notifications | Plugin → official Slack Web API | Build: plugin |
+| Notion operations database | `mcporter` → `makenotion/notion-mcp-server` | MCP (official) |
+| Trello task tracking | Plugin → official Trello REST API | Build: plugin |
+| Email reports / alerts | Plugin → Resend or SendGrid API | Build: plugin |
+| Post to X/Twitter | Plugin → official X API v2 (shared with monitoring) | Build: plugin |
 
-**Memory & Automation**
+**Commerce & Billing Integrations** — official MCP servers
 
-| Capability | OpenClaw Skill | What It Does |
+| Capability | How | Method |
 |---|---|---|
-| Remember owner preferences | `memory-core` | Persistent memory across sessions |
-| Schedule any recurring task | `cron` | Any recurrence pattern, cron-triggered |
-| Run parallel research sub-tasks | `sessions_spawn` | Spawn isolated sub-agents in parallel |
+| Stripe payments / refund management | `mcporter` → Stripe official MCP server | MCP (official) |
+| Klaviyo email marketing data | `mcporter` → Klaviyo MCP (verify vendor) or plugin | MCP or plugin |
+| Shopify storefront queries | `mcporter` → Shopify Storefront MCP (official) | MCP (official) |
+
+**Memory & Automation** — all OpenClaw core
+
+| Capability | How | Method |
+|---|---|---|
+| Remember owner preferences | `memory-core` (core) | OpenClaw core |
+| Schedule recurring tasks | `cron` (core) | OpenClaw core |
+| Parallel research sub-tasks | `sessions_spawn` (core) | OpenClaw core |
 
 **Documents**
 
-| Capability | OpenClaw Skill | What It Does |
+| Capability | How | Method |
 |---|---|---|
-| Extract data from supplier PDFs | `nano-pdf` | Natural language PDF editing/extraction — ⚠️ subprocess check needed |
+| Extract data from supplier PDFs | Plugin → PDF.js (pure JS, no subprocess) | Build: plugin |
 
-### Security Constraints: What's Allowed in Production
+### Security Constraints: Agent Tool Allowlist
 
-Not all of OpenClaw's capabilities are safe to expose in a multi-tenant SaaS
-deployment. Our hardened production config (see [09 §9](./09-security-and-access.md#9-hardening-checklist-for-production-saas))
-explicitly limits what the agent can do:
+The production agent config (see [09 §9](./09-security-and-access.md#9-hardening-checklist-for-production-saas))
+is explicit about what the agent can and cannot access:
 
-**Always allowed (safe for any tenant):**
-- `group:plugins` — our Shopify plugin tools only
-- `web_search`, `web_fetch` — read-only, no side effects
-- `cron` — schedule agent tasks
-- `message` — send messages via the delivery channel
-- `memory` (read) — access persistent memory
+**Allowed:** `group:plugins`, `web_search`, `web_fetch`, `cron`, `memory`, `message`
 
-**Always denied (production config explicitly blocks these):**
-- `exec`, `spawn`, `shell` — no arbitrary command execution on the host
-- `fs_write`, `fs_delete`, `fs_move` — no filesystem writes
-- Any tool that requires launching a subprocess
+**Denied:** `exec`, `spawn`, `shell`, `fs_write`, `fs_delete`, `fs_move`
 
-**This affects which Tier 2 capabilities are available.** OpenClaw skills that
-shell out to external processes are off-limits in production. Before enabling
-any Tier 2 capability, it must be verified as subprocess-free. The updated
-Tier 2 table below marks each capability's production safety status.
-
-| Capability | OpenClaw Feature | Safe in Production? | Notes |
-|---|---|---|---|
-| Web search for market research | `web_search` | ✅ Yes | API call only |
-| Monitor competitor prices | `web_fetch` + cron | ✅ Yes | HTTP fetch only |
-| Summarize product reviews from web | `summarize` + `web_fetch` | ✅ Yes | LLM + HTTP |
-| Draft product descriptions | LLM + `web_search` | ✅ Yes | No subprocess |
-| Generate marketing copy | LLM + context | ✅ Yes | No subprocess |
-| Generate product images (AI) | `openai-image-gen` | ✅ Yes | API call only |
-| Discord team notifications | `discord` extension | ✅ Yes | Webhook/API |
-| Slack team notifications | `slack` skill | ✅ Yes | API call only |
-| Social media monitoring (X/Twitter) | `xurl` skill | ✅ Yes | API call only |
-| Remember owner preferences | `memory-core` | ✅ Yes | Read/write memory |
-| Schedule any agent task | `cron` tool | ✅ Yes | Built-in scheduler |
-| Read/write Notion inventory DB | `notion` skill | ✅ Yes | API call only |
-| Track tasks in Trello | `trello` skill | ✅ Yes | API call only |
-| Run parallel research tasks | `sessions_spawn` sub-agents | ✅ Yes | Agent spawning, not OS spawning |
-| Send email reports | `himalaya` skill | ⚠️ Verify | Wraps a CLI binary — needs subprocess check |
-| Extract data from supplier PDFs | `nano-pdf` skill | ⚠️ Verify | May shell out to PDF tool |
-| Voice alerts for urgent issues | `voice-call` extension | ⚠️ Verify | May use exec for audio/dialing |
-| Browser automation (supplier sites) | OpenClaw browser tools | ❌ No | Requires subprocess (Chrome/Chromium) |
-| Transcribe voice messages | `openai-whisper` skill | ⚠️ Verify | API vs. local model variant |
-
-*⚠️ = needs individual verification before enabling in production tenant config.*
-*❌ = confirmed subprocess-dependent; not available without relaxing exec policy.*
+CLI tools (Stripe CLI, GitHub CLI, etc.) can still be used — but only as
+internals of a trusted plugin. The plugin calls `execFile` for one specific
+command; the agent never touches exec. See [11 §C](./11-integration-strategy.md)
+for the pattern.
 
 ### Tier 3 — New Plugins to Build (Extend the Platform)
 

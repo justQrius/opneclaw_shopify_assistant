@@ -100,7 +100,22 @@ hardening checklists for both self-hosted and production SaaS deployments.
 
 ---
 
-## Phase 6 — Shopify Platform Compliance
+## Phase 6 — Integration Strategy & Platform Compliance
+
+### [11 — Integration Strategy: Official APIs, MCP Servers & Reference Implementations](./11-integration-strategy.md)
+*Read before adding any new capability or choosing an integration method.*
+
+Governs how every capability beyond the Shopify plugin gets built. Core principle:
+official vendor integrations only — no community OpenClaw skills, no unvetted
+packages in the agent's trust boundary. Documents OpenClaw's built-in `mcporter`
+MCP client (connects to any official vendor MCP server), the four-tier integration
+hierarchy (MCP → own plugin → CLI-in-plugin → core), the GitHub-first development
+principle (adapt reference implementations before building from scratch), and a
+per-capability decision checklist. Includes a catalog of verified official MCP
+servers (Shopify, Stripe, Notion, GitHub) and the definitive capability map
+showing the integration method for every planned feature.
+
+
 
 ### [10 — Shopify Integration Requirements](./10-shopify-app-requirements.md)
 *Read before building the onboarding web app or billing integration.*
@@ -136,6 +151,9 @@ snippets, operational checklist, and a deferred section for App Store if revisit
 **"I need to ensure we're compliant with Shopify's platform rules"**
 → Read [10](./10-shopify-app-requirements.md) (direct rules + phase-by-phase checklists)
 
+**"I need to add a new capability — how should I integrate it?"**
+→ Read [11](./11-integration-strategy.md) (decision checklist + MCP server catalog + GitHub refs)
+
 ---
 
 ## Document Status
@@ -152,5 +170,6 @@ snippets, operational checklist, and a deferred section for App Store if revisit
 | 08 | Production Deployment Guide | Draft complete |
 | 09 | Security, Access, and Trust Model | Analysis complete |
 | 10 | Shopify Integration Requirements (direct-install SaaS) | Decision made |
+| 11 | Integration Strategy: Official APIs, MCP Servers & GitHub Refs | Decision made |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
