@@ -7,6 +7,7 @@ import { resolveSecretRef } from "./src/secrets.js";
 import { statusTool } from "./src/status.js";
 import { syncNowTool } from "./src/sync.js";
 import { toSafeErrorMessage } from "./src/utils.js";
+import { handleShopifyWebhookRequest, type ShopifyWebhookHandlerDeps } from "./src/webhook.js";
 
 type TestConnectionDetails =
   | { ok: true; shop: string; apiVersion: string }
@@ -111,6 +112,19 @@ const plugin = {
   name: "Shopify Assistant",
   description: "OpenClaw Shopify Assistant plugin",
   register(api: OpenClawPluginApi) {
+    api.registerHttpHandler((req, res) => {
+      const pluginConfig = (api.pluginConfig ?? {}) as Partial<ShopifyConfig>;
+      const deps: ShopifyWebhookHandlerDeps = {
+        config: {
+          storeDomain:
+            typeof pluginConfig.storeDomain === "string" ? pluginConfig.storeDomain : "",
+          webhooks: pluginConfig.webhooks,
+        },
+        logger: api.logger,
+      };
+      return handleShopifyWebhookRequest(req, res, deps);
+    });
+
     // Register a trivial ping tool
     api.registerTool({
       name: "shopify.ping",
