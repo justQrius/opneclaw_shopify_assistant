@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
 
 // Mock all src/ modules that index.ts imports so we don't pull in deep SDK deps.
-// Each mock returns a minimal tool shape that index.ts can register.
 const stubTool = {
   name: "stub",
   label: "Stub",
@@ -11,6 +10,9 @@ const stubTool = {
   execute: vi.fn(),
 };
 
+const executeScheduledSyncMock = vi.hoisted(() => vi.fn());
+const setupWebhookSubscriptionsMock = vi.hoisted(() => vi.fn());
+
 vi.mock("./src/alerts.js", () => ({ evaluateAlertsTool: { ...stubTool, name: "shopify.evaluateAlerts" } }));
 vi.mock("./src/brief.js", () => ({ dailyBriefTool: { ...stubTool, name: "shopify.dailyBrief" } }));
 vi.mock("./src/cron.js", () => ({ installCronTool: { ...stubTool, name: "shopify.installCron" } }));
@@ -18,16 +20,48 @@ vi.mock("./src/query.js", () => ({ queryTool: { ...stubTool, name: "shopify.quer
 vi.mock("./src/secrets.js", () => ({ resolveSecretRef: vi.fn() }));
 vi.mock("./src/status.js", () => ({ statusTool: { ...stubTool, name: "shopify.status" } }));
 vi.mock("./src/sync.js", () => ({ syncNowTool: { ...stubTool, name: "shopify.syncNow" } }));
+vi.mock("./src/sync-debounced.js", () => ({ executeScheduledSync: executeScheduledSyncMock }));
+vi.mock("./src/webhook-setup.js", () => ({ setupWebhookSubscriptions: setupWebhookSubscriptionsMock }));
 vi.mock("./src/utils.js", () => ({ toSafeErrorMessage: vi.fn((e: unknown) => String(e)) }));
 vi.mock("./src/webhook.js", () => ({ handleShopifyWebhookRequest: vi.fn() }));
 
-// Import the plugin directly
 const loadPlugin = async () => {
   const module = await import("./index.js");
   return module.default;
 };
 
+function makeBaseConfig(overrides: Record<string, unknown> = {}) {
+  return {
+    storeDomain: "test.myshopify.com",
+    adminApiToken: { source: "env", provider: "default", id: "SHOPIFY_ADMIN_TOKEN" },
+    delivery: { to: "123" },
+    timezone: "America/New_York",
+    ...overrides,
+  };
+}
+
+function makeMockApi(overrides: Record<string, unknown> = {}) {
+  return {
+    registerTool: vi.fn(),
+    registerHttpRoute: vi.fn(),
+    registerGatewayMethod: vi.fn(),
+    on: vi.fn(),
+    logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
+    config: {},
+    runtime: {},
+    id: "test",
+    name: "Test",
+    ...overrides,
+  } as unknown as OpenClawPluginApi;
+}
+
 describe("shopify-assistant plugin", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    executeScheduledSyncMock.mockReset();
+    setupWebhookSubscriptionsMock.mockReset();
+  });
+
   describe("plugin registration", () => {
     it("should have correct plugin metadata", async () => {
       const plugin = await loadPlugin();
@@ -39,16 +73,9 @@ describe("shopify-assistant plugin", () => {
     it("should register shopify.ping tool", async () => {
       const plugin = await loadPlugin();
       const registeredTools: Array<{ name: string; execute: unknown }> = [];
-      const mockApi = {
-        registerTool: vi.fn((tool) => registeredTools.push(tool)),
-        registerHttpRoute: vi.fn(),
-        registerGatewayMethod: vi.fn(),
-        logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
-        config: {},
-        runtime: {},
-        id: "test",
-        name: "Test",
-      } as unknown as OpenClawPluginApi;
+      const mockApi = makeMockApi({
+        registerTool: vi.fn((tool: { name: string; execute: unknown }) => registeredTools.push(tool)),
+      });
 
       plugin.register(mockApi);
 
@@ -59,16 +86,11 @@ describe("shopify-assistant plugin", () => {
     it("should return pong when shopify.ping is executed", async () => {
       const plugin = await loadPlugin();
       const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
-      const mockApi = {
-        registerTool: vi.fn((tool) => registeredTools.push(tool)),
-        registerHttpRoute: vi.fn(),
-        registerGatewayMethod: vi.fn(),
-        logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
-        config: {},
-        runtime: {},
-        id: "test",
-        name: "Test",
-      } as unknown as OpenClawPluginApi;
+      const mockApi = makeMockApi({
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
 
       plugin.register(mockApi);
 
@@ -87,21 +109,27 @@ describe("shopify-assistant plugin", () => {
     it("should register shopify.testConnection tool", async () => {
       const plugin = await loadPlugin();
       const registeredTools: Array<{ name: string }> = [];
-      const mockApi = {
-        registerTool: vi.fn((tool) => registeredTools.push(tool)),
-        registerHttpRoute: vi.fn(),
-        registerGatewayMethod: vi.fn(),
-        logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
-        config: {},
-        runtime: {},
-        id: "test",
-        name: "Test",
-      } as unknown as OpenClawPluginApi;
+      const mockApi = makeMockApi({
+        registerTool: vi.fn((tool: { name: string }) => registeredTools.push(tool)),
+      });
 
       plugin.register(mockApi);
 
       const testConnTool = registeredTools.find((t) => t.name === "shopify.testConnection");
       expect(testConnTool).toBeDefined();
+    });
+
+    it("should register shopify.setupWebhooks tool", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string }> = [];
+      const mockApi = makeMockApi({
+        registerTool: vi.fn((tool: { name: string }) => registeredTools.push(tool)),
+      });
+
+      plugin.register(mockApi);
+
+      const setupTool = registeredTools.find((t) => t.name === "shopify.setupWebhooks");
+      expect(setupTool).toBeDefined();
     });
 
     it("should register and delegate webhook HTTP handler", async () => {
@@ -119,19 +147,14 @@ describe("shopify-assistant plugin", () => {
       };
       const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn() };
 
-      const mockApi = {
+      const mockApi = makeMockApi({
         registerTool: vi.fn(),
         registerHttpRoute: vi.fn((params: { handler: (req: unknown, res: unknown) => Promise<boolean> | boolean }) =>
           registeredRouteHandlers.push(params.handler),
         ),
-        registerGatewayMethod: vi.fn(),
         logger,
         pluginConfig,
-        config: {},
-        runtime: {},
-        id: "test",
-        name: "Test",
-      } as unknown as OpenClawPluginApi;
+      });
 
       plugin.register(mockApi);
 
@@ -155,6 +178,230 @@ describe("shopify-assistant plugin", () => {
         },
         logger,
       });
+    });
+
+    it("starts webhook poller only when webhooks.enabled is true", async () => {
+      const plugin = await loadPlugin();
+      const intervalFns: Array<() => unknown> = [];
+      const intervalHandle = { unref: vi.fn() } as unknown as ReturnType<typeof setInterval>;
+
+      const setIntervalSpy = vi
+        .spyOn(globalThis, "setInterval")
+        .mockImplementation(((fn: TimerHandler) => {
+          intervalFns.push(fn as () => unknown);
+          return intervalHandle;
+        }) as typeof setInterval);
+      const clearIntervalSpy = vi
+        .spyOn(globalThis, "clearInterval")
+        .mockImplementation((() => undefined) as typeof clearInterval);
+
+      const pluginConfig = makeBaseConfig({
+        webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
+      });
+      const mockApi = makeMockApi({ pluginConfig });
+
+      try {
+        plugin.register(mockApi);
+
+        expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+        expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 120000);
+        expect(intervalFns).toHaveLength(1);
+
+        await Promise.resolve(intervalFns[0]?.());
+        expect(executeScheduledSyncMock).toHaveBeenCalledWith("test.myshopify.com", {
+          pluginConfig,
+        });
+
+        expect(mockApi.on).toHaveBeenCalledWith("gateway_stop", expect.any(Function));
+        const stopHandler = vi.mocked(mockApi.on).mock.calls.find(
+          (call) => call[0] === "gateway_stop"
+        )?.[1] as (() => void) | undefined;
+        stopHandler?.();
+        expect(clearIntervalSpy).toHaveBeenCalledWith(intervalHandle);
+      } finally {
+        setIntervalSpy.mockRestore();
+        clearIntervalSpy.mockRestore();
+      }
+    });
+
+    it("does not start webhook poller when webhooks are disabled", async () => {
+      const plugin = await loadPlugin();
+      const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+      const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+
+      const pluginConfig = makeBaseConfig({ webhooks: { enabled: false } });
+      const mockApi = makeMockApi({ pluginConfig });
+
+      try {
+        plugin.register(mockApi);
+        expect(setIntervalSpy).not.toHaveBeenCalled();
+        expect(executeScheduledSyncMock).not.toHaveBeenCalled();
+      } finally {
+        setIntervalSpy.mockRestore();
+        clearIntervalSpy.mockRestore();
+      }
+    });
+
+    it("does not start webhook poller for invalid storeDomain format", async () => {
+      const plugin = await loadPlugin();
+      const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+      const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+
+      const pluginConfig = makeBaseConfig({
+        storeDomain: "not-a-shopify-domain",
+        webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
+      });
+      const mockApi = makeMockApi({ pluginConfig });
+
+      try {
+        plugin.register(mockApi);
+        expect(setIntervalSpy).not.toHaveBeenCalled();
+        expect(executeScheduledSyncMock).not.toHaveBeenCalled();
+      } finally {
+        setIntervalSpy.mockRestore();
+        clearIntervalSpy.mockRestore();
+      }
+    });
+
+    it("setupWebhooks tool returns clear error when webhooks are disabled", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const pluginConfig = makeBaseConfig({ webhooks: { enabled: false } });
+      const mockApi = makeMockApi({
+        pluginConfig,
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      plugin.register(mockApi);
+      const setupTool = registeredTools.find((t) => t.name === "shopify.setupWebhooks");
+      expect(setupTool).toBeDefined();
+      if (!setupTool) return;
+
+      const result = (await setupTool.execute("test-call-id", {})) as {
+        content?: Array<{ text?: string }>;
+        details?: { ok?: boolean; error?: string };
+      };
+
+      expect(result.details?.ok).toBe(false);
+      expect(result.details?.error).toContain("webhooks.enabled");
+      expect(result.content?.[0]?.text).toContain("webhooks.enabled");
+    });
+
+    it("setupWebhooks tool returns clear error when webhookPublicUrl is missing", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const pluginConfig = makeBaseConfig({
+        webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
+      });
+      const mockApi = makeMockApi({
+        pluginConfig,
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      plugin.register(mockApi);
+      const setupTool = registeredTools.find((t) => t.name === "shopify.setupWebhooks");
+      expect(setupTool).toBeDefined();
+      if (!setupTool) return;
+
+      const result = (await setupTool.execute("test-call-id", {})) as {
+        content?: Array<{ text?: string }>;
+        details?: { ok?: boolean; error?: string };
+      };
+
+      expect(result.details?.ok).toBe(false);
+      expect(result.details?.error).toContain("webhookPublicUrl");
+      expect(result.content?.[0]?.text).toContain("webhookPublicUrl");
+    });
+
+    it("setupWebhooks tool supports dryRun mode", async () => {
+      const { resolveSecretRef } = await import("./src/secrets.js");
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const pluginConfig = makeBaseConfig({
+        webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
+        webhookPublicUrl: "https://example.com",
+      });
+      const mockApi = makeMockApi({
+        pluginConfig,
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      vi.mocked(resolveSecretRef).mockResolvedValue({
+        value: "shpat_secret_token_value",
+        source: "env",
+        provider: "default",
+      });
+      setupWebhookSubscriptionsMock.mockResolvedValue({
+        callbackUrl: "https://example.com/webhooks/shopify",
+        results: [
+          { topic: "PRODUCTS_UPDATE", ok: true, action: "existing", id: "gid://shopify/WebhookSubscription/1" },
+          { topic: "ORDERS_CREATE", ok: true, action: "planned" },
+          { topic: "ORDERS_UPDATED", ok: true, action: "planned" },
+          { topic: "APP_UNINSTALLED", ok: true, action: "planned" },
+        ],
+      });
+
+      plugin.register(mockApi);
+      const setupTool = registeredTools.find((t) => t.name === "shopify.setupWebhooks");
+      expect(setupTool).toBeDefined();
+      if (!setupTool) return;
+
+      const result = (await setupTool.execute("test-call-id", { dryRun: true })) as {
+        content?: Array<{ text?: string }>;
+        details?: { ok?: boolean; created?: number; existing?: number; planned?: number; failed?: number };
+      };
+
+      expect(setupWebhookSubscriptionsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ dryRun: true })
+      );
+      expect(result.details?.ok).toBe(true);
+      expect(result.details?.created).toBe(0);
+      expect(result.details?.existing).toBe(1);
+      expect(result.details?.planned).toBe(3);
+      expect(result.details?.failed).toBe(0);
+      expect(result.content?.[0]?.text).toContain("Mode: dry-run");
+    });
+
+    it("setupWebhooks tool redacts token from surfaced errors", async () => {
+      const { resolveSecretRef } = await import("./src/secrets.js");
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const pluginConfig = makeBaseConfig({
+        webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
+        webhookPublicUrl: "https://example.com",
+      });
+      const mockApi = makeMockApi({
+        pluginConfig,
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      const token = "shpat_secret_token_value";
+      vi.mocked(resolveSecretRef).mockResolvedValue({ value: token, source: "env", provider: "default" });
+      setupWebhookSubscriptionsMock.mockRejectedValue(new Error(`registration failed: ${token}`));
+
+      plugin.register(mockApi);
+      const setupTool = registeredTools.find((t) => t.name === "shopify.setupWebhooks");
+      expect(setupTool).toBeDefined();
+      if (!setupTool) return;
+
+      const result = (await setupTool.execute("test-call-id", {})) as {
+        content?: Array<{ text?: string }>;
+        details?: { ok?: boolean; error?: string };
+      };
+
+      expect(result.details?.ok).toBe(false);
+      expect(result.details?.error).toContain("[REDACTED]");
+      expect(result.details?.error).not.toContain(token);
+      expect(result.content?.[0]?.text).toContain("[REDACTED]");
+      expect(result.content?.[0]?.text).not.toContain(token);
     });
   });
 

@@ -67,6 +67,10 @@
           }
         }
       },
+      "webhookPublicUrl": {
+        "type": "string",
+        "description": "Publicly accessible HTTPS base URL of this OpenClaw gateway. Used by shopify.setupWebhooks to register callback URLs."
+      },
       "delivery": {
         "type": "object",
         "description": "Delivery target for proactive messages (daily brief, alerts, cron results)",
@@ -162,6 +166,11 @@
     "webhooks.path": {
       "label": "Shopify Webhook Path",
       "help": "Webhook route path (default: /webhooks/shopify)",
+      "advanced": true
+    },
+    "webhookPublicUrl": {
+      "label": "Webhook Public URL",
+      "help": "Publicly reachable HTTPS base URL for this gateway (for example a Tailscale Funnel URL). Used by shopify.setupWebhooks.",
       "advanced": true
     },
     "delivery.channel": {

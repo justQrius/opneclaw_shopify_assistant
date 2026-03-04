@@ -188,6 +188,112 @@ This triggers `shopify.installCron` and schedules:
 - Daily briefing at your configured time
 - Hourly alert checks for low stock
 
+### Step 6b: Enable Near-Real-Time Webhooks (Optional)
+
+Webhook mode lets Shopify push events to the gateway within seconds, instead of waiting up to `refresh.everyHours` for the next scheduled sync.
+
+#### 1) Add required Shopify scope
+
+Include `write_webhook_subscriptions` in the OAuth authorize URL from Step 1b:
+
+```
+scope=read_products,read_orders,read_inventory,write_webhook_subscriptions
+```
+
+If your current `shpat_...` token was minted without that scope, redo the OAuth exchange to get a new token.
+
+#### 2) Generate a webhook signing secret
+
+```bash
+openssl rand -base64 32
+```
+
+#### 3) Save the webhook secret in `~/.openclaw/.env`
+
+```bash
+SHOPIFY_WEBHOOK_SECRET=<generated value>
+```
+
+#### 4) Add webhook config to `~/.openclaw/openclaw.json`
+
+Inside `plugins.entries["shopify-assistant"].config`:
+
+```json
+{
+  "webhooks": {
+    "enabled": true,
+    "path": "/webhooks/shopify",
+    "secret": { "source": "env", "provider": "default", "id": "SHOPIFY_WEBHOOK_SECRET" }
+  },
+  "webhookPublicUrl": "https://your-public-gateway-url"
+}
+```
+
+`webhookPublicUrl` must be an absolute HTTPS URL reachable by Shopify.
+
+#### 5) Expose the gateway publicly (self-hosted/dev example)
+
+Using Tailscale Funnel:
+
+```bash
+tailscale funnel 18789
+```
+
+Use the printed `https://...` URL as `webhookPublicUrl`.
+
+#### 6) Restart gateway (cache clear required)
+
+```bash
+rm -rf /tmp/tsx-1000
+systemctl --user restart openclaw-gateway
+```
+
+#### 7) Register Shopify subscriptions
+
+Ask your agent:
+
+> "Set up Shopify webhooks"
+
+This calls `shopify.setupWebhooks` and processes these topics:
+- `PRODUCTS_UPDATE`
+- `ORDERS_CREATE`
+- `ORDERS_UPDATED`
+- `APP_UNINSTALLED`
+
+The setup is idempotent for the same `topic + callbackUrl`: reruns should report `existing` instead of creating duplicates.
+
+#### 8) Local signed curl smoke test
+
+This verifies the handler + HMAC validation without changing Shopify admin:
+
+```bash
+SECRET=$(grep SHOPIFY_WEBHOOK_SECRET ~/.openclaw/.env | cut -d= -f2)
+BODY='{"id":12345,"title":"Test Product"}'
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -binary | base64)
+
+curl -s -X POST http://localhost:18789/webhooks/shopify \
+  -H "Content-Type: application/json" \
+  -H "x-shopify-topic: products/update" \
+  -H "x-shopify-shop-domain: your-store.myshopify.com" \
+  -H "x-shopify-hmac-sha256: $SIG" \
+  -d "$BODY"
+```
+
+Expected response: `ok`.
+
+#### 9) Troubleshooting
+
+- `shopify.setupWebhooks` says webhooks are disabled:
+  Set `webhooks.enabled: true` in plugin config.
+- `shopify.setupWebhooks` says `webhookPublicUrl` missing/invalid:
+  Set a reachable absolute HTTPS URL.
+- `shopify.setupWebhooks` returns Shopify `userErrors`:
+  Token likely missing `write_webhook_subscriptions`; redo OAuth with that scope.
+- Smoke test returns `Invalid Shopify signature`:
+  Ensure `SHOPIFY_WEBHOOK_SECRET` matches the secret configured in `webhooks.secret`.
+- Webhook is accepted but sync does not run:
+  Confirm webhooks are enabled and check gateway logs for poller warnings.
+
 ## Supported Questions
 
 Ask Shopify Assistant these natural language questions:

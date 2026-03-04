@@ -7,6 +7,8 @@ import { syncNow } from "./sync.js";
 const DEBOUNCE_WINDOW_MS = 2 * 60 * 1000;
 const SCHEDULE_FILENAME = "sync-schedule.json";
 
+const scheduledSyncRunning = new Set<string>();
+
 type ToolContext = {
   pluginConfig?: unknown;
 };
@@ -105,36 +107,45 @@ export async function executeScheduledSync(storeKey: string, context?: ToolConte
   const normalizedStoreKey = storeKey.trim().toLowerCase();
   const schedulePath = await resolveSchedulePath(normalizedStoreKey);
 
-  await withLock(schedulePath, async () => {
-    const read = await readJsonFile<SyncSchedule | null>(schedulePath, null).catch(() => ({
-      value: null as SyncSchedule | null,
-      exists: false,
-    }));
-    if (!read.exists || !read.value) {
-      return;
-    }
+  if (scheduledSyncRunning.has(normalizedStoreKey)) {
+    return;
+  }
+  scheduledSyncRunning.add(normalizedStoreKey);
 
-    const schedule = toSyncSchedule(read.value);
-    if (!schedule) {
-      await removeScheduleFile(schedulePath);
-      return;
-    }
+  try {
+    await withLock(schedulePath, async () => {
+      const read = await readJsonFile<SyncSchedule | null>(schedulePath, null).catch(() => ({
+        value: null as SyncSchedule | null,
+        exists: false,
+      }));
+      if (!read.exists || !read.value) {
+        return;
+      }
 
-    const nextMs = Date.parse(schedule.nextSyncAt);
-    if (!Number.isFinite(nextMs)) {
-      await removeScheduleFile(schedulePath);
-      return;
-    }
+      const schedule = toSyncSchedule(read.value);
+      if (!schedule) {
+        await removeScheduleFile(schedulePath);
+        return;
+      }
 
-    const nowMs = Date.now();
-    if (nextMs > nowMs) {
-      return;
-    }
+      const nextMs = Date.parse(schedule.nextSyncAt);
+      if (!Number.isFinite(nextMs)) {
+        await removeScheduleFile(schedulePath);
+        return;
+      }
 
-    const result = await syncNow({ triggeredBy: "webhook" }, context);
-    const ok = Boolean((result as { details?: { ok?: unknown } }).details?.ok);
-    if (ok) {
-      await removeScheduleFile(schedulePath);
-    }
-  });
+      const nowMs = Date.now();
+      if (nextMs > nowMs) {
+        return;
+      }
+
+      const result = await syncNow({ triggeredBy: "webhook" }, context);
+      const ok = Boolean((result as { details?: { ok?: unknown } }).details?.ok);
+      if (ok) {
+        await removeScheduleFile(schedulePath);
+      }
+    });
+  } finally {
+    scheduledSyncRunning.delete(normalizedStoreKey);
+  }
 }

@@ -5,13 +5,39 @@ import { installCronTool } from "./src/cron.js";
 import { queryTool } from "./src/query.js";
 import { resolveSecretRef } from "./src/secrets.js";
 import { statusTool } from "./src/status.js";
+import { executeScheduledSync } from "./src/sync-debounced.js";
 import { syncNowTool } from "./src/sync.js";
 import { toSafeErrorMessage } from "./src/utils.js";
 import { handleShopifyWebhookRequest, type ShopifyWebhookHandlerDeps } from "./src/webhook.js";
+import {
+  setupWebhookSubscriptions,
+  type SetupWebhookTopicResult,
+} from "./src/webhook-setup.js";
 
 type TestConnectionDetails =
   | { ok: true; shop: string; apiVersion: string }
   | { ok: false; error: string; apiVersion?: string };
+
+type SetupWebhooksDetails =
+  | {
+      ok: true;
+      callbackUrl: string;
+      created: number;
+      existing: number;
+      planned: number;
+      failed: number;
+      results: SetupWebhookTopicResult[];
+    }
+  | {
+      ok: false;
+      error: string;
+      callbackUrl?: string;
+      created?: number;
+      existing?: number;
+      planned?: number;
+      failed?: number;
+      results?: SetupWebhookTopicResult[];
+    };
 
 export interface ShopifyConfig {
   enabled?: boolean;
@@ -19,6 +45,7 @@ export interface ShopifyConfig {
   adminApiVersion?: string;
   adminApiToken: SecretRef;
   webhooks?: { enabled?: boolean; secret?: SecretRef; path?: string };
+  webhookPublicUrl?: string;
   /** Where proactive messages (daily brief, alerts, cron results) are delivered. */
   delivery: { channel?: string; to: string };
   timezone: string;
@@ -107,11 +134,22 @@ export function validateConfig(
   return { ok: true };
 }
 
+const WEBHOOK_SYNC_POLL_INTERVAL_MS = 2 * 60 * 1000;
+let webhookSyncPoller: ReturnType<typeof setInterval> | null = null;
+
+function stopWebhookSyncPoller(): void {
+  if (!webhookSyncPoller) return;
+  clearInterval(webhookSyncPoller);
+  webhookSyncPoller = null;
+}
+
 const plugin = {
   id: "shopify-assistant",
   name: "Shopify Assistant",
   description: "OpenClaw Shopify Assistant plugin",
   register(api: OpenClawPluginApi) {
+    stopWebhookSyncPoller();
+
     const pluginConfig = (api.pluginConfig ?? {}) as Partial<ShopifyConfig>;
     const webhookPath =
       typeof pluginConfig.webhooks?.path === "string" && pluginConfig.webhooks.path
@@ -132,6 +170,26 @@ const plugin = {
         };
         return handleShopifyWebhookRequest(req, res, deps);
       },
+    });
+
+    const pollerStoreKeyRaw =
+      typeof pluginConfig.storeDomain === "string" ? pluginConfig.storeDomain.trim().toLowerCase() : "";
+    const pollerStoreKey = pollerStoreKeyRaw.endsWith(".myshopify.com") ? pollerStoreKeyRaw : "";
+    if (pluginConfig.webhooks?.enabled === true && pollerStoreKey) {
+      webhookSyncPoller = setInterval(async () => {
+        try {
+          await executeScheduledSync(pollerStoreKey, { pluginConfig: api.pluginConfig });
+        } catch (err) {
+          api.logger.warn?.(`[shopify-assistant] webhook sync poller error: ${toSafeErrorMessage(err)}`);
+        }
+      }, WEBHOOK_SYNC_POLL_INTERVAL_MS);
+      if (typeof webhookSyncPoller.unref === "function") {
+        webhookSyncPoller.unref();
+      }
+    }
+
+    api.on?.("gateway_stop", () => {
+      stopWebhookSyncPoller();
     });
 
     // Register a trivial ping tool
@@ -271,6 +329,123 @@ const plugin = {
           };
           return {
             content: [{ type: "text" as const, text: `Connection error: ${message}` }],
+            details,
+          };
+        }
+      },
+    });
+
+    api.registerTool({
+      name: "shopify.setupWebhooks",
+      label: "Register Shopify Webhooks",
+      description:
+        "Register Shopify webhook subscriptions for real-time updates. Requires webhooks.enabled and webhookPublicUrl.",
+      parameters: {
+        type: "object",
+        properties: {
+          dryRun: {
+            type: "boolean",
+            description:
+              "If true, only report which topic subscriptions already exist or would be created; no Shopify mutations are performed.",
+          },
+        },
+      },
+      async execute(_toolCallId: string, rawArgs: unknown) {
+        const rawConfig = api.pluginConfig as unknown;
+        const validation = validateConfig(rawConfig);
+        if (!validation.ok) {
+          const details: SetupWebhooksDetails = { ok: false, error: validation.error };
+          return {
+            content: [{ type: "text" as const, text: `Config error: ${validation.error}` }],
+            details,
+          };
+        }
+
+        const config = rawConfig as ShopifyConfig;
+        const args = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as { dryRun?: unknown };
+        const dryRun = args.dryRun === true;
+        if (config.webhooks?.enabled !== true) {
+          const details: SetupWebhooksDetails = {
+            ok: false,
+            error: "webhooks.enabled must be true to register Shopify webhooks",
+          };
+          return {
+            content: [{ type: "text" as const, text: details.error }],
+            details,
+          };
+        }
+
+        const webhookPublicUrl =
+          typeof config.webhookPublicUrl === "string" ? config.webhookPublicUrl.trim() : "";
+        if (!webhookPublicUrl) {
+          const details: SetupWebhooksDetails = {
+            ok: false,
+            error: "webhookPublicUrl is required (absolute HTTPS base URL)",
+          };
+          return {
+            content: [{ type: "text" as const, text: details.error }],
+            details,
+          };
+        }
+
+        const apiVersion =
+          typeof config.adminApiVersion === "string" && config.adminApiVersion.trim()
+            ? config.adminApiVersion.trim()
+            : "2026-01";
+
+        let token: string | undefined;
+        try {
+          ({ value: token } = await resolveSecretRef(config.adminApiToken));
+          const setup = await setupWebhookSubscriptions({
+            storeDomain: config.storeDomain,
+            adminApiVersion: apiVersion,
+            adminApiToken: token,
+            webhookPublicUrl,
+            webhookPath: config.webhooks?.path,
+            dryRun,
+          });
+
+          const created = setup.results.filter((r) => r.action === "created").length;
+          const existing = setup.results.filter((r) => r.action === "existing").length;
+          const planned = setup.results.filter((r) => r.action === "planned").length;
+          const failed = setup.results.filter((r) => r.action === "failed").length;
+          const ok = failed === 0;
+
+          const details: SetupWebhooksDetails = {
+            ok,
+            callbackUrl: setup.callbackUrl,
+            created,
+            existing,
+            planned,
+            failed,
+            results: setup.results,
+            ...(ok ? {} : { error: "Some webhook topics failed to register" }),
+          };
+
+          const lines = [
+            `Webhook setup ${ok ? "completed" : "completed with errors"} for ${config.storeDomain}`,
+            `Callback URL: ${setup.callbackUrl}`,
+            `Mode: ${dryRun ? "dry-run" : "apply"}`,
+            `Created: ${created}, Existing: ${existing}, Planned: ${planned}, Failed: ${failed}`,
+            ...setup.results.map((r) =>
+              r.ok
+                ? `- ${r.topic}: ${r.action}${r.id ? ` (${r.id})` : ""}`
+                : `- ${r.topic}: failed (${r.error ?? "Unknown error"})`
+            ),
+          ];
+
+          return {
+            content: [{ type: "text" as const, text: lines.join("\n") }],
+            details,
+          };
+        } catch (err) {
+          let message = toSafeErrorMessage(err);
+          if (token) {
+            message = message.split(token).join("[REDACTED]");
+          }
+          const details: SetupWebhooksDetails = { ok: false, error: message };
+          return {
+            content: [{ type: "text" as const, text: `Webhook setup failed: ${message}` }],
             details,
           };
         }
