@@ -202,16 +202,17 @@ scope=read_products,read_orders,read_inventory,write_webhook_subscriptions
 
 If your current `shpat_...` token was minted without that scope, redo the OAuth exchange to get a new token.
 
-#### 2) Generate a webhook signing secret
+#### 2) Use your Shopify app client secret as webhook signing secret
 
-```bash
-openssl rand -base64 32
-```
+Shopify signs webhook requests with your app's **client secret** (`shpss_...`),
+so OpenClaw must validate against that same value.
+
+Do **not** generate a random webhook secret for Shopify deliveries.
 
 #### 3) Save the webhook secret in `~/.openclaw/.env`
 
 ```bash
-SHOPIFY_WEBHOOK_SECRET=<generated value>
+SHOPIFY_WEBHOOK_SECRET=<your Shopify app client secret (shpss_...)>
 ```
 
 #### 4) Add webhook config to `~/.openclaw/openclaw.json`
@@ -236,10 +237,33 @@ Inside `plugins.entries["shopify-assistant"].config`:
 Using Tailscale Funnel:
 
 ```bash
-tailscale funnel 18789
+tailscale funnel --bg 18789
+tailscale funnel status
 ```
 
 Use the printed `https://...` URL as `webhookPublicUrl`.
+
+If status shows `tailnet only`, Shopify cannot reach your endpoint and delivery
+attempts will fail (commonly 503 at the edge).
+
+> Switching Funnel/Serve mode does **not** require restarting OpenClaw gateway.
+> It changes network exposure only.
+
+#### 5b) Lock down again after testing
+
+```bash
+# Disable public internet exposure
+tailscale funnel reset
+
+# Keep endpoint accessible only inside your tailnet
+tailscale serve --bg 18789
+tailscale serve status
+```
+
+For production, use a stable public HTTPS ingress with tight path controls
+(for example only `/webhooks/shopify`) and keep HMAC validation enabled.
+If the gateway must stay private, front it with a minimal public relay that
+verifies Shopify signatures and forwards internally.
 
 #### 6) Restart gateway (cache clear required)
 
@@ -287,10 +311,12 @@ Expected response: `ok`.
   Set `webhooks.enabled: true` in plugin config.
 - `shopify.setupWebhooks` says `webhookPublicUrl` missing/invalid:
   Set a reachable absolute HTTPS URL.
+- Shopify admin shows webhook delivery `503`:
+  Confirm `webhookPublicUrl` is publicly reachable (not `tailnet only`), e.g. `tailscale funnel status`.
 - `shopify.setupWebhooks` returns Shopify `userErrors`:
   Token likely missing `write_webhook_subscriptions`; redo OAuth with that scope.
-- Smoke test returns `Invalid Shopify signature`:
-  Ensure `SHOPIFY_WEBHOOK_SECRET` matches the secret configured in `webhooks.secret`.
+- Smoke test returns `Invalid Shopify signature` or Shopify admin shows webhook `401`:
+  Ensure `SHOPIFY_WEBHOOK_SECRET` is your Shopify app client secret (`shpss_...`) and matches `webhooks.secret`.
 - Webhook is accepted but sync does not run:
   Confirm webhooks are enabled and check gateway logs for poller warnings.
 

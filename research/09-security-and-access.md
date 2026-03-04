@@ -239,19 +239,20 @@ The gateway binds to `127.0.0.1` (loopback) by default. This is the secure
 default — the gateway is only reachable from the same machine.
 
 For the self-hosted scenario (current), this is fine. For the SaaS scenario,
-remote access is needed. Options in order of security:
+separate two access classes:
 
-1. **Tailscale Serve** (recommended): Exposes the gateway on a private Tailscale
-   network with Tailscale auth. No public internet exposure.
+1. **Operator/control-plane access** (private):
+   - Tailscale Serve or SSH tunnel is preferred.
+   - No public internet exposure required.
 
-2. **SSH tunnel**: Client SSHes to the server and forwards port 18789 locally.
-   Strong auth, no public exposure.
+2. **Shopify webhook ingress** (public):
+   - Shopify cannot deliver webhooks to `tailnet only` endpoints.
+   - Use a public HTTPS ingress path (reverse proxy or controlled Funnel setup)
+     limited to webhook routes, with HMAC + replay checks enabled.
 
-3. **Reverse proxy with TLS** (e.g., Caddy/nginx + Let's Encrypt): If public
-   HTTPS is needed. Must use strong gateway auth token + rate limiting.
-
-4. **`gateway.bind = "any"`**: Binds to `0.0.0.0`. Only with TLS + auth.
-   Not recommended directly.
+3. **Avoid direct wide exposure**:
+   - `gateway.bind = "any"` should only be used behind TLS/auth controls and is
+     not recommended as a primary strategy.
 
 ### Gateway Does Not Provide TLS
 
@@ -259,6 +260,10 @@ The gateway itself has no TLS support. For any remote access scenario, TLS must
 come from a layer above (reverse proxy, Tailscale, SSH tunnel). This is a known
 architectural gap — document this in `SECURITY.md` and in the production
 deployment guide.
+
+Webhook-specific note:
+- OAuth callback HMAC and webhook HMAC both depend on the Shopify app client
+  secret (`shpss_...`); mismatched secrets cause 401 delivery failures.
 
 ### Authentication Mechanisms
 

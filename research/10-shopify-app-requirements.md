@@ -270,6 +270,8 @@ For production robustness, webhook handling should be:
 1. Idempotent (safe on duplicate deliveries)
 2. Retry-tolerant (at-least-once semantics)
 3. Backed by periodic reconciliation syncs against Shopify source-of-truth
+4. Backed by publicly reachable HTTPS ingress (not tailnet-only endpoints)
+5. Verified with app client secret (`shpss_...`) for webhook HMAC validation
 
 This aligns with Shopify webhook delivery expectations and prevents silent data drift.
 

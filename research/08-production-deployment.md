@@ -136,7 +136,9 @@ When a callback succeeds, your backend needs to:
 3. Spin up an OpenClaw gateway instance for this tenant (Docker container or
    process with isolated `OPENCLAW_STATE_DIR`)
 4. Inject `SHOPIFY_ADMIN_TOKEN=shpat_...` into that instance's environment
-5. Send the client a Telegram message confirming they're connected
+5. Inject `SHOPIFY_WEBHOOK_SECRET=shpss_...` (the Shopify app client secret)
+   into that instance's environment for webhook HMAC verification
+6. Send the client a Telegram message confirming they're connected
 
 ### 3. Token Refresh / Rotation Handling
 
@@ -150,6 +152,29 @@ Your service should listen for the `app/uninstalled` Shopify webhook and:
 1. Mark the tenant's token as revoked
 2. Stop their agent
 3. Notify them to reconnect
+
+### 4. Webhook Ingress and Secret Wiring (Critical)
+
+Two recurring failure modes in production-like testing:
+
+1. **Endpoint not publicly reachable** (for example Tailscale `tailnet only`)
+   causes Shopify delivery failures (often HTTP 503 in Shopify admin) before
+   requests reach the gateway.
+2. **Wrong webhook secret** (random value instead of app client secret) causes
+   HTTP 401 signature failures even when network ingress is healthy.
+
+Required production rules:
+
+- Webhook callback URL must be publicly reachable over HTTPS.
+- Restrict public ingress to webhook path(s) only (`/webhooks/shopify`).
+- `SHOPIFY_WEBHOOK_SECRET` must map to the Shopify app client secret (`shpss_...`).
+- Keep replay/idempotency enabled and monitor delivery retries in Shopify admin.
+
+Operational testing pattern:
+
+1. Temporarily enable public ingress for validation.
+2. Verify delivery with a real Shopify event.
+3. Lock ingress back down if running private-only outside production.
 
 ---
 

@@ -112,6 +112,33 @@ Current required keys:
 `webhooks` is optional in config schema, but if enabled, `webhooks.secret` must
 be provided and validated.
 
+## Webhook Ingress Exposure
+
+Shopify webhooks require a publicly reachable HTTPS callback URL. If your
+`webhookPublicUrl` resolves to a Tailscale URL in `tailnet only` mode, Shopify
+delivery attempts will fail (often as HTTP 503 in Shopify admin) before the
+request reaches OpenClaw.
+
+Operational mode switch (no gateway restart required):
+```bash
+# Public internet exposure for webhook delivery/testing
+tailscale funnel --bg 18789
+tailscale funnel status
+
+# Re-lock to tailnet-only after testing
+tailscale funnel reset
+tailscale serve --bg 18789
+tailscale serve status
+```
+
+Production guidance:
+- Prefer a stable public HTTPS ingress restricted to `/webhooks/shopify`.
+- Keep HMAC verification + replay protection enabled.
+- If gateway must remain private, use a minimal public relay that verifies
+  signatures and forwards to private OpenClaw.
+- For Shopify webhook HMAC validation, use the app client secret (`shpss_...`)
+  as `webhooks.secret` value source; random generated secrets will cause 401.
+
 ## Config Format (~/.openclaw/openclaw.json)
 
 ```json
