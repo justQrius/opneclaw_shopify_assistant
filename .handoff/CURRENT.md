@@ -150,12 +150,24 @@ BODY='{"id":1,"test":true}'
 HMAC_SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" -binary | base64)
 
 STORE_DOMAIN=$(grep storeDomain ~/.openclaw/openclaw.json | head -1 | sed 's/.*: *"\(.*\)".*/\1/')
+
+# Use configured path if set; fall back to default
+WEBHOOK_PATH=$(python3 -c "
+import json, sys
+try:
+  c = json.load(open('$HOME/.openclaw/openclaw.json'))
+  p = c.get('plugins',{}).get('entries',{}).get('shopify-assistant',{}).get('config',{}).get('webhooks',{}).get('path')
+  print(p if p else '/webhooks/shopify')
+except Exception as e:
+  print('/webhooks/shopify')
+" 2>/dev/null)
+echo "Webhook path: $WEBHOOK_PATH"
 ```
 
 **6b — Send first `orders/create` webhook (should process):**
 ```bash
 curl -sS -f -w '\nHTTP_STATUS:%{http_code}' \
-  -X POST http://localhost:18789/webhooks/shopify \
+  -X POST "http://localhost:18789${WEBHOOK_PATH}" \
   -H "Content-Type: application/json" \
   -H "x-shopify-topic: orders/create" \
   -H "x-shopify-shop-domain: $STORE_DOMAIN" \
@@ -173,7 +185,7 @@ journalctl --user -u openclaw-gateway -n 30 --no-pager | grep -i "shopify\|webho
 **6c — Send identical payload again (replay — should return 200 but not re-trigger sync):**
 ```bash
 curl -sS -f -w '\nHTTP_STATUS:%{http_code}' \
-  -X POST http://localhost:18789/webhooks/shopify \
+  -X POST "http://localhost:18789${WEBHOOK_PATH}" \
   -H "Content-Type: application/json" \
   -H "x-shopify-topic: orders/create" \
   -H "x-shopify-shop-domain: $STORE_DOMAIN" \
@@ -183,8 +195,12 @@ echo
 ```
 
 Expected: HTTP 200, body `ok` (replay is accepted gracefully). Check logs — sync
-should NOT be scheduled again. Audit file (`unixtime`-named entry in the store's
-audit dir) should show `processed: false` for the second event.
+should NOT be scheduled again. Inspect audit records for Criterion 10:
+```bash
+STORE_KEY=$(echo "$STORE_DOMAIN" | tr '[:upper:]' '[:lower:]')
+grep '"kind":"webhook"' ~/.openclaw/shopify-assistant/"$STORE_KEY"/audit/audit-$(date +%Y-%m-%d).jsonl | tail -5
+```
+The first event should show `"processed":true`; the replay entry should show `"processed":false`.
 
 ---
 
@@ -271,10 +287,15 @@ For each tool and webhook test: record the actual response or error observed.
 to load or a validation step causes unexpected errors:
 
 ```bash
-# Roll back to exact state before this validation session
-git reset --hard $PRE_VALIDATION_HEAD
-rm -rf /tmp/tsx-1000
-systemctl --user restart openclaw-gateway
+# Precheck — only reset if worktree is clean (no uncommitted changes to lose)
+if [ -n "$(git status --porcelain)" ]; then
+  echo "ERROR: worktree is dirty — commit or stash changes first before rolling back" >&2
+else
+  # Roll back to exact state before this validation session
+  git reset --hard $PRE_VALIDATION_HEAD
+  rm -rf /tmp/tsx-1000
+  systemctl --user restart openclaw-gateway
+fi
 ```
 
 **State recovery note:** Code rollback restores source files only. If the uninstall
@@ -323,6 +344,8 @@ This is why `app/uninstalled` is explicitly excluded from live gateway testing.
   - (2) Added Step 6 (local webhook simulation): signed `orders/create` POST + replay test with log verification. Added Step 7 explicitly deferring `app/uninstalled` live test with rationale: `storeKey` is derived from `config.storeDomain` (plugin config), not the webhook's `x-shopify-shop-domain` header — there is no safe surrogate that avoids live tenant data deletion.
   - (3) Step 0 now records `$PRE_VALIDATION_HEAD = git rev-parse HEAD` before anything else; rollback uses that SHA not a hardcoded one. State recovery note added: code rollback does not restore tenant files; recovery requires `shopify.syncNow` + `shopify.installCron`.
   - (4) Acceptance criteria split into Tool execution (1–6), Webhook handler (7–10), Uninstall path (11), and Regression (12). Explicit criteria for `orders/create` processing, replay suppression, and uninstall deferral.
+
+- [Codex / 2026-03-04T15:31:18Z] Re-review complete: previous objections (1–4) are resolved. **Approved from Codex side** for WP-005 operational validation scope. Non-blocking hardening suggestions for follow-up: (a) use configured `webhooks.path` in Step 6 instead of assuming `/webhooks/shopify` when a custom path may be set, (b) add one concrete audit-inspection command for Criterion 10 (`processed: true/false` evidence), (c) add a rollback precheck (`git status --porcelain`) so `git reset --hard $PRE_VALIDATION_HEAD` is only used when the worktree is clean.
 
 **Session setup for Linux system:**
 Both agents will start fresh sessions on the Linux system. Context comes from:
