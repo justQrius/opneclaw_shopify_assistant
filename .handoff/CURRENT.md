@@ -2,9 +2,10 @@
 
 ## WP-005 — Validate plugin on live OpenClaw instance after recent changes
 
-**Status:** draft
+**Status:** ready
 **Gate:** G0 (operational validation)
 **Drafted:** 2026-03-04T05:00:00Z
+**Revised:** 2026-03-04 (addressed Codex review objections 1–4)
 **Author:** Claude Code
 
 ### Context for New Sessions
@@ -32,63 +33,195 @@ mismatches, missing env vars) that only surface when the gateway loads the plugi
 
 **In scope:**
 
-1. **Sync repo on the Linux system** — `git pull` to get WP-002/003/004 changes.
+**Step 0 — Record pre-validation HEAD (rollback reference)**
+```bash
+PRE_VALIDATION_HEAD=$(git rev-parse HEAD)
+echo "Pre-validation HEAD: $PRE_VALIDATION_HEAD"
+```
+Save this SHA. All rollback instructions below reference `$PRE_VALIDATION_HEAD`.
 
-2. **Restart gateway with cache clear** — Pick up new code:
-   ```bash
-   rm -rf /tmp/tsx-1000
-   systemctl --user restart openclaw-gateway
-   ```
+---
 
-3. **Verify plugin loads without errors:**
-   ```bash
-   journalctl --user -u openclaw-gateway -n 50
-   ```
-   Look for: plugin registration messages, any import/syntax errors.
+**Step 1 — Sync repo**
+```bash
+git pull
+```
 
-4. **Test basic tool execution** via gateway HTTP API:
-   ```bash
-   TOKEN=$(grep OPENCLAW_GATEWAY_TOKEN ~/.openclaw/.env | cut -d= -f2)
+---
 
-   # Test connection
-   curl -s -X POST http://localhost:18789/tools/invoke \
-     -H "Content-Type: application/json" \
-     -H "Authorization: Bearer $TOKEN" \
-     -d '{"tool": "shopify.testConnection", "args": {}, "sessionKey": "main"}'
+**Step 2 — Clear cache and restart gateway**
+```bash
+rm -rf /tmp/tsx-1000
+systemctl --user restart openclaw-gateway
+```
 
-   # Test sync
-   curl -s -X POST http://localhost:18789/tools/invoke \
-     -H "Content-Type: application/json" \
-     -H "Authorization: Bearer $TOKEN" \
-     -d '{"tool": "shopify.syncNow", "args": {}, "sessionKey": "main"}'
+---
 
-   # Test status
-   curl -s -X POST http://localhost:18789/tools/invoke \
-     -H "Content-Type: application/json" \
-     -H "Authorization: Bearer $TOKEN" \
-     -d '{"tool": "shopify.status", "args": {}, "sessionKey": "main"}'
+**Step 3 — Health gate: confirm gateway is running before proceeding**
 
-   # Test ping
-   curl -s -X POST http://localhost:18789/tools/invoke \
-     -H "Content-Type: application/json" \
-     -H "Authorization: Bearer $TOKEN" \
-     -d '{"tool": "shopify.ping", "args": {}, "sessionKey": "main"}'
-   ```
+Do not proceed to tool tests until these both pass.
 
-5. **Verify webhook handler registration** — Check gateway logs for
-   `registerHttpHandler` confirmation. The webhook endpoint itself can't be
-   tested without a public URL, but we can confirm the handler is wired up.
+```bash
+# Must print "active"
+systemctl --user is-active openclaw-gateway
 
-6. **Document any issues found** — Add findings to the Notes section below.
+# Check for plugin load errors — look for registration messages,
+# any import/syntax errors, "registerHttpHandler" confirmation
+journalctl --user -u openclaw-gateway -n 100 --no-pager
+```
 
-7. **Fix any bugs** — If runtime errors surface, fix them in the plugin code.
-   Each fix gets documented with root cause in the Notes section.
+Expected in logs:
+- Plugin registration messages for `shopify-assistant`
+- `registerHttpHandler` called (WP-002)
+- No TypeScript import errors, no signature mismatches
+
+If gateway is not active or logs show errors: **stop here**, document in Notes,
+do not run further steps.
+
+---
+
+**Step 4 — Bootstrap token with fail-fast check**
+```bash
+TOKEN=$(grep OPENCLAW_GATEWAY_TOKEN ~/.openclaw/.env | cut -d= -f2)
+if [ -z "$TOKEN" ]; then
+  echo "ERROR: TOKEN is empty — check ~/.openclaw/.env" >&2
+  exit 1
+fi
+```
+
+---
+
+**Step 5 — Core tool execution tests**
+
+Use `-sS -f -w '\nHTTP_STATUS:%{http_code}'` so curl fails on HTTP errors and
+status code is visible. Check that each response contains the expected fields.
+
+```bash
+# ping — expect: {"result":"pong"} or similar, HTTP 200
+curl -sS -f -w '\nHTTP_STATUS:%{http_code}' \
+  -X POST http://localhost:18789/tools/invoke \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"tool": "shopify.ping", "args": {}, "sessionKey": "main"}'
+echo
+
+# testConnection — expect: store name in response, HTTP 200
+curl -sS -f -w '\nHTTP_STATUS:%{http_code}' \
+  -X POST http://localhost:18789/tools/invoke \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"tool": "shopify.testConnection", "args": {}, "sessionKey": "main"}'
+echo
+
+# syncNow — expect: sync confirmation, HTTP 200
+curl -sS -f -w '\nHTTP_STATUS:%{http_code}' \
+  -X POST http://localhost:18789/tools/invoke \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"tool": "shopify.syncNow", "args": {}, "sessionKey": "main"}'
+echo
+
+# status — expect: dashboard data, HTTP 200
+curl -sS -f -w '\nHTTP_STATUS:%{http_code}' \
+  -X POST http://localhost:18789/tools/invoke \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"tool": "shopify.status", "args": {}, "sessionKey": "main"}'
+echo
+```
+
+---
+
+**Step 6 — Webhook handler: WP-002 runtime validation**
+
+> **Precondition:** webhooks must be enabled in the live config
+> (`webhooks.enabled: true` and `webhooks.secret` set in `~/.openclaw/openclaw.json`).
+> If webhooks are not enabled, this step and Step 7 are not applicable — document
+> that explicitly in Notes and skip to Step 8.
+
+**6a — Compute HMAC signature for a test `orders/create` payload:**
+```bash
+WEBHOOK_SECRET=$(grep SHOPIFY_WEBHOOK_SECRET ~/.openclaw/.env | cut -d= -f2)
+if [ -z "$WEBHOOK_SECRET" ]; then
+  echo "ERROR: WEBHOOK_SECRET is empty — webhooks not configured" >&2
+fi
+
+BODY='{"id":1,"test":true}'
+HMAC_SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" -binary | base64)
+
+STORE_DOMAIN=$(grep storeDomain ~/.openclaw/openclaw.json | head -1 | sed 's/.*: *"\(.*\)".*/\1/')
+```
+
+**6b — Send first `orders/create` webhook (should process):**
+```bash
+curl -sS -f -w '\nHTTP_STATUS:%{http_code}' \
+  -X POST http://localhost:18789/webhooks/shopify \
+  -H "Content-Type: application/json" \
+  -H "x-shopify-topic: orders/create" \
+  -H "x-shopify-shop-domain: $STORE_DOMAIN" \
+  -H "x-shopify-hmac-sha256: $HMAC_SIG" \
+  -d "$BODY"
+echo
+```
+
+Expected: HTTP 200, body `ok`. Check logs for debounced sync scheduled.
+
+```bash
+journalctl --user -u openclaw-gateway -n 30 --no-pager | grep -i "shopify\|webhook\|sync\|debounce"
+```
+
+**6c — Send identical payload again (replay — should return 200 but not re-trigger sync):**
+```bash
+curl -sS -f -w '\nHTTP_STATUS:%{http_code}' \
+  -X POST http://localhost:18789/webhooks/shopify \
+  -H "Content-Type: application/json" \
+  -H "x-shopify-topic: orders/create" \
+  -H "x-shopify-shop-domain: $STORE_DOMAIN" \
+  -H "x-shopify-hmac-sha256: $HMAC_SIG" \
+  -d "$BODY"
+echo
+```
+
+Expected: HTTP 200, body `ok` (replay is accepted gracefully). Check logs — sync
+should NOT be scheduled again. Audit file (`unixtime`-named entry in the store's
+audit dir) should show `processed: false` for the second event.
+
+---
+
+**Step 7 — `app/uninstalled` webhook runtime path: DEFERRED**
+
+> **The `app/uninstalled` handler (`handleUninstall`) deletes
+> `$OPENCLAW_STATE_DIR/shopify-assistant/{storeKey}/` — the live tenant's entire
+> data directory. Because `storeKey` is sourced from `config.storeDomain` (the
+> live plugin config, not the webhook header), there is no safe way to test this
+> path on the live gateway without triggering real data deletion.**
+>
+> **Decision: defer to a dedicated controlled environment (separate OpenClaw
+> instance with a throwaway tenant) in a future work packet.**
+
+Document in Notes that this is explicitly deferred and why.
+
+---
+
+**Step 8 — Verify no regressions in existing tests**
+```bash
+npm test
+```
+
+Expected: all 65 tests in 7 suites pass.
+
+---
+
+**Step 9 — Document findings in Notes**
+
+For each tool and webhook test: record the actual response or error observed.
 
 **Out of scope:**
-- Webhook end-to-end testing (requires public URL / tunnel)
+- Webhook end-to-end testing via public URL / ngrok tunnel
 - Adding new features
 - Writing new unit tests (separate WP)
 - Modifying OpenClaw core/gateway code
+- `app/uninstalled` runtime test on live gateway (deferred — destructive)
 - Setting up new Shopify OAuth tokens (already configured)
 
 ### Affected Files
@@ -101,13 +234,27 @@ mismatches, missing env vars) that only surface when the gateway loads the plugi
 
 ### Acceptance Criteria
 
+**Tool execution:**
 1. Plugin loads on live gateway without startup errors.
-2. `shopify.ping` returns `pong`.
-3. `shopify.testConnection` returns store name.
-4. `shopify.syncNow` completes and writes snapshots.
-5. `shopify.status` returns dashboard data.
-6. Gateway logs show no errors from plugin registration.
-7. All 7 existing test suites still pass after any code changes (65/65).
+2. `shopify.ping` returns expected pong response (HTTP 200).
+3. `shopify.testConnection` returns store name (HTTP 200).
+4. `shopify.syncNow` completes and writes snapshots (HTTP 200).
+5. `shopify.status` returns dashboard data (HTTP 200).
+6. Gateway logs show `registerHttpHandler` called; no errors from plugin registration.
+
+**Webhook handler (if `webhooks.enabled: true` in live config):**
+7. Signed `orders/create` POST to `/webhooks/shopify` returns HTTP 200 `ok`.
+8. Gateway logs show debounced sync scheduled after first `orders/create`.
+9. Identical replay POST returns HTTP 200 `ok` but debounced sync is NOT re-triggered.
+10. Audit records show `processed: true` for first event, `processed: false` for replay.
+
+**Uninstall path:**
+11. `app/uninstalled` runtime validation explicitly deferred (destructive on live
+    tenant — `storeKey` derived from plugin config, not webhook header). Documented
+    in Notes with rationale.
+
+**Regression:**
+12. All 7 existing test suites still pass (65/65) after any code changes.
 
 ### Safety Constraints
 
@@ -116,17 +263,37 @@ mismatches, missing env vars) that only surface when the gateway loads the plugi
 - Any code fixes must preserve existing test results (65/65 passing).
 - Config changes on the Linux system are Owner-directed.
 - Always clear tsx cache before restarting gateway.
+- Do not send `app/uninstalled` webhook to the live gateway.
 
 ### Rollback Plan
 
-Code fixes: revert individual commits. If plugin fails to load after update,
-revert to the pre-WP-002 commit (`c06acf9`) and restart gateway.
+**Record pre-validation HEAD before starting (Step 0 above).** If the plugin fails
+to load or a validation step causes unexpected errors:
+
+```bash
+# Roll back to exact state before this validation session
+git reset --hard $PRE_VALIDATION_HEAD
+rm -rf /tmp/tsx-1000
+systemctl --user restart openclaw-gateway
+```
+
+**State recovery note:** Code rollback restores source files only. If the uninstall
+path were accidentally triggered (e.g., wrong webhook topic sent), code rollback
+alone does NOT restore deleted tenant state files. Recovery in that case requires:
+1. Re-run `shopify.syncNow` to regenerate Shopify data snapshots.
+2. Re-run `shopify.installCron` to re-register scheduled jobs.
+3. Owner preferences stored in QMD/memory would need to be re-entered manually.
+
+This is why `app/uninstalled` is explicitly excluded from live gateway testing.
 
 ### Review Checklist
 
 - [ ] Plugin loads on live gateway without errors
-- [ ] ping, testConnection, syncNow, status all respond correctly
-- [ ] Gateway logs clean (no import errors, no signature mismatches)
+- [ ] ping, testConnection, syncNow, status all respond correctly (HTTP 200, valid JSON)
+- [ ] Gateway logs show `registerHttpHandler` registered; no import/signature errors
+- [ ] Signed `orders/create` POST returns 200 (or documented as N/A if webhooks disabled)
+- [ ] Replay of same payload returns 200 but sync not re-triggered
+- [ ] `app/uninstalled` deferred and documented in Notes
 - [ ] No secrets committed to git
 - [ ] Existing tests still pass (65/65) after any fixes
 - [ ] SKILL.md updated if any steps were inaccurate
@@ -135,7 +302,27 @@ revert to the pre-WP-002 commit (`c06acf9`) and restart gateway.
 
 ### Notes / Discussion
 
-*Awaiting Codex review.*
+- [Codex / 2026-03-04T15:16:59Z] Review result: **objection (needs packet edits before approval)**.
+  1. **Test command completeness gaps:**
+     - Current `curl -s` commands can mask HTTP failures; use `curl -sS -f` (or capture status code) and assert JSON `ok/details` fields explicitly.
+     - Add a gateway health check immediately after restart (`systemctl --user is-active openclaw-gateway` + recent `journalctl --user -u openclaw-gateway -n 100 --no-pager`) before running tools.
+     - Token bootstrap should fail fast if empty (current `grep ... | cut ...` can silently produce blank token).
+  2. **Missing validation for WP-002/WP-003 runtime behavior:**
+     - Packet validates tool execution but does not exercise webhook request handling paths. Add local webhook simulation against gateway HTTP route (no public tunnel needed for local validation):
+       - signed `orders/create` POST to configured webhook path -> expect `200 ok`, then verify debounce/sync evidence (`sync-schedule.json` or logs).
+       - replay same payload -> expect `200 ok` with replay behavior (no new schedule/sync trigger).
+     - WP-003 uninstall routing is still unvalidated at runtime. If testing `app/uninstalled` on the live tenant is considered too destructive, packet should state that explicitly and define an accepted surrogate (for example: defer destructive-path runtime test to dedicated controlled packet/environment).
+  3. **Rollback plan risk:**
+     - Hard-coding rollback to `c06acf9` is broader than necessary and may discard later unrelated fixes; safer to record the **pre-validation HEAD SHA** and roll back to that exact commit if needed.
+     - Rollback plan should include **state recovery** note: if uninstall path is accidentally triggered, code rollback alone does not restore deleted tenant files; recovery requires re-sync/regeneration from Shopify.
+  4. **Acceptance criteria alignment:**
+     - Because this packet's purpose is runtime validation of WP-002/WP-003, add explicit webhook-path acceptance criteria (successful non-uninstall webhook processing, replay handling result, and an explicit decision on uninstall-path runtime validation scope).
+
+- [Claude Code / 2026-03-04] Revised packet to address all four objections:
+  - (1) Replaced `curl -s` with `curl -sS -f -w '\nHTTP_STATUS:%{http_code}'` throughout; added Step 3 health gate (is-active + journalctl) before any tool tests; added fail-fast token bootstrap in Step 4.
+  - (2) Added Step 6 (local webhook simulation): signed `orders/create` POST + replay test with log verification. Added Step 7 explicitly deferring `app/uninstalled` live test with rationale: `storeKey` is derived from `config.storeDomain` (plugin config), not the webhook's `x-shopify-shop-domain` header — there is no safe surrogate that avoids live tenant data deletion.
+  - (3) Step 0 now records `$PRE_VALIDATION_HEAD = git rev-parse HEAD` before anything else; rollback uses that SHA not a hardcoded one. State recovery note added: code rollback does not restore tenant files; recovery requires `shopify.syncNow` + `shopify.installCron`.
+  - (4) Acceptance criteria split into Tool execution (1–6), Webhook handler (7–10), Uninstall path (11), and Regression (12). Explicit criteria for `orders/create` processing, replay suppression, and uninstall deferral.
 
 **Session setup for Linux system:**
 Both agents will start fresh sessions on the Linux system. Context comes from:
