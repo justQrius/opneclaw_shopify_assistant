@@ -112,17 +112,26 @@ const plugin = {
   name: "Shopify Assistant",
   description: "OpenClaw Shopify Assistant plugin",
   register(api: OpenClawPluginApi) {
-    api.registerHttpHandler((req, res) => {
-      const pluginConfig = (api.pluginConfig ?? {}) as Partial<ShopifyConfig>;
-      const deps: ShopifyWebhookHandlerDeps = {
-        config: {
-          storeDomain:
-            typeof pluginConfig.storeDomain === "string" ? pluginConfig.storeDomain : "",
-          webhooks: pluginConfig.webhooks,
-        },
-        logger: api.logger,
-      };
-      return handleShopifyWebhookRequest(req, res, deps);
+    const pluginConfig = (api.pluginConfig ?? {}) as Partial<ShopifyConfig>;
+    const webhookPath =
+      typeof pluginConfig.webhooks?.path === "string" && pluginConfig.webhooks.path
+        ? pluginConfig.webhooks.path
+        : "/webhooks/shopify";
+    api.registerHttpRoute({
+      path: webhookPath,
+      auth: "plugin",
+      match: "exact",
+      handler: (req, res) => {
+        const deps: ShopifyWebhookHandlerDeps = {
+          config: {
+            storeDomain:
+              typeof pluginConfig.storeDomain === "string" ? pluginConfig.storeDomain : "",
+            webhooks: pluginConfig.webhooks,
+          },
+          logger: api.logger,
+        };
+        return handleShopifyWebhookRequest(req, res, deps);
+      },
     });
 
     // Register a trivial ping tool

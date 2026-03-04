@@ -9,7 +9,7 @@ export default defineConfig({
     alias: [
       {
         find: "openclaw/plugin-sdk/account-id",
-        replacement: path.join(repoRoot, "Reference", "openclaw", "src", "plugin-sdk", "account-id.ts"),
+        replacement: path.join(repoRoot, "reference", "openclaw", "src", "plugin-sdk", "account-id.ts"),
       },
       {
         find: "openclaw/plugin-sdk",

@@ -6,7 +6,6 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@rollup/rollup-win32-x64-msvc": "^4.59.0",
     "typescript": "^5.9.3",
     "vitest": "^4.0.18"
   }

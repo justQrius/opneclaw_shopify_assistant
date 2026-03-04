@@ -8,14 +8,29 @@ import path from "node:path";
 export {
   withFileLock,
   acquireFileLock,
-} from "../Reference/openclaw/src/plugin-sdk/file-lock.ts";
-export { normalizeWebhookPath } from "../Reference/openclaw/src/plugin-sdk/webhook-path.ts";
-export { rejectNonPostWebhookRequest } from "../Reference/openclaw/src/plugin-sdk/webhook-targets.ts";
+} from "../reference/openclaw/src/plugin-sdk/file-lock.ts";
+// webhook-path.ts has no external imports — safe to re-export directly.
+export { normalizeWebhookPath } from "../reference/openclaw/src/plugin-sdk/webhook-path.ts";
+// webhook-targets.ts imports plugins/http-registry.ts which chains into
+// plugins/registry.ts → hooks/internal-hooks.ts → logging/subsystem.ts → chalk
+// (chalk not installed here). Inline the single function we need instead.
+export function rejectNonPostWebhookRequest(
+  req: import("node:http").IncomingMessage,
+  res: import("node:http").ServerResponse,
+): boolean {
+  if (req.method === "POST") {
+    return false;
+  }
+  res.statusCode = 405;
+  (res as import("node:http").ServerResponse).setHeader("Allow", "POST");
+  res.end("Method Not Allowed");
+  return true;
+}
 export {
   readRequestBodyWithLimit,
   isRequestBodyLimitError,
   requestBodyErrorToText,
-} from "../Reference/openclaw/src/infra/http-body.ts";
+} from "../reference/openclaw/src/infra/http-body.ts";
 
 // ---------------------------------------------------------------------------
 // Shim-local copies from Reference/openclaw/src/plugin-sdk/json-store.ts
@@ -69,13 +84,8 @@ export async function writeJsonFileAtomically(filePath: string, value: unknown):
 
 // ---------------------------------------------------------------------------
 // Type-only exports (erased at runtime)
+// Safe to re-export only from modules with no runtime side-effect chains.
+// Avoid re-exporting from plugins/types.ts, config/config.ts, etc. —
+// those import logging/subsystem.ts at runtime (chalk dep, not installed here).
 // ---------------------------------------------------------------------------
-export type { OpenClawPluginApi } from "../Reference/openclaw/src/plugins/types.ts";
-export type { SecretRef, SecretRefSource } from "../Reference/openclaw/src/config/types.secrets.ts";
-export type { FileLockOptions, FileLockHandle } from "../Reference/openclaw/src/plugin-sdk/file-lock.ts";
-export type {
-  GatewayRequestHandler,
-  GatewayRequestHandlerOptions,
-  RespondFn,
-} from "../Reference/openclaw/src/gateway/server-methods/types.ts";
-export type { OpenClawConfig } from "../Reference/openclaw/src/config/config.ts";
+export type { FileLockOptions, FileLockHandle } from "../reference/openclaw/src/plugin-sdk/file-lock.ts";

@@ -41,7 +41,7 @@ describe("shopify-assistant plugin", () => {
       const registeredTools: Array<{ name: string; execute: unknown }> = [];
       const mockApi = {
         registerTool: vi.fn((tool) => registeredTools.push(tool)),
-        registerHttpHandler: vi.fn(),
+        registerHttpRoute: vi.fn(),
         registerGatewayMethod: vi.fn(),
         logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
         config: {},
@@ -61,7 +61,7 @@ describe("shopify-assistant plugin", () => {
       const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
       const mockApi = {
         registerTool: vi.fn((tool) => registeredTools.push(tool)),
-        registerHttpHandler: vi.fn(),
+        registerHttpRoute: vi.fn(),
         registerGatewayMethod: vi.fn(),
         logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
         config: {},
@@ -89,7 +89,7 @@ describe("shopify-assistant plugin", () => {
       const registeredTools: Array<{ name: string }> = [];
       const mockApi = {
         registerTool: vi.fn((tool) => registeredTools.push(tool)),
-        registerHttpHandler: vi.fn(),
+        registerHttpRoute: vi.fn(),
         registerGatewayMethod: vi.fn(),
         logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
         config: {},
@@ -109,19 +109,21 @@ describe("shopify-assistant plugin", () => {
       const handleMock = vi.mocked(handleShopifyWebhookRequest).mockResolvedValue(true);
 
       const plugin = await loadPlugin();
-      const registeredHttpHandlers: Array<
+      const registeredRouteHandlers: Array<
         (req: unknown, res: unknown) => Promise<boolean> | boolean
       > = [];
 
       const pluginConfig = {
         storeDomain: "test.myshopify.com",
-        webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
+        webhooks: { enabled: true, path: "/webhooks/shopify", secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
       };
       const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn() };
 
       const mockApi = {
         registerTool: vi.fn(),
-        registerHttpHandler: vi.fn((handler: unknown) => registeredHttpHandlers.push(handler as (req: unknown, res: unknown) => Promise<boolean> | boolean)),
+        registerHttpRoute: vi.fn((params: { handler: (req: unknown, res: unknown) => Promise<boolean> | boolean }) =>
+          registeredRouteHandlers.push(params.handler),
+        ),
         registerGatewayMethod: vi.fn(),
         logger,
         pluginConfig,
@@ -133,12 +135,12 @@ describe("shopify-assistant plugin", () => {
 
       plugin.register(mockApi);
 
-      expect(mockApi.registerHttpHandler).toHaveBeenCalledTimes(1);
-      expect(registeredHttpHandlers).toHaveLength(1);
+      expect(mockApi.registerHttpRoute).toHaveBeenCalledTimes(1);
+      expect(registeredRouteHandlers).toHaveLength(1);
 
       const req = { method: "POST", url: "/webhooks/shopify", headers: {} };
       const res = { statusCode: 0, end: vi.fn() };
-      const handled = await registeredHttpHandlers[0]?.(req, res);
+      const handled = await registeredRouteHandlers[0]?.(req, res);
 
       expect(handled).toBe(true);
       expect(handleMock).toHaveBeenCalledTimes(1);
@@ -147,6 +149,7 @@ describe("shopify-assistant plugin", () => {
           storeDomain: "test.myshopify.com",
           webhooks: {
             enabled: true,
+            path: "/webhooks/shopify",
             secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" },
           },
         },
