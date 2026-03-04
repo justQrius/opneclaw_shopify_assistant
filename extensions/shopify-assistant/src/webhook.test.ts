@@ -10,6 +10,7 @@ const requestBodyErrorToTextMock = vi.hoisted(() => vi.fn());
 
 const resolveSecretRefMock = vi.hoisted(() => vi.fn());
 const scheduleDebouncedSyncMock = vi.hoisted(() => vi.fn());
+const handleUninstallMock = vi.hoisted(() => vi.fn());
 const ensureStorageLayoutMock = vi.hoisted(() => vi.fn());
 const createAuditLoggerMock = vi.hoisted(() => vi.fn());
 const logWebhookMock = vi.hoisted(() => vi.fn());
@@ -31,6 +32,10 @@ vi.mock("./secrets.js", () => ({
 
 vi.mock("./sync-debounced.js", () => ({
   scheduleDebouncedSync: scheduleDebouncedSyncMock,
+}));
+
+vi.mock("./uninstall.js", () => ({
+  handleUninstall: handleUninstallMock,
 }));
 
 vi.mock("./storage.js", () => ({
@@ -112,6 +117,7 @@ describe("webhook handler", () => {
 
     resolveSecretRefMock.mockResolvedValue({ value: "top-secret" });
     scheduleDebouncedSyncMock.mockResolvedValue(undefined);
+    handleUninstallMock.mockResolvedValue({ removed: true, path: "/tmp/shopify/store" });
     generateReplayKeyMock.mockReturnValue("replay-key");
     isReplayMock.mockResolvedValue(false);
     markReplayMock.mockResolvedValue(undefined);
@@ -171,6 +177,7 @@ describe("webhook handler", () => {
       "test.myshopify.com",
       "webhook:orders/create",
     );
+    expect(handleUninstallMock).not.toHaveBeenCalled();
   });
 
   it("returns 400 when required headers are missing", async () => {
@@ -328,5 +335,62 @@ describe("webhook handler", () => {
     expect(handled).toBe(false);
     expect(rejectNonPostWebhookRequestMock).not.toHaveBeenCalled();
     expect(readRequestBodyWithLimitMock).not.toHaveBeenCalled();
+  });
+
+  it("routes app/uninstalled topic to uninstall handler without scheduling sync", async () => {
+    const rawBody = '{"id":1}';
+    readRequestBodyWithLimitMock.mockResolvedValue(rawBody);
+    const signature = crypto
+      .createHmac("sha256", "top-secret")
+      .update(Buffer.from(rawBody, "utf8"))
+      .digest("base64");
+    const req = makeReq({
+      headers: {
+        "x-shopify-topic": "  APP/UNINSTALLED  ",
+        "x-shopify-shop-domain": "test.myshopify.com",
+        "x-shopify-hmac-sha256": signature,
+      },
+    });
+    const res = makeRes();
+
+    const handled = await handleShopifyWebhookRequest(req, res, makeDeps());
+
+    expect(handled).toBe(true);
+    expect(res.statusCode).toBe(200);
+    expect(handleUninstallMock).toHaveBeenCalledWith(
+      "test.myshopify.com",
+      expect.objectContaining({
+        warn: expect.any(Function),
+        error: expect.any(Function),
+      }),
+    );
+    expect(scheduleDebouncedSyncMock).not.toHaveBeenCalled();
+  });
+
+  it("routes non-uninstall topics to debounced sync without uninstall handler", async () => {
+    const rawBody = '{"id":1}';
+    readRequestBodyWithLimitMock.mockResolvedValue(rawBody);
+    const signature = crypto
+      .createHmac("sha256", "top-secret")
+      .update(Buffer.from(rawBody, "utf8"))
+      .digest("base64");
+    const req = makeReq({
+      headers: {
+        "x-shopify-topic": "orders/create",
+        "x-shopify-shop-domain": "test.myshopify.com",
+        "x-shopify-hmac-sha256": signature,
+      },
+    });
+    const res = makeRes();
+
+    const handled = await handleShopifyWebhookRequest(req, res, makeDeps());
+
+    expect(handled).toBe(true);
+    expect(res.statusCode).toBe(200);
+    expect(scheduleDebouncedSyncMock).toHaveBeenCalledWith(
+      "test.myshopify.com",
+      "webhook:orders/create",
+    );
+    expect(handleUninstallMock).not.toHaveBeenCalled();
   });
 });

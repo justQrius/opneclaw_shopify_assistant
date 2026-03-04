@@ -11,6 +11,7 @@ import type { SecretRef } from "openclaw/plugin-sdk";
 import { createAuditLogger } from "./audit.js";
 import { resolveSecretRef } from "./secrets.js";
 import { scheduleDebouncedSync } from "./sync-debounced.js";
+import { handleUninstall } from "./uninstall.js";
 import { ensureStorageLayout } from "./storage.js";
 import { generateReplayKey, isReplay, markReplay } from "./webhook-replay.js";
 
@@ -207,7 +208,12 @@ export async function handleShopifyWebhookRequest(
   res.statusCode = 200;
   res.end("ok");
 
-  await scheduleDebouncedSync(storeKey, `webhook:${topic}`);
+  const normalizedTopic = topic.trim().toLowerCase();
+  if (normalizedTopic === "app/uninstalled") {
+    await handleUninstall(storeKey, logger);
+  } else {
+    await scheduleDebouncedSync(storeKey, `webhook:${topic}`);
+  }
 
   void writeWebhookIngestAudit({
     storeDomain: config.storeDomain,
