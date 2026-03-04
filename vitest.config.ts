@@ -13,7 +13,7 @@ export default defineConfig({
       },
       {
         find: "openclaw/plugin-sdk",
-        replacement: path.join(repoRoot, "Reference", "openclaw", "src", "plugin-sdk", "index.ts"),
+        replacement: path.join(repoRoot, "test", "plugin-sdk-shim.ts"),
       },
     ],
   },
