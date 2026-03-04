@@ -1,6 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
 
+// Mock all src/ modules that index.ts imports so we don't pull in deep SDK deps.
+// Each mock returns a minimal tool shape that index.ts can register.
+const stubTool = {
+  name: "stub",
+  label: "Stub",
+  description: "stub",
+  parameters: { type: "object" as const, properties: {} },
+  execute: vi.fn(),
+};
+
+vi.mock("./src/alerts.js", () => ({ evaluateAlertsTool: { ...stubTool, name: "shopify.evaluateAlerts" } }));
+vi.mock("./src/brief.js", () => ({ dailyBriefTool: { ...stubTool, name: "shopify.dailyBrief" } }));
+vi.mock("./src/cron.js", () => ({ installCronTool: { ...stubTool, name: "shopify.installCron" } }));
+vi.mock("./src/query.js", () => ({ queryTool: { ...stubTool, name: "shopify.query" } }));
+vi.mock("./src/secrets.js", () => ({ resolveSecretRef: vi.fn() }));
+vi.mock("./src/status.js", () => ({ statusTool: { ...stubTool, name: "shopify.status" } }));
+vi.mock("./src/sync.js", () => ({ syncNowTool: { ...stubTool, name: "shopify.syncNow" } }));
+vi.mock("./src/utils.js", () => ({ toSafeErrorMessage: vi.fn((e: unknown) => String(e)) }));
+vi.mock("./src/webhook.js", () => ({ handleShopifyWebhookRequest: vi.fn() }));
+
 // Import the plugin directly
 const loadPlugin = async () => {
   const module = await import("./index.js");
@@ -85,62 +105,53 @@ describe("shopify-assistant plugin", () => {
     });
 
     it("should register and delegate webhook HTTP handler", async () => {
-      vi.resetModules();
-      const handleShopifyWebhookRequest = vi.fn().mockResolvedValue(true);
-      vi.doMock("./src/webhook.js", () => ({
-        handleShopifyWebhookRequest,
-      }));
+      const { handleShopifyWebhookRequest } = await import("./src/webhook.js");
+      const handleMock = vi.mocked(handleShopifyWebhookRequest).mockResolvedValue(true);
 
-      try {
-        const module = await import("./index.js");
-        const plugin = module.default;
-        const registeredHttpHandlers: Array<
-          (req: unknown, res: unknown) => Promise<boolean> | boolean
-        > = [];
+      const plugin = await loadPlugin();
+      const registeredHttpHandlers: Array<
+        (req: unknown, res: unknown) => Promise<boolean> | boolean
+      > = [];
 
-        const pluginConfig = {
+      const pluginConfig = {
+        storeDomain: "test.myshopify.com",
+        webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
+      };
+      const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn() };
+
+      const mockApi = {
+        registerTool: vi.fn(),
+        registerHttpHandler: vi.fn((handler: unknown) => registeredHttpHandlers.push(handler as (req: unknown, res: unknown) => Promise<boolean> | boolean)),
+        registerGatewayMethod: vi.fn(),
+        logger,
+        pluginConfig,
+        config: {},
+        runtime: {},
+        id: "test",
+        name: "Test",
+      } as unknown as OpenClawPluginApi;
+
+      plugin.register(mockApi);
+
+      expect(mockApi.registerHttpHandler).toHaveBeenCalledTimes(1);
+      expect(registeredHttpHandlers).toHaveLength(1);
+
+      const req = { method: "POST", url: "/webhooks/shopify", headers: {} };
+      const res = { statusCode: 0, end: vi.fn() };
+      const handled = await registeredHttpHandlers[0]?.(req, res);
+
+      expect(handled).toBe(true);
+      expect(handleMock).toHaveBeenCalledTimes(1);
+      expect(handleMock).toHaveBeenCalledWith(req, res, {
+        config: {
           storeDomain: "test.myshopify.com",
-          webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
-        };
-        const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn() };
-
-        const mockApi = {
-          registerTool: vi.fn(),
-          registerHttpHandler: vi.fn((handler) => registeredHttpHandlers.push(handler)),
-          registerGatewayMethod: vi.fn(),
-          logger,
-          pluginConfig,
-          config: {},
-          runtime: {},
-          id: "test",
-          name: "Test",
-        } as unknown as OpenClawPluginApi;
-
-        plugin.register(mockApi);
-
-        expect(mockApi.registerHttpHandler).toHaveBeenCalledTimes(1);
-        expect(registeredHttpHandlers).toHaveLength(1);
-
-        const req = { method: "POST", url: "/webhooks/shopify", headers: {} };
-        const res = { statusCode: 0, end: vi.fn() };
-        const handled = await registeredHttpHandlers[0]?.(req, res);
-
-        expect(handled).toBe(true);
-        expect(handleShopifyWebhookRequest).toHaveBeenCalledTimes(1);
-        expect(handleShopifyWebhookRequest).toHaveBeenCalledWith(req, res, {
-          config: {
-            storeDomain: "test.myshopify.com",
-            webhooks: {
-              enabled: true,
-              secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" },
-            },
+          webhooks: {
+            enabled: true,
+            secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" },
           },
-          logger,
-        });
-      } finally {
-        vi.doUnmock("./src/webhook.js");
-        vi.resetModules();
-      }
+        },
+        logger,
+      });
     });
   });
 
