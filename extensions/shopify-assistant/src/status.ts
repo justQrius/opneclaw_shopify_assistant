@@ -61,6 +61,7 @@ type CronInstallStateV2 = {
     refresh?: string;
     dailyBriefByProfile?: Record<string, string>;
     alertsByProfile?: Record<string, string>;
+    alertsFlushByProfile?: Record<string, string>;
   };
   updatedAt?: string;
 };
@@ -104,6 +105,12 @@ type StatusDetails = {
     routingProfiles?: string[];
     topicRoutes?: { briefDaily: string[]; alertsEvaluate: string[] };
     quietHoursAdjustedProfiles?: string[];
+    alertsQuietModesByProfile?: Record<string, "ignore" | "suppress" | "defer_flush">;
+    alertsQuietQueue?: {
+      queuedProfiles: string[];
+      oldestQueuedAt?: string;
+      totalSuppressed: number;
+    };
   };
   error?: string;
 };
@@ -116,6 +123,7 @@ const WEBHOOK_SIGNALS_LIMIT = 5_000;
 
 const META_FILENAME = "meta.json";
 const SNAPSHOT_LATEST_FILENAME = "latest.json";
+const ALERTS_QUIET_QUEUE_FILENAME = "alerts-quiet-queue.json";
 
 const CRON_STATE_FILENAMES = ["cron-jobs.json", "cron-state.json"] as const;
 
@@ -305,8 +313,13 @@ async function readCronInstallState(layoutBaseDir: string): Promise<{ state: Cro
             jobs.alertsByProfile && typeof jobs.alertsByProfile === "object"
               ? (jobs.alertsByProfile as Record<string, unknown>)
               : {};
+          const alertsFlushByProfileRaw =
+            jobs.alertsFlushByProfile && typeof jobs.alertsFlushByProfile === "object"
+              ? (jobs.alertsFlushByProfile as Record<string, unknown>)
+              : {};
           const dailyBriefByProfile: Record<string, string> = {};
           const alertsByProfile: Record<string, string> = {};
+          const alertsFlushByProfile: Record<string, string> = {};
           for (const [profileId, jobId] of Object.entries(dailyBriefByProfileRaw)) {
             if (typeof jobId === "string" && jobId.trim()) {
               dailyBriefByProfile[profileId] = jobId;
@@ -317,6 +330,11 @@ async function readCronInstallState(layoutBaseDir: string): Promise<{ state: Cro
               alertsByProfile[profileId] = jobId;
             }
           }
+          for (const [profileId, jobId] of Object.entries(alertsFlushByProfileRaw)) {
+            if (typeof jobId === "string" && jobId.trim()) {
+              alertsFlushByProfile[profileId] = jobId;
+            }
+          }
           return {
             state: {
               version: 2,
@@ -324,6 +342,7 @@ async function readCronInstallState(layoutBaseDir: string): Promise<{ state: Cro
                 refresh: typeof jobs.refresh === "string" ? jobs.refresh : undefined,
                 dailyBriefByProfile,
                 alertsByProfile,
+                alertsFlushByProfile,
               },
               updatedAt: typeof s.updatedAt === "string" ? s.updatedAt : undefined,
             },
@@ -335,6 +354,55 @@ async function readCronInstallState(layoutBaseDir: string): Promise<{ state: Cro
     }
   }
   return { state: null, exists: false };
+}
+
+async function readAlertsQuietQueueSummary(layoutBaseDir: string): Promise<{
+  queuedProfiles: string[];
+  oldestQueuedAt?: string;
+  totalSuppressed: number;
+}> {
+  const queuePath = path.join(layoutBaseDir, ALERTS_QUIET_QUEUE_FILENAME);
+  const read = await readJsonFile<unknown>(queuePath, { version: 1, profiles: {} }).catch(() => ({
+    value: { version: 1, profiles: {} } as unknown,
+    exists: false,
+  }));
+  if (!read.exists) {
+    return { queuedProfiles: [], totalSuppressed: 0 };
+  }
+
+  const raw = read.value && typeof read.value === "object" ? (read.value as Record<string, unknown>) : {};
+  const profilesRaw =
+    raw.profiles && typeof raw.profiles === "object"
+      ? (raw.profiles as Record<string, unknown>)
+      : {};
+
+  const profileEntries: Array<{ profileId: string; firstQueuedAt?: string; suppressedCount: number }> = [];
+  for (const [profileId, entryRaw] of Object.entries(profilesRaw)) {
+    if (!entryRaw || typeof entryRaw !== "object") continue;
+    const entry = entryRaw as Record<string, unknown>;
+    const suppressedCount = Number(entry.suppressedCount);
+    if (!Number.isFinite(suppressedCount) || suppressedCount <= 0) continue;
+    const firstQueuedAt = typeof entry.firstQueuedAt === "string" ? entry.firstQueuedAt : undefined;
+    profileEntries.push({
+      profileId,
+      firstQueuedAt,
+      suppressedCount: Math.floor(suppressedCount),
+    });
+  }
+
+  profileEntries.sort((a, b) => a.profileId.localeCompare(b.profileId));
+  const queuedProfiles = profileEntries.map((entry) => entry.profileId);
+  const totalSuppressed = profileEntries.reduce((sum, entry) => sum + entry.suppressedCount, 0);
+  const oldestQueuedAt = profileEntries
+    .map((entry) => entry.firstQueuedAt)
+    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .sort()[0];
+
+  return {
+    queuedProfiles,
+    oldestQueuedAt,
+    totalSuppressed,
+  };
 }
 
 export async function status(args: StatusArgs = {}, context?: ToolContext) {
@@ -524,6 +592,16 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
   const quietHoursAdjustedProfiles = policy.routing
     ? [...policy.routing.quietHoursAdjustedProfiles]
     : [];
+  const alertsQuietModesByProfile = policy.routing
+    ? Object.fromEntries(
+        [...policy.routing.profiles]
+          .sort((a, b) => a.id.localeCompare(b.id))
+          .map((profile) => [profile.id, profile.alertsQuietMode]),
+      )
+    : undefined;
+  const alertsQuietQueueSummary = policy.routing
+    ? await readAlertsQuietQueueSummary(layout.baseDir)
+    : undefined;
 
   const text = [
     header,
@@ -544,6 +622,18 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
       : []),
     ...(quietHoursAdjustedProfiles.length > 0
       ? [`Quiet-Hours Adjusted Profiles: ${quietHoursAdjustedProfiles.join(", ")}`]
+      : []),
+    ...(alertsQuietModesByProfile
+      ? [
+          `Alerts Quiet Modes: ${Object.entries(alertsQuietModesByProfile)
+            .map(([profileId, mode]) => `${profileId}=${mode}`)
+            .join(", ")}`,
+        ]
+      : []),
+    ...(alertsQuietQueueSummary
+      ? [
+          `Alerts Quiet Queue: profiles=${alertsQuietQueueSummary.queuedProfiles.length}, suppressed=${alertsQuietQueueSummary.totalSuppressed}`,
+        ]
       : []),
     ...(lastPolicyApplyAt
       ? [
@@ -614,6 +704,18 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
       ...(routingProfiles.length > 0 ? { routingProfiles } : {}),
       ...(routingTopicRoutes ? { topicRoutes: routingTopicRoutes } : {}),
       ...(quietHoursAdjustedProfiles.length > 0 ? { quietHoursAdjustedProfiles } : {}),
+      ...(alertsQuietModesByProfile ? { alertsQuietModesByProfile } : {}),
+      ...(alertsQuietQueueSummary
+        ? {
+            alertsQuietQueue: {
+              queuedProfiles: [...alertsQuietQueueSummary.queuedProfiles],
+              ...(alertsQuietQueueSummary.oldestQueuedAt
+                ? { oldestQueuedAt: alertsQuietQueueSummary.oldestQueuedAt }
+                : {}),
+              totalSuppressed: alertsQuietQueueSummary.totalSuppressed,
+            },
+          }
+        : {}),
     },
   };
 

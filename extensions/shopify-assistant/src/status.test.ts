@@ -148,6 +148,8 @@ describe("status notifications contract", () => {
         webhookSignalsTruncated?: boolean;
         lastPolicyApplyAt?: string;
         lastPolicyApplyChanged?: boolean;
+        alertsQuietModesByProfile?: Record<string, string>;
+        alertsQuietQueue?: { queuedProfiles: string[]; totalSuppressed: number; oldestQueuedAt?: string };
       };
     };
 
@@ -163,6 +165,8 @@ describe("status notifications contract", () => {
     expect(details.notifications?.webhookSignalsTruncated).toBeUndefined();
     expect(details.notifications?.lastPolicyApplyAt).toBeUndefined();
     expect(details.notifications?.lastPolicyApplyChanged).toBeUndefined();
+    expect(details.notifications?.alertsQuietModesByProfile).toBeUndefined();
+    expect(details.notifications?.alertsQuietQueue).toBeUndefined();
   });
 
   it("marks webhook signals as truncated when audit query hits limit", async () => {
@@ -310,6 +314,8 @@ describe("status notifications contract", () => {
         routingProfiles?: string[];
         topicRoutes?: { briefDaily: string[]; alertsEvaluate: string[] };
         quietHoursAdjustedProfiles?: string[];
+        alertsQuietModesByProfile?: Record<string, string>;
+        alertsQuietQueue?: { queuedProfiles: string[]; totalSuppressed: number; oldestQueuedAt?: string };
       };
     };
 
@@ -321,6 +327,114 @@ describe("status notifications contract", () => {
       alertsEvaluate: ["ops-day"],
     });
     expect(details.notifications?.quietHoursAdjustedProfiles).toEqual(["ops-day"]);
+    expect(details.notifications?.alertsQuietModesByProfile).toEqual({
+      "ops-day": "ignore",
+      owner: "ignore",
+    });
+    expect(details.notifications?.alertsQuietQueue).toEqual({
+      queuedProfiles: [],
+      totalSuppressed: 0,
+    });
+  });
+
+  it("includes quiet queue summary when queued entries exist", async () => {
+    readJsonFileMock.mockImplementation(async (filePath: string, fallback: unknown) => {
+      if (filePath.endsWith("meta.json")) {
+        return {
+          exists: true,
+          value: {
+            lastRefreshAt: "2026-03-04T00:00:00.000Z",
+            asOf: "2026-03-04T00:00:00.000Z",
+          },
+        };
+      }
+      if (filePath.endsWith("latest.json")) {
+        return { exists: true, value: { inventoryWatch: [] } };
+      }
+      if (filePath.endsWith("cron-state.json")) {
+        return {
+          exists: true,
+          value: {
+            version: 2,
+            jobs: {
+              refresh: "r1",
+              dailyBriefByProfile: { "ops-day": "d1" },
+              alertsByProfile: { "ops-day": "a1" },
+              alertsFlushByProfile: { "ops-day": "f1" },
+            },
+          },
+        };
+      }
+      if (filePath.endsWith("alerts-quiet-queue.json")) {
+        return {
+          exists: true,
+          value: {
+            version: 1,
+            profiles: {
+              "ops-day": {
+                firstQueuedAt: "2026-03-04T08:00:00.000Z",
+                lastQueuedAt: "2026-03-04T08:15:00.000Z",
+                suppressedCount: 3,
+                rules: ["low_stock"],
+                sampleMessages: ["Low stock"],
+              },
+              owner: {
+                firstQueuedAt: "2026-03-04T09:00:00.000Z",
+                lastQueuedAt: "2026-03-04T09:05:00.000Z",
+                suppressedCount: 2,
+                rules: ["sales_drop"],
+                sampleMessages: ["Sales drop"],
+              },
+            },
+          },
+        };
+      }
+      return { exists: false, value: fallback };
+    });
+    readAuditEventsMock.mockResolvedValue([]);
+
+    const response = await status(
+      { stateDir: "/tmp/test-state" },
+      {
+        pluginConfig: baseConfig({
+          notifications: {
+            routing: {
+              profiles: [
+                {
+                  id: "ops-day",
+                  channel: "telegram",
+                  to: "123",
+                  alertsQuietMode: "defer_flush",
+                  quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+                },
+                { id: "owner", channel: "telegram", to: "456", alertsQuietMode: "suppress", quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" } },
+              ],
+              topicRoutes: {
+                "brief/daily": ["ops-day"],
+                "alerts/evaluate": ["ops-day", "owner"],
+              },
+            },
+          },
+        }),
+      },
+    );
+
+    const details = response.details as {
+      notifications?: {
+        alertsQuietModesByProfile?: Record<string, string>;
+        alertsQuietQueue?: { queuedProfiles: string[]; totalSuppressed: number; oldestQueuedAt?: string };
+      };
+    };
+
+    expect(details.notifications?.alertsQuietModesByProfile).toEqual({
+      "ops-day": "defer_flush",
+      owner: "suppress",
+    });
+    expect(details.notifications?.alertsQuietQueue).toEqual({
+      queuedProfiles: ["ops-day", "owner"],
+      oldestQueuedAt: "2026-03-04T08:00:00.000Z",
+      totalSuppressed: 5,
+    });
   });
 
   it("includes last policy apply metadata when report exists", async () => {

@@ -771,6 +771,7 @@ describe("shopify-assistant plugin", () => {
                   id: "ops-day",
                   channel: "telegram",
                   to: "12345",
+                  alertsQuietMode: "defer_flush",
                   quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
                 },
                 { id: "owner", channel: "telegram", to: "67890" },
@@ -811,6 +812,12 @@ describe("shopify-assistant plugin", () => {
               id: "job-alerts-ops",
               name: "shopify-assistant:test.myshopify.com:alerts:ops-day",
             },
+            {
+              kind: "alertsFlush",
+              profileId: "ops-day",
+              id: "job-alerts-flush-ops",
+              name: "shopify-assistant:test.myshopify.com:alerts-flush:ops-day",
+            },
           ],
         },
       });
@@ -836,6 +843,10 @@ describe("shopify-assistant plugin", () => {
               briefDaily: ["ops-day", "owner"],
               alertsEvaluate: ["ops-day"],
             },
+            alertsQuietModesByProfile: {
+              "ops-day": "defer_flush",
+              owner: "ignore",
+            },
           }),
         );
         expect(result.details?.warnings).toEqual(
@@ -851,14 +862,25 @@ describe("shopify-assistant plugin", () => {
             alertsByProfile: expect.objectContaining({
               "ops-day": expect.objectContaining({ jobId: "job-alerts-ops" }),
             }),
+            alertsFlushByProfile: expect.objectContaining({
+              "ops-day": expect.objectContaining({ jobId: "job-alerts-flush-ops" }),
+            }),
           }),
         );
 
         const reportPath = `${stateDir}/shopify-assistant/test.myshopify.com/notification-policy-last-apply.json`;
         const report = JSON.parse(await readFile(reportPath, "utf8")) as {
           version: number;
-          bindings?: { dailyBriefByProfile?: unknown; alertsByProfile?: unknown };
-          jobIds?: { dailyBriefByProfile?: unknown; alertsByProfile?: unknown };
+          bindings?: {
+            dailyBriefByProfile?: unknown;
+            alertsByProfile?: Record<string, { quietMode?: string }>;
+            alertsFlushByProfile?: unknown;
+          };
+          jobIds?: {
+            dailyBriefByProfile?: unknown;
+            alertsByProfile?: unknown;
+            alertsFlushByProfile?: unknown;
+          };
         };
         expect(report.version).toBe(2);
         expect(report.bindings?.dailyBriefByProfile).toEqual(
@@ -871,6 +893,17 @@ describe("shopify-assistant plugin", () => {
           expect.objectContaining({
             "ops-day": "job-brief-ops",
             owner: "job-brief-owner",
+          }),
+        );
+        expect(report.bindings?.alertsByProfile?.["ops-day"]?.quietMode).toBe("defer_flush");
+        expect(report.bindings?.alertsFlushByProfile).toEqual(
+          expect.objectContaining({
+            "ops-day": expect.objectContaining({ atLocalTime: "07:00" }),
+          }),
+        );
+        expect(report.jobIds?.alertsFlushByProfile).toEqual(
+          expect.objectContaining({
+            "ops-day": "job-alerts-flush-ops",
           }),
         );
       } finally {

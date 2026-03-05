@@ -173,6 +173,56 @@ describe("notification policy", () => {
     expect(result.error).toContain("contains duplicate profile id");
   });
 
+  it("defaults alertsQuietMode to ignore and accepts quiet mode with quietHours", () => {
+    const result = resolveEffectiveNotificationPolicy({
+      timezone: "America/New_York",
+      notifications: {
+        routing: {
+          profiles: [
+            { id: "ops-a", to: "100" },
+            {
+              id: "ops-b",
+              to: "200",
+              alertsQuietMode: "defer_flush",
+              quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+            },
+          ],
+          topicRoutes: {
+            "brief/daily": ["ops-a"],
+            "alerts/evaluate": ["ops-a", "ops-b"],
+          },
+        },
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const profiles = result.policy.routing?.profiles ?? [];
+    expect(profiles.find((profile) => profile.id === "ops-a")?.alertsQuietMode).toBe("ignore");
+    expect(profiles.find((profile) => profile.id === "ops-b")?.alertsQuietMode).toBe("defer_flush");
+  });
+
+  it("rejects suppress/defer quiet mode without quietHours", () => {
+    const result = resolveEffectiveNotificationPolicy({
+      timezone: "America/New_York",
+      notifications: {
+        routing: {
+          profiles: [
+            { id: "ops-a", to: "100", alertsQuietMode: "suppress" },
+          ],
+          topicRoutes: {
+            "brief/daily": ["ops-a"],
+            "alerts/evaluate": ["ops-a"],
+          },
+        },
+      },
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain("quietHours is required");
+  });
+
   it("adjusts quiet-hour schedules only when inside the quiet window", () => {
     expect(
       adjustDailyBriefForQuietHours({

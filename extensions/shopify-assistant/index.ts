@@ -76,6 +76,7 @@ type NotificationPolicySuccessDetailsBase = {
     profiles: string[];
     topicRoutes: { briefDaily: string[]; alertsEvaluate: string[] };
     quietHoursAdjustedProfiles: string[];
+    alertsQuietModesByProfile: Record<string, "ignore" | "suppress" | "defer_flush">;
   };
   warnings: string[];
 };
@@ -233,8 +234,10 @@ function formatPlannedRoutedLines(bindings: NotificationPolicyPlannedCronBinding
   const lines: string[] = [];
   const dailyByProfile = bindings.dailyBriefByProfile ?? {};
   const alertsByProfile = bindings.alertsByProfile ?? {};
+  const alertsFlushByProfile = bindings.alertsFlushByProfile ?? {};
   const dailyProfiles = Object.keys(dailyByProfile).sort();
   const alertProfiles = Object.keys(alertsByProfile).sort();
+  const alertFlushProfiles = Object.keys(alertsFlushByProfile).sort();
   if (dailyProfiles.length > 0) {
     lines.push("- dailyBriefByProfile:");
     for (const profileId of dailyProfiles) {
@@ -249,7 +252,16 @@ function formatPlannedRoutedLines(bindings: NotificationPolicyPlannedCronBinding
     for (const profileId of alertProfiles) {
       const binding = alertsByProfile[profileId];
       lines.push(
-        `  - ${profileId}: enabled=${binding.enabled}, everyMinutes=${binding.everyMinutes}, installed=${binding.installed}${binding.existingJobId ? ` (${binding.existingJobId})` : ""}`,
+        `  - ${profileId}: enabled=${binding.enabled}, everyMinutes=${binding.everyMinutes}, quietMode=${binding.quietMode}${binding.quietHours ? `, quietHours=${binding.quietHours.startLocalTime}-${binding.quietHours.endLocalTime}` : ""}, installed=${binding.installed}${binding.existingJobId ? ` (${binding.existingJobId})` : ""}`,
+      );
+    }
+  }
+  if (alertFlushProfiles.length > 0) {
+    lines.push("- alertsFlushByProfile:");
+    for (const profileId of alertFlushProfiles) {
+      const binding = alertsFlushByProfile[profileId];
+      lines.push(
+        `  - ${profileId}: enabled=${binding.enabled}, atLocalTime=${binding.atLocalTime}, timezone=${binding.timezone}, installed=${binding.installed}${binding.existingJobId ? ` (${binding.existingJobId})` : ""}`,
       );
     }
   }
@@ -260,8 +272,10 @@ function formatAppliedRoutedLines(bindings: NotificationPolicyAppliedCronBinding
   const lines: string[] = [];
   const dailyByProfile = bindings.dailyBriefByProfile ?? {};
   const alertsByProfile = bindings.alertsByProfile ?? {};
+  const alertsFlushByProfile = bindings.alertsFlushByProfile ?? {};
   const dailyProfiles = Object.keys(dailyByProfile).sort();
   const alertProfiles = Object.keys(alertsByProfile).sort();
+  const alertFlushProfiles = Object.keys(alertsFlushByProfile).sort();
   if (dailyProfiles.length > 0) {
     lines.push("- dailyBriefByProfile:");
     for (const profileId of dailyProfiles) {
@@ -276,7 +290,16 @@ function formatAppliedRoutedLines(bindings: NotificationPolicyAppliedCronBinding
     for (const profileId of alertProfiles) {
       const binding = alertsByProfile[profileId];
       lines.push(
-        `  - ${profileId}: ${binding.jobId} (${binding.name}), enabled=${binding.enabled}, everyMinutes=${binding.everyMinutes}`,
+        `  - ${profileId}: ${binding.jobId} (${binding.name}), enabled=${binding.enabled}, everyMinutes=${binding.everyMinutes}, quietMode=${binding.quietMode}${binding.quietHours ? `, quietHours=${binding.quietHours.startLocalTime}-${binding.quietHours.endLocalTime}` : ""}`,
+      );
+    }
+  }
+  if (alertFlushProfiles.length > 0) {
+    lines.push("- alertsFlushByProfile:");
+    for (const profileId of alertFlushProfiles) {
+      const binding = alertsFlushByProfile[profileId];
+      lines.push(
+        `  - ${profileId}: ${binding.jobId} (${binding.name}), enabled=${binding.enabled}, atLocalTime=${binding.atLocalTime}, timezone=${binding.timezone}`,
       );
     }
   }
@@ -758,6 +781,7 @@ const plugin = {
                     alertsEvaluate: [...plan.routing.topicRoutes.alertsEvaluate],
                   },
                   quietHoursAdjustedProfiles: [...plan.routing.quietHoursAdjustedProfiles],
+                  alertsQuietModesByProfile: { ...plan.routing.alertsQuietModesByProfile },
                 }
               : undefined,
             warnings,
@@ -906,14 +930,40 @@ const plugin = {
                           {
                             enabled: binding.enabled,
                             everyMinutes: binding.everyMinutes,
+                            quietMode: binding.quietMode,
+                            quietHours: binding.quietHours
+                              ? {
+                                  startLocalTime: binding.quietHours.startLocalTime,
+                                  endLocalTime: binding.quietHours.endLocalTime,
+                                }
+                              : undefined,
                           },
                         ]),
                     ),
+                    alertsFlushByProfile:
+                      Object.keys(plan.canonicalBindings.alertsFlushByProfile ?? {}).length > 0
+                        ? Object.fromEntries(
+                            Object.entries(plan.canonicalBindings.alertsFlushByProfile ?? {})
+                              .sort(([a], [b]) => a.localeCompare(b))
+                              .map(([profileId, binding]) => [
+                                profileId,
+                                {
+                                  enabled: binding.enabled,
+                                  atLocalTime: binding.atLocalTime,
+                                  timezone: binding.timezone,
+                                },
+                              ]),
+                          )
+                        : undefined,
                   },
                   jobIds: {
                     refresh: applied.jobIds.refresh,
                     dailyBriefByProfile: applied.jobIds.dailyBriefByProfile ?? {},
                     alertsByProfile: applied.jobIds.alertsByProfile ?? {},
+                    alertsFlushByProfile:
+                      Object.keys(applied.jobIds.alertsFlushByProfile ?? {}).length > 0
+                        ? (applied.jobIds.alertsFlushByProfile ?? {})
+                        : undefined,
                   },
                   changed,
                   warnings: [...warnings],

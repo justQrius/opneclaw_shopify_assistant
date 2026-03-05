@@ -243,6 +243,7 @@ type CronInstallStateV2 = {
     refresh?: string;
     dailyBriefByProfile: Record<string, string>;
     alertsByProfile: Record<string, string>;
+    alertsFlushByProfile?: Record<string, string>;
   };
   updatedAt?: string;
 };
@@ -258,7 +259,12 @@ export type InstallCronRoutingProfile = {
   dailyBriefEnabled: boolean;
   alertsEnabled: boolean;
   alertsEveryMinutes: number;
+  alertsQuietMode?: "ignore" | "suppress" | "defer_flush";
   quietHoursAdjusted?: boolean;
+  quietHours?: {
+    startLocalTime: string;
+    endLocalTime: string;
+  };
 };
 
 export type InstallCronRoutingConfig = {
@@ -309,7 +315,7 @@ type InstallCronDetails =
       storeKey: string;
       statePath: string;
       jobs: Array<{
-        kind: "refresh" | "dailyBrief" | "alerts";
+        kind: "refresh" | "dailyBrief" | "alerts" | "alertsFlush";
         id: string;
         name: string;
         profileId?: string;
@@ -326,6 +332,9 @@ function buildJobNames(storeKey: string) {
     refresh: `${prefix}:refresh`,
     dailyBrief: `${prefix}:daily-brief`,
     alerts: `${prefix}:alerts`,
+    alertsFlushForProfile(profileId: string) {
+      return `${prefix}:alerts-flush:${profileId}`;
+    },
     dailyBriefForProfile(profileId: string) {
       return `${prefix}:daily-brief:${profileId}`;
     },
@@ -333,6 +342,40 @@ function buildJobNames(storeKey: string) {
       return `${prefix}:alerts:${profileId}`;
     },
   } as const;
+}
+
+function buildEvaluateAlertsArgsJson(profile: InstallCronRoutingProfile): string {
+  const args: Record<string, unknown> = {
+    profileId: profile.id,
+    timezoneOverride: profile.timezone,
+    quietMode: profile.alertsQuietMode ?? "ignore",
+  };
+  if (profile.quietHours) {
+    args.quietHours = {
+      startLocalTime: profile.quietHours.startLocalTime,
+      endLocalTime: profile.quietHours.endLocalTime,
+    };
+  }
+  return JSON.stringify(args);
+}
+
+function buildRoutedAlertsMessage(params: {
+  profile: InstallCronRoutingProfile;
+  intent: "regular" | "flush";
+}): string {
+  const argsJson = buildEvaluateAlertsArgsJson(params.profile);
+  if (params.intent === "flush") {
+    return [
+      `Run shopify.evaluateAlerts once for routed profile "${params.profile.id}" with deferred flush intent.`,
+      `Use args exactly: ${argsJson}`,
+      "If queued quiet-hours alert summaries exist for this profile, flush once and clear queue entries for that profile.",
+    ].join(" ");
+  }
+  return [
+    `Run shopify.evaluateAlerts for routed profile "${params.profile.id}" and respect quiet-hours policy.`,
+    `Use args exactly: ${argsJson}`,
+    "Announce only actionable items from the tool response.",
+  ].join(" ");
 }
 
 export function buildJobs(params: {
@@ -408,7 +451,7 @@ export function buildJobs(params: {
 }
 
 type InstalledJob = {
-  kind: "refresh" | "dailyBrief" | "alerts";
+  kind: "refresh" | "dailyBrief" | "alerts" | "alertsFlush";
   id: string;
   name: string;
   profileId?: string;
@@ -441,8 +484,13 @@ function parseCronState(value: unknown): CronInstallState | null {
       jobs.alertsByProfile && typeof jobs.alertsByProfile === "object"
         ? (jobs.alertsByProfile as Record<string, unknown>)
         : {};
+    const alertsFlushByProfileRaw =
+      jobs.alertsFlushByProfile && typeof jobs.alertsFlushByProfile === "object"
+        ? (jobs.alertsFlushByProfile as Record<string, unknown>)
+        : {};
     const dailyBriefByProfile: Record<string, string> = {};
     const alertsByProfile: Record<string, string> = {};
+    const alertsFlushByProfile: Record<string, string> = {};
     for (const [profileId, jobId] of Object.entries(dailyBriefByProfileRaw)) {
       if (typeof jobId === "string" && jobId.trim()) {
         dailyBriefByProfile[profileId] = jobId;
@@ -453,12 +501,18 @@ function parseCronState(value: unknown): CronInstallState | null {
         alertsByProfile[profileId] = jobId;
       }
     }
+    for (const [profileId, jobId] of Object.entries(alertsFlushByProfileRaw)) {
+      if (typeof jobId === "string" && jobId.trim()) {
+        alertsFlushByProfile[profileId] = jobId;
+      }
+    }
     return {
       version: 2,
       jobs: {
         refresh: typeof jobs.refresh === "string" ? jobs.refresh : undefined,
         dailyBriefByProfile,
         alertsByProfile,
+        alertsFlushByProfile,
       },
       updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : undefined,
     };
@@ -547,6 +601,7 @@ function parseRoutingConfig(
     return { ok: false, error: "routing.topicRoutes.alertsEvaluate must be a non-empty array" };
   }
   const ids = new Set<string>();
+  const normalizedProfiles: InstallCronRoutingProfile[] = [];
   for (const profile of routing.profiles) {
     if (!profile || typeof profile !== "object") {
       return { ok: false, error: "routing.profiles entries must be objects" };
@@ -569,6 +624,49 @@ function parseRoutingConfig(
     if (!parseLocalTimeHHMM(profile.dailyBriefAtLocalTime)) {
       return { ok: false, error: `routing profile ${id} has invalid dailyBriefAtLocalTime` };
     }
+    const alertsQuietMode = (() => {
+      if (profile.alertsQuietMode === undefined) return "ignore" as const;
+      if (
+        profile.alertsQuietMode === "ignore" ||
+        profile.alertsQuietMode === "suppress" ||
+        profile.alertsQuietMode === "defer_flush"
+      ) {
+        return profile.alertsQuietMode;
+      }
+      return null;
+    })();
+    if (!alertsQuietMode) {
+      return {
+        ok: false,
+        error: `routing profile ${id} alertsQuietMode must be ignore|suppress|defer_flush`,
+      };
+    }
+    let quietHours:
+      | { startLocalTime: string; endLocalTime: string }
+      | undefined;
+    if (profile.quietHours) {
+      const startLocalTime =
+        typeof profile.quietHours.startLocalTime === "string"
+          ? profile.quietHours.startLocalTime.trim()
+          : "";
+      const endLocalTime =
+        typeof profile.quietHours.endLocalTime === "string"
+          ? profile.quietHours.endLocalTime.trim()
+          : "";
+      if (!parseLocalTimeHHMM(startLocalTime) || !parseLocalTimeHHMM(endLocalTime)) {
+        return { ok: false, error: `routing profile ${id} has invalid quietHours` };
+      }
+      if (startLocalTime === endLocalTime) {
+        return { ok: false, error: `routing profile ${id} quietHours start/end cannot be equal` };
+      }
+      quietHours = { startLocalTime, endLocalTime };
+    }
+    if ((alertsQuietMode === "suppress" || alertsQuietMode === "defer_flush") && !quietHours) {
+      return {
+        ok: false,
+        error: `routing profile ${id} requires quietHours when alertsQuietMode=${alertsQuietMode}`,
+      };
+    }
     if (
       !Number.isFinite(profile.alertsEveryMinutes) ||
       Math.floor(profile.alertsEveryMinutes) !== profile.alertsEveryMinutes ||
@@ -580,6 +678,15 @@ function parseRoutingConfig(
         error: `routing profile ${id} alertsEveryMinutes must be ${MIN_ALERTS_EVERY_MINUTES}-${MAX_ALERTS_EVERY_MINUTES}`,
       };
     }
+    normalizedProfiles.push({
+      ...profile,
+      id,
+      channel: typeof profile.channel === "string" && profile.channel.trim() ? profile.channel.trim() : undefined,
+      to: profile.to.trim(),
+      timezone: profile.timezone,
+      alertsQuietMode,
+      quietHours,
+    });
   }
   for (const key of routing.topicRoutes.briefDaily) {
     if (!ids.has(key)) {
@@ -591,7 +698,16 @@ function parseRoutingConfig(
       return { ok: false, error: `routing.topicRoutes.alertsEvaluate references unknown profile: ${key}` };
     }
   }
-  return { ok: true, value: routing };
+  return {
+    ok: true,
+    value: {
+      profiles: normalizedProfiles,
+      topicRoutes: {
+        briefDaily: [...routing.topicRoutes.briefDaily],
+        alertsEvaluate: [...routing.topicRoutes.alertsEvaluate],
+      },
+    },
+  };
 }
 
 function buildRoutedJobs(params: {
@@ -603,6 +719,7 @@ function buildRoutedJobs(params: {
   refresh: CronJobCreate;
   dailyBrief: Array<{ profileId: string; create: CronJobCreate }>;
   alerts: Array<{ profileId: string; create: CronJobCreate }>;
+  alertsFlush: Array<{ profileId: string; create: CronJobCreate }>;
 } {
   const names = buildJobNames(params.storeKey);
   const sessionTarget: CronSessionTarget = "isolated";
@@ -673,8 +790,7 @@ function buildRoutedJobs(params: {
         wakeMode,
         payload: {
           kind: "agentTurn",
-          message:
-            "Evaluate configured alerts (e.g., low stock) using existing snapshots and announce only actionable items. Do not implement new alert logic.",
+          message: buildRoutedAlertsMessage({ profile, intent: "regular" }),
         },
         delivery: {
           mode: "announce",
@@ -685,7 +801,40 @@ function buildRoutedJobs(params: {
     };
   });
 
-  return { refresh, dailyBrief, alerts };
+  const alertsFlush = params.routing.topicRoutes.alertsEvaluate
+    .map((profileId) => profileById.get(profileId) as InstallCronRoutingProfile)
+    .filter((profile) => profile.alertsQuietMode === "defer_flush" && Boolean(profile.quietHours))
+    .map((profile) => {
+      const quietEnd = parseLocalTimeHHMM(profile.quietHours?.endLocalTime ?? "");
+      const hh = quietEnd?.hh ?? 7;
+      const mm = quietEnd?.mm ?? 0;
+      return {
+        profileId: profile.id,
+        create: {
+          name: names.alertsFlushForProfile(profile.id),
+          description: `Shopify assistant: flush deferred alerts for ${params.storeKey} (${profile.id}).`,
+          enabled: profile.alertsEnabled,
+          schedule: {
+            kind: "cron",
+            expr: `${mm} ${hh} * * *`,
+            tz: profile.timezone,
+          },
+          sessionTarget,
+          wakeMode,
+          payload: {
+            kind: "agentTurn",
+            message: buildRoutedAlertsMessage({ profile, intent: "flush" }),
+          },
+          delivery: {
+            mode: "announce",
+            channel: profile.channel,
+            to: profile.to,
+          },
+        },
+      };
+    });
+
+  return { refresh, dailyBrief, alerts, alertsFlush };
 }
 
 async function upsertCronJob(params: {
@@ -755,6 +904,11 @@ function isRoutedDailyBriefJobName(storeKey: string, name: string): boolean {
 
 function isRoutedAlertsJobName(storeKey: string, name: string): boolean {
   const prefix = `shopify-assistant:${storeKey}:alerts:`;
+  return name.startsWith(prefix);
+}
+
+function isRoutedAlertsFlushJobName(storeKey: string, name: string): boolean {
+  const prefix = `shopify-assistant:${storeKey}:alerts-flush:`;
   return name.startsWith(prefix);
 }
 
@@ -899,6 +1053,7 @@ export const installCronTool = {
             names.alerts,
             ...routedJobs.dailyBrief.map((entry) => entry.create.name),
             ...routedJobs.alerts.map((entry) => entry.create.name),
+            ...routedJobs.alertsFlush.map((entry) => entry.create.name),
           ]);
           const discovered = await listCronJobsByPrefix({
             callGatewayTool,
@@ -920,6 +1075,7 @@ export const installCronTool = {
 
           const dailyBriefByProfile: Record<string, string> = {};
           const alertsByProfile: Record<string, string> = {};
+          const alertsFlushByProfile: Record<string, string> = {};
           const installedJobs: InstalledJob[] = [
             { kind: "refresh", id: refreshJob.id, name: refreshJob.name },
           ];
@@ -964,6 +1120,41 @@ export const installCronTool = {
             });
           }
 
+          const desiredAlertsFlushProfiles = new Set(
+            routedJobs.alertsFlush.map((entry) => entry.profileId),
+          );
+          const priorAlertsFlushByProfile =
+            prior?.version === 2 ? prior.jobs.alertsFlushByProfile ?? {} : {};
+          for (const route of routedJobs.alertsFlush) {
+            const job = await upsertCronJob({
+              callGatewayTool,
+              gateway,
+              existingJobId:
+                priorAlertsFlushByProfile[route.profileId] ??
+                discovered.get(route.create.name)?.id,
+              create: route.create,
+            });
+            alertsFlushByProfile[route.profileId] = job.id;
+            installedJobs.push({
+              kind: "alertsFlush",
+              id: job.id,
+              name: job.name,
+              profileId: route.profileId,
+            });
+          }
+          for (const [profileId, jobId] of Object.entries(priorAlertsFlushByProfile)) {
+            if (!desiredAlertsFlushProfiles.has(profileId)) {
+              await disableCronJobById({ callGatewayTool, gateway, jobId });
+            }
+          }
+          for (const [name, job] of discovered.entries()) {
+            if (!isRoutedAlertsFlushJobName(storeKey, name)) continue;
+            const profileId = name.slice(`shopify-assistant:${storeKey}:alerts-flush:`.length);
+            if (!desiredAlertsFlushProfiles.has(profileId)) {
+              await disableCronJobById({ callGatewayTool, gateway, jobId: job.id });
+            }
+          }
+
           // First routed apply migration: disable legacy single dailyBrief/alerts jobs.
           await disableCronJobById({
             callGatewayTool,
@@ -982,6 +1173,9 @@ export const installCronTool = {
               refresh: refreshJob.id,
               dailyBriefByProfile: sortedRecord(dailyBriefByProfile),
               alertsByProfile: sortedRecord(alertsByProfile),
+              ...(Object.keys(alertsFlushByProfile).length > 0
+                ? { alertsFlushByProfile: sortedRecord(alertsFlushByProfile) }
+                : {}),
             },
             updatedAt: new Date().toISOString(),
           };
@@ -1014,7 +1208,11 @@ export const installCronTool = {
         });
 
         for (const [name, job] of discovered.entries()) {
-          if (isRoutedDailyBriefJobName(storeKey, name) || isRoutedAlertsJobName(storeKey, name)) {
+          if (
+            isRoutedDailyBriefJobName(storeKey, name) ||
+            isRoutedAlertsJobName(storeKey, name) ||
+            isRoutedAlertsFlushJobName(storeKey, name)
+          ) {
             await disableCronJobById({ callGatewayTool, gateway, jobId: job.id });
           }
         }

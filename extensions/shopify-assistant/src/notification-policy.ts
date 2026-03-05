@@ -2,6 +2,7 @@ import { parseLocalTimeHHMM } from "./utils.js";
 
 export type NotificationCronMode = "off" | "cron";
 export type NotificationTrackMode = "off" | "track";
+export type AlertsQuietMode = "ignore" | "suppress" | "defer_flush";
 
 export const WEBHOOK_SUBTOPIC_KEYS = [
   "orders/create",
@@ -27,6 +28,7 @@ export type NotificationsRoutingProfileConfig = {
   channel?: string;
   to?: string;
   timezone?: string;
+  alertsQuietMode?: AlertsQuietMode;
   quietHours?: {
     startLocalTime?: string;
     endLocalTime?: string;
@@ -64,6 +66,7 @@ export type ResolvedRoutingProfile = {
   channel?: string;
   to: string;
   timezone: string;
+  alertsQuietMode: AlertsQuietMode;
   quietHours?: {
     startLocalTime: string;
     endLocalTime: string;
@@ -140,6 +143,12 @@ function parseTrackMode(value: unknown, fieldPath: string): NotificationTrackMod
   if (value === undefined) return null;
   if (value === "off" || value === "track") return value;
   throw new Error(`${fieldPath} must be "off" or "track"`);
+}
+
+function parseAlertsQuietMode(value: unknown, fieldPath: string): AlertsQuietMode | null {
+  if (value === undefined) return null;
+  if (value === "ignore" || value === "suppress" || value === "defer_flush") return value;
+  throw new Error(`${fieldPath} must be "ignore", "suppress", or "defer_flush"`);
 }
 
 function parseEveryMinutes(value: unknown): number | null {
@@ -345,6 +354,7 @@ function resolveRoutingPolicy(params: {
       "channel",
       "to",
       "timezone",
+      "alertsQuietMode",
       "quietHours",
     ]);
 
@@ -371,6 +381,8 @@ function resolveRoutingPolicy(params: {
       throw new Error(`${fieldPath}.timezone is required when root timezone is unavailable`);
     }
     const timezone = assertValidTimezone(timezoneSource, `${fieldPath}.timezone`);
+    const alertsQuietMode =
+      parseAlertsQuietMode(profile.alertsQuietMode, `${fieldPath}.alertsQuietMode`) ?? "ignore";
 
     let quietHours: { startLocalTime: string; endLocalTime: string } | undefined;
     if (profile.quietHours !== undefined) {
@@ -392,7 +404,11 @@ function resolveRoutingPolicy(params: {
       quietHours = { startLocalTime: start, endLocalTime: end };
     }
 
-    profiles.push({ id: idRaw, channel, to, timezone, quietHours });
+    if ((alertsQuietMode === "suppress" || alertsQuietMode === "defer_flush") && !quietHours) {
+      throw new Error(`${fieldPath}.quietHours is required when alertsQuietMode=${alertsQuietMode}`);
+    }
+
+    profiles.push({ id: idRaw, channel, to, timezone, alertsQuietMode, quietHours });
   }
 
   const topicRoutesRaw = routing.topicRoutes;

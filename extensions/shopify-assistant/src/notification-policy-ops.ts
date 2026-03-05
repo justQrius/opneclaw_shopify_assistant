@@ -36,7 +36,19 @@ export type NotificationPolicyCanonicalBindings = {
     string,
     { enabled: boolean; atLocalTime: string; timezone: string; adjustedForQuietHours: boolean }
   >;
-  alertsByProfile?: Record<string, { enabled: boolean; everyMinutes: number }>;
+  alertsByProfile?: Record<
+    string,
+    {
+      enabled: boolean;
+      everyMinutes: number;
+      quietMode: "ignore" | "suppress" | "defer_flush";
+      quietHours?: { startLocalTime: string; endLocalTime: string };
+    }
+  >;
+  alertsFlushByProfile?: Record<
+    string,
+    { enabled: boolean; atLocalTime: string; timezone: string }
+  >;
 };
 
 export type NotificationPolicyPlannedCronBindings = {
@@ -75,6 +87,18 @@ export type NotificationPolicyPlannedCronBindings = {
     {
       enabled: boolean;
       everyMinutes: number;
+      quietMode: "ignore" | "suppress" | "defer_flush";
+      quietHours?: { startLocalTime: string; endLocalTime: string };
+      installed: boolean;
+      existingJobId?: string;
+    }
+  >;
+  alertsFlushByProfile?: Record<
+    string,
+    {
+      enabled: boolean;
+      atLocalTime: string;
+      timezone: string;
       installed: boolean;
       existingJobId?: string;
     }
@@ -97,7 +121,18 @@ export type NotificationPolicyAppliedCronBindings = {
   >;
   alertsByProfile?: Record<
     string,
-    { jobId: string; name: string; enabled: boolean; everyMinutes: number }
+    {
+      jobId: string;
+      name: string;
+      enabled: boolean;
+      everyMinutes: number;
+      quietMode: "ignore" | "suppress" | "defer_flush";
+      quietHours?: { startLocalTime: string; endLocalTime: string };
+    }
+  >;
+  alertsFlushByProfile?: Record<
+    string,
+    { jobId: string; name: string; enabled: boolean; atLocalTime: string; timezone: string }
   >;
 };
 
@@ -107,6 +142,7 @@ export type NotificationPolicyJobIds = {
   alerts?: string;
   dailyBriefByProfile?: Record<string, string>;
   alertsByProfile?: Record<string, string>;
+  alertsFlushByProfile?: Record<string, string>;
 };
 
 export type NotificationPolicyDriftHint =
@@ -145,12 +181,25 @@ export type NotificationPolicyLastApplyReportV2 = {
       string,
       { enabled: boolean; atLocalTime: string; timezone: string }
     >;
-    alertsByProfile: Record<string, { enabled: boolean; everyMinutes: number }>;
+    alertsByProfile: Record<
+      string,
+      {
+        enabled: boolean;
+        everyMinutes: number;
+        quietMode: "ignore" | "suppress" | "defer_flush";
+        quietHours?: { startLocalTime: string; endLocalTime: string };
+      }
+    >;
+    alertsFlushByProfile?: Record<
+      string,
+      { enabled: boolean; atLocalTime: string; timezone: string }
+    >;
   };
   jobIds: {
     refresh?: string;
     dailyBriefByProfile: Record<string, string>;
     alertsByProfile: Record<string, string>;
+    alertsFlushByProfile?: Record<string, string>;
   };
   changed: boolean;
   warnings: string[];
@@ -173,6 +222,7 @@ export type NotificationPolicyPlan = {
     profiles: ResolvedRoutingPolicy["profiles"];
     topicRoutes: { briefDaily: string[]; alertsEvaluate: string[] };
     quietHoursAdjustedProfiles: string[];
+    alertsQuietModesByProfile: Record<string, "ignore" | "suppress" | "defer_flush">;
   };
   plannedCronBindings: NotificationPolicyPlannedCronBindings;
   canonicalBindings: NotificationPolicyCanonicalBindings;
@@ -207,6 +257,7 @@ type CronInstallStateV2Like = {
     refresh?: unknown;
     dailyBriefByProfile?: unknown;
     alertsByProfile?: unknown;
+    alertsFlushByProfile?: unknown;
   };
 };
 
@@ -235,6 +286,9 @@ function cloneJobIds(jobIds: NotificationPolicyJobIds): NotificationPolicyJobIds
       : undefined,
     alertsByProfile: jobIds.alertsByProfile
       ? sortedRecord(jobIds.alertsByProfile)
+      : undefined,
+    alertsFlushByProfile: jobIds.alertsFlushByProfile
+      ? sortedRecord(jobIds.alertsFlushByProfile)
       : undefined,
   };
 }
@@ -303,6 +357,13 @@ export function resolveInstallCronArgsFromConfig(
         dailyBriefEnabled: policy.briefDaily.mode === "cron",
         alertsEnabled: policy.alertsEvaluate.mode === "cron",
         alertsEveryMinutes: policy.alertsEvaluate.everyMinutes,
+        alertsQuietMode: profile.alertsQuietMode,
+        quietHours: profile.quietHours
+          ? {
+              startLocalTime: profile.quietHours.startLocalTime,
+              endLocalTime: profile.quietHours.endLocalTime,
+            }
+          : undefined,
         quietHoursAdjusted: timing?.adjustedForQuietHours ?? false,
       };
     });
@@ -381,6 +442,34 @@ function normalizeRoutingFromArgs(
       return {
         ok: false,
         error: `routing profile ${profile.id} alertsEveryMinutes must be ${MIN_ALERTS_EVERY_MINUTES}-${MAX_ALERTS_EVERY_MINUTES}`,
+      };
+    }
+    const quietMode =
+      profile.alertsQuietMode === undefined ? "ignore" : profile.alertsQuietMode;
+    if (quietMode !== "ignore" && quietMode !== "suppress" && quietMode !== "defer_flush") {
+      return {
+        ok: false,
+        error: `routing profile ${profile.id} alertsQuietMode must be ignore|suppress|defer_flush`,
+      };
+    }
+    if (profile.quietHours !== undefined) {
+      const start = typeof profile.quietHours.startLocalTime === "string"
+        ? profile.quietHours.startLocalTime
+        : "";
+      const end = typeof profile.quietHours.endLocalTime === "string"
+        ? profile.quietHours.endLocalTime
+        : "";
+      if (!parseLocalTimeHHMM(start) || !parseLocalTimeHHMM(end) || start === end) {
+        return {
+          ok: false,
+          error: `routing profile ${profile.id} has invalid quietHours`,
+        };
+      }
+    }
+    if ((quietMode === "suppress" || quietMode === "defer_flush") && !profile.quietHours) {
+      return {
+        ok: false,
+        error: `routing profile ${profile.id} requires quietHours when alertsQuietMode=${quietMode}`,
       };
     }
   }
@@ -494,7 +583,19 @@ function normalizePlanArgs(args: InstallCronArgs): NormalizePlanArgsResult {
       string,
       { enabled: boolean; atLocalTime: string; timezone: string; adjustedForQuietHours: boolean }
     > = {};
-    const alertsByProfile: Record<string, { enabled: boolean; everyMinutes: number }> = {};
+    const alertsByProfile: Record<
+      string,
+      {
+        enabled: boolean;
+        everyMinutes: number;
+        quietMode: "ignore" | "suppress" | "defer_flush";
+        quietHours?: { startLocalTime: string; endLocalTime: string };
+      }
+    > = {};
+    const alertsFlushByProfile: Record<
+      string,
+      { enabled: boolean; atLocalTime: string; timezone: string }
+    > = {};
     const profileById = new Map(
       routing.value.profiles.map((profile) => [profile.id, profile] as const),
     );
@@ -509,13 +610,31 @@ function normalizePlanArgs(args: InstallCronArgs): NormalizePlanArgsResult {
     }
     for (const profileId of routing.value.topicRoutes.alertsEvaluate) {
       const profile = profileById.get(profileId) as InstallCronRoutingProfile;
+      const quietMode = profile.alertsQuietMode ?? "ignore";
       alertsByProfile[profile.id] = {
         enabled: profile.alertsEnabled,
         everyMinutes: profile.alertsEveryMinutes,
+        quietMode,
+        quietHours: profile.quietHours
+          ? {
+              startLocalTime: profile.quietHours.startLocalTime,
+              endLocalTime: profile.quietHours.endLocalTime,
+            }
+          : undefined,
+      };
+      if (quietMode === "defer_flush" && profile.quietHours) {
+        alertsFlushByProfile[profile.id] = {
+          enabled: profile.alertsEnabled,
+          atLocalTime: profile.quietHours.endLocalTime,
+          timezone: profile.timezone,
+        };
       };
     }
     bindings.dailyBriefByProfile = briefByProfile;
     bindings.alertsByProfile = alertsByProfile;
+    if (Object.keys(alertsFlushByProfile).length > 0) {
+      bindings.alertsFlushByProfile = alertsFlushByProfile;
+    }
   }
 
   return {
@@ -592,6 +711,7 @@ function parseCronState(value: unknown):
         refresh: typeof state.jobs.refresh === "string" ? state.jobs.refresh : undefined,
         dailyBriefByProfile: normalizeStringRecord(state.jobs.dailyBriefByProfile),
         alertsByProfile: normalizeStringRecord(state.jobs.alertsByProfile),
+        alertsFlushByProfile: normalizeStringRecord(state.jobs.alertsFlushByProfile),
       },
     };
   }
@@ -679,6 +799,18 @@ export async function createNotificationPolicyPlan(params: {
     }
   }
 
+  if (normalized.bindings.alertsFlushByProfile) {
+    plannedCronBindings.alertsFlushByProfile = {};
+    for (const [profileId, binding] of Object.entries(normalized.bindings.alertsFlushByProfile)) {
+      plannedCronBindings.alertsFlushByProfile[profileId] = {
+        ...binding,
+        installed:
+          typeof cronState.jobIds.alertsFlushByProfile?.[profileId] === "string",
+        existingJobId: cronState.jobIds.alertsFlushByProfile?.[profileId],
+      };
+    }
+  }
+
   const effectivePolicy = normalizeEffectivePolicy(
     params.policy.effectivePolicy as Record<string, "off" | "cron" | "track">,
   );
@@ -690,6 +822,7 @@ export async function createNotificationPolicyPlan(params: {
           channel: profile.channel,
           to: profile.to,
           timezone: profile.timezone,
+          alertsQuietMode: profile.alertsQuietMode,
           quietHours: profile.quietHours
             ? {
                 startLocalTime: profile.quietHours.startLocalTime,
@@ -717,6 +850,18 @@ export async function createNotificationPolicyPlan(params: {
           Object.entries(normalized.bindings.alertsByProfile ?? {})
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([profileId, binding]) => [profileId, binding.everyMinutes]),
+        ),
+        alertsFlushByProfile: Object.fromEntries(
+          Object.entries(normalized.bindings.alertsFlushByProfile ?? {})
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([profileId, binding]) => [
+              profileId,
+              {
+                enabled: binding.enabled,
+                atLocalTime: binding.atLocalTime,
+                timezone: binding.timezone,
+              },
+            ]),
         ),
       }
     : undefined;
@@ -774,6 +919,11 @@ export async function createNotificationPolicyPlan(params: {
               alertsEvaluate: [...params.policy.routing.topicRoutes["alerts/evaluate"]],
             },
             quietHoursAdjustedProfiles: [...params.policy.routing.quietHoursAdjustedProfiles],
+            alertsQuietModesByProfile: Object.fromEntries(
+              [...params.policy.routing.profiles]
+                .sort((a, b) => a.id.localeCompare(b.id))
+                .map((profile) => [profile.id, profile.alertsQuietMode]),
+            ),
           }
         : undefined,
       plannedCronBindings,
@@ -866,11 +1016,45 @@ function normalizeReport(input: unknown): NotificationPolicyLastApplyReport | nu
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([profileId, raw]) => {
               const value = (raw ?? {}) as Record<string, unknown>;
+              const quietMode =
+                value.quietMode === "suppress" || value.quietMode === "defer_flush"
+                  ? value.quietMode
+                  : "ignore";
+              const quietHoursRaw =
+                value.quietHours && typeof value.quietHours === "object"
+                  ? (value.quietHours as Record<string, unknown>)
+                  : undefined;
+              const quietHours =
+                quietHoursRaw &&
+                typeof quietHoursRaw.startLocalTime === "string" &&
+                typeof quietHoursRaw.endLocalTime === "string"
+                  ? {
+                      startLocalTime: quietHoursRaw.startLocalTime,
+                      endLocalTime: quietHoursRaw.endLocalTime,
+                    }
+                  : undefined;
               return [
                 profileId,
                 {
                   enabled: Boolean(value.enabled),
                   everyMinutes: Number(value.everyMinutes),
+                  quietMode,
+                  quietHours,
+                },
+              ];
+            }),
+        ),
+        alertsFlushByProfile: Object.fromEntries(
+          Object.entries((bindings.alertsFlushByProfile as Record<string, unknown>) ?? {})
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([profileId, raw]) => {
+              const value = (raw ?? {}) as Record<string, unknown>;
+              return [
+                profileId,
+                {
+                  enabled: Boolean(value.enabled),
+                  atLocalTime: String(value.atLocalTime ?? ""),
+                  timezone: String(value.timezone ?? ""),
                 },
               ];
             }),
@@ -880,6 +1064,7 @@ function normalizeReport(input: unknown): NotificationPolicyLastApplyReport | nu
         refresh: typeof jobIds.refresh === "string" ? jobIds.refresh : undefined,
         dailyBriefByProfile: normalizeStringRecord(jobIds.dailyBriefByProfile),
         alertsByProfile: normalizeStringRecord(jobIds.alertsByProfile),
+        alertsFlushByProfile: normalizeStringRecord(jobIds.alertsFlushByProfile),
       },
       changed: report.changed === true,
       warnings: Array.isArray(report.warnings)
@@ -945,7 +1130,8 @@ function sameJobIds(a: NotificationPolicyJobIds, b: NotificationPolicyJobIds): b
     (a.dailyBrief ?? "") === (b.dailyBrief ?? "") &&
     (a.alerts ?? "") === (b.alerts ?? "") &&
     sameStringRecord(a.dailyBriefByProfile, b.dailyBriefByProfile) &&
-    sameStringRecord(a.alertsByProfile, b.alertsByProfile)
+    sameStringRecord(a.alertsByProfile, b.alertsByProfile) &&
+    sameStringRecord(a.alertsFlushByProfile, b.alertsFlushByProfile)
   );
 }
 
@@ -953,7 +1139,8 @@ function sameRoutedJobIds(a: NotificationPolicyJobIds, b: NotificationPolicyJobI
   return (
     (a.refresh ?? "") === (b.refresh ?? "") &&
     sameStringRecord(a.dailyBriefByProfile, b.dailyBriefByProfile) &&
-    sameStringRecord(a.alertsByProfile, b.alertsByProfile)
+    sameStringRecord(a.alertsByProfile, b.alertsByProfile) &&
+    sameStringRecord(a.alertsFlushByProfile, b.alertsFlushByProfile)
   );
 }
 
@@ -963,6 +1150,7 @@ function reportJobIds(report: NotificationPolicyLastApplyReport): NotificationPo
       refresh: report.jobIds.refresh,
       dailyBriefByProfile: sortedRecord(report.jobIds.dailyBriefByProfile),
       alertsByProfile: sortedRecord(report.jobIds.alertsByProfile),
+      alertsFlushByProfile: sortedRecord(report.jobIds.alertsFlushByProfile ?? {}),
     };
   }
   return {
@@ -1047,6 +1235,7 @@ export function extractAppliedCronBindings(params: {
   let legacyAlerts: { id: string; name: string } | undefined;
   const dailyBriefByProfile: Record<string, { id: string; name: string }> = {};
   const alertsByProfile: Record<string, { id: string; name: string }> = {};
+  const alertsFlushByProfile: Record<string, { id: string; name: string }> = {};
 
   for (const job of jobs) {
     if (!job || typeof job !== "object") continue;
@@ -1075,6 +1264,12 @@ export function extractAppliedCronBindings(params: {
       } else {
         legacyAlerts = { id, name };
       }
+      continue;
+    }
+    if (kind === "alertsFlush") {
+      if (profileId) {
+        alertsFlushByProfile[profileId] = { id, name };
+      }
     }
   }
 
@@ -1088,7 +1283,13 @@ export function extractAppliedCronBindings(params: {
   const routedAlertsExpected = params.canonicalBindings.alertsByProfile
     ? Object.keys(params.canonicalBindings.alertsByProfile).sort()
     : [];
-  const routedMode = routedDailyExpected.length > 0 || routedAlertsExpected.length > 0;
+  const routedAlertsFlushExpected = params.canonicalBindings.alertsFlushByProfile
+    ? Object.keys(params.canonicalBindings.alertsFlushByProfile).sort()
+    : [];
+  const routedMode =
+    routedDailyExpected.length > 0 ||
+    routedAlertsExpected.length > 0 ||
+    routedAlertsFlushExpected.length > 0;
 
   const applied: NotificationPolicyAppliedCronBindings = {
     refresh: {
@@ -1117,6 +1318,14 @@ export function extractAppliedCronBindings(params: {
         return {
           ok: false,
           error: `Install cron response missing routed alerts job for profile ${profileId}`,
+        };
+      }
+    }
+    for (const profileId of routedAlertsFlushExpected) {
+      if (!alertsFlushByProfile[profileId]) {
+        return {
+          ok: false,
+          error: `Install cron response missing routed alerts flush job for profile ${profileId}`,
         };
       }
     }
@@ -1155,6 +1364,8 @@ export function extractAppliedCronBindings(params: {
         name: job.name,
         enabled: binding.enabled,
         everyMinutes: binding.everyMinutes,
+        quietMode: binding.quietMode,
+        quietHours: binding.quietHours,
       };
     }
     jobIds.alertsByProfile = sortedRecord(
@@ -1162,6 +1373,30 @@ export function extractAppliedCronBindings(params: {
         routedAlertsExpected.map((profileId) => [profileId, alertsByProfile[profileId]!.id]),
       ),
     );
+
+    if (routedAlertsFlushExpected.length > 0) {
+      applied.alertsFlushByProfile = {};
+      for (const profileId of routedAlertsFlushExpected) {
+        const binding = params.canonicalBindings.alertsFlushByProfile?.[profileId] as {
+          enabled: boolean;
+          atLocalTime: string;
+          timezone: string;
+        };
+        const job = alertsFlushByProfile[profileId] as { id: string; name: string };
+        applied.alertsFlushByProfile[profileId] = {
+          jobId: job.id,
+          name: job.name,
+          enabled: binding.enabled,
+          atLocalTime: binding.atLocalTime,
+          timezone: binding.timezone,
+        };
+      }
+      jobIds.alertsFlushByProfile = sortedRecord(
+        Object.fromEntries(
+          routedAlertsFlushExpected.map((profileId) => [profileId, alertsFlushByProfile[profileId]!.id]),
+        ),
+      );
+    }
   } else {
     if (!legacyDailyBrief || !legacyAlerts) {
       return { ok: false, error: "Install cron response did not include required dailyBrief/alerts jobs" };

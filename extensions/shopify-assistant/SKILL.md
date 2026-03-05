@@ -247,22 +247,25 @@ You can route proactive notifications to multiple recipients by adding `notifica
 "notifications": {
   "routing": {
     "profiles": [
-      {
-        "id": "ops-day",
-        "channel": "telegram",
-        "to": "123456",
-        "timezone": "America/New_York",
-        "quietHours": { "startLocalTime": "22:00", "endLocalTime": "07:00" }
-      },
-      {
-        "id": "owner",
-        "channel": "telegram",
-        "to": "654321"
-      }
-    ],
-    "topicRoutes": {
-      "brief/daily": ["ops-day", "owner"],
-      "alerts/evaluate": ["ops-day"]
+              {
+                "id": "ops-day",
+                "channel": "telegram",
+                "to": "123456",
+                "timezone": "America/New_York",
+                "alertsQuietMode": "defer_flush",
+                "quietHours": { "startLocalTime": "22:00", "endLocalTime": "07:00" }
+              },
+              {
+                "id": "owner",
+                "channel": "telegram",
+                "to": "654321",
+                "alertsQuietMode": "suppress",
+                "quietHours": { "startLocalTime": "22:00", "endLocalTime": "07:00" }
+              }
+            ],
+            "topicRoutes": {
+              "brief/daily": ["ops-day", "owner"],
+              "alerts/evaluate": ["ops-day"]
     }
   }
 }
@@ -273,12 +276,16 @@ Rules:
 - `topicRoutes` must include both `brief/daily` and `alerts/evaluate`.
 - Route arrays must reference existing profile IDs and cannot contain duplicates.
 - `profiles[].timezone` inherits root `timezone` if omitted.
-- Quiet hours adjust only daily-brief time in this phase; alert suppression is deferred.
+- `alertsQuietMode` options:
+  - `ignore` (default): alerts evaluate/announce normally.
+  - `suppress`: alerts evaluate during quiet hours but announcements are suppressed.
+  - `defer_flush`: alerts evaluate during quiet hours, suppressed summaries are queued, then a deterministic flush runs once at quiet-hours end.
+- `alertsQuietMode: "suppress"` and `"defer_flush"` require `quietHours`.
 
 Operational notes:
 - When routing is enabled, do not pass explicit `chatId` or `channel` to `shopify.installCron`.
 - Run `shopify.notificationPolicy` (`dryRun` then `apply`) after routing changes.
-- `shopify.status` includes routing summary (`routingProfiles`, `topicRoutes`, `quietHoursAdjustedProfiles`) when active.
+- `shopify.status` includes routing summary (`routingProfiles`, `topicRoutes`, `quietHoursAdjustedProfiles`, `alertsQuietModesByProfile`, `alertsQuietQueue`) when active.
 
 ### Step 6b: Enable Near-Real-Time Webhooks (Optional)
 

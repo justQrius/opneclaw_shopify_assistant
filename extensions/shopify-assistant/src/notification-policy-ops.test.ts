@@ -73,6 +73,7 @@ function buildRoutingPolicy() {
               channel: "telegram",
               to: "111",
               timezone: "America/New_York",
+              alertsQuietMode: "defer_flush",
               quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
             },
             {
@@ -204,6 +205,7 @@ describe("notification-policy-ops", () => {
               refresh: "r1",
               dailyBriefByProfile: { "ops-day": "d1", owner: "d2" },
               alertsByProfile: { "ops-day": "a1" },
+              alertsFlushByProfile: { "ops-day": "f1" },
             },
           },
         };
@@ -234,6 +236,25 @@ describe("notification-policy-ops", () => {
         existingJobId: "d1",
       }),
     );
+    expect(result.plan.plannedCronBindings.alertsByProfile?.["ops-day"]).toEqual(
+      expect.objectContaining({
+        installed: true,
+        existingJobId: "a1",
+        quietMode: "defer_flush",
+      }),
+    );
+    expect(result.plan.plannedCronBindings.alertsFlushByProfile?.["ops-day"]).toEqual(
+      expect.objectContaining({
+        installed: true,
+        existingJobId: "f1",
+        atLocalTime: "07:00",
+        timezone: "America/New_York",
+      }),
+    );
+    expect(result.plan.routing?.alertsQuietModesByProfile).toEqual({
+      "ops-day": "defer_flush",
+      owner: "ignore",
+    });
     expect(result.plan.warnings).toEqual([
       'daily brief for profile "ops-day" adjusted from 06:30 to 07:00 due to quiet hours',
     ]);
@@ -370,6 +391,12 @@ describe("notification-policy-ops", () => {
             id: "a1",
             name: "shopify-assistant:test.myshopify.com:alerts:ops-day",
           },
+          {
+            kind: "alertsFlush",
+            profileId: "ops-day",
+            id: "f1",
+            name: "shopify-assistant:test.myshopify.com:alerts-flush:ops-day",
+          },
         ],
       },
       canonicalBindings: {
@@ -391,7 +418,15 @@ describe("notification-policy-ops", () => {
           },
         },
         alertsByProfile: {
-          "ops-day": { enabled: true, everyMinutes: 60 },
+          "ops-day": {
+            enabled: true,
+            everyMinutes: 60,
+            quietMode: "defer_flush",
+            quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+          },
+        },
+        alertsFlushByProfile: {
+          "ops-day": { enabled: true, atLocalTime: "07:00", timezone: "America/New_York" },
         },
       },
     });
@@ -422,6 +457,17 @@ describe("notification-policy-ops", () => {
         name: "shopify-assistant:test.myshopify.com:alerts:ops-day",
         enabled: true,
         everyMinutes: 60,
+        quietMode: "defer_flush",
+        quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+      },
+    });
+    expect(extracted.appliedCronBindings.alertsFlushByProfile).toEqual({
+      "ops-day": {
+        jobId: "f1",
+        name: "shopify-assistant:test.myshopify.com:alerts-flush:ops-day",
+        enabled: true,
+        atLocalTime: "07:00",
+        timezone: "America/New_York",
       },
     });
     expect(extracted.jobIds).toEqual({
@@ -431,6 +477,7 @@ describe("notification-policy-ops", () => {
         owner: "d2",
       },
       alertsByProfile: { "ops-day": "a1" },
+      alertsFlushByProfile: { "ops-day": "f1" },
     });
   });
 
@@ -501,13 +548,22 @@ describe("notification-policy-ops", () => {
                 "ops-day": { enabled: true, atLocalTime: "07:00", timezone: "America/New_York" },
               },
               alertsByProfile: {
-                "ops-day": { enabled: true, everyMinutes: 30 },
+                "ops-day": {
+                  enabled: true,
+                  everyMinutes: 30,
+                  quietMode: "defer_flush",
+                  quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+                },
+              },
+              alertsFlushByProfile: {
+                "ops-day": { enabled: true, atLocalTime: "07:00", timezone: "America/New_York" },
               },
             },
             jobIds: {
               refresh: "r1",
               dailyBriefByProfile: { "ops-day": "d1" },
               alertsByProfile: { "ops-day": "a1" },
+              alertsFlushByProfile: { "ops-day": "f1" },
             },
             changed: true,
             warnings: ["quiet-hours adjusted"],
@@ -523,7 +579,16 @@ describe("notification-policy-ops", () => {
     if (!read.report || read.report.version !== 2) return;
     expect(read.report.jobIds.dailyBriefByProfile).toEqual({ "ops-day": "d1" });
     expect(read.report.bindings.alertsByProfile).toEqual({
-      "ops-day": { enabled: true, everyMinutes: 30 },
+      "ops-day": {
+        enabled: true,
+        everyMinutes: 30,
+        quietMode: "defer_flush",
+        quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+      },
     });
+    expect(read.report.bindings.alertsFlushByProfile).toEqual({
+      "ops-day": { enabled: true, atLocalTime: "07:00", timezone: "America/New_York" },
+    });
+    expect(read.report.jobIds.alertsFlushByProfile).toEqual({ "ops-day": "f1" });
   });
 });

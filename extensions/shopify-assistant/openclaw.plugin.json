@@ -230,6 +230,11 @@
                       "minLength": 1,
                       "description": "Optional IANA timezone; inherits root timezone when omitted."
                     },
+                    "alertsQuietMode": {
+                      "type": "string",
+                      "enum": ["ignore", "suppress", "defer_flush"],
+                      "description": "Alert behavior during quiet hours for this profile. suppress/defer_flush require quietHours."
+                    },
                     "quietHours": {
                       "type": "object",
                       "additionalProperties": false,
@@ -395,6 +400,11 @@
     "notifications.routing.profiles": {
       "label": "Routing Profiles",
       "help": "Per-profile delivery targets for routed daily brief and alerts.",
+      "advanced": true
+    },
+    "notifications.routing.profiles[].alertsQuietMode": {
+      "label": "Alerts Quiet Mode",
+      "help": "How alerts behave during quiet hours: ignore, suppress, or defer_flush.",
       "advanced": true
     },
     "notifications.routing.topicRoutes.brief/daily": {
