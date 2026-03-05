@@ -179,6 +179,18 @@ monitoring), and a phased deployment roadmap tied to tenant count.
 
 ---
 
+## Phase 10 — Ecosystem Alternatives
+
+### [15 — OpenClaw Alternatives and Integration Stack Deep Research](./15-openclaw-alternatives-and-integration-stack-deep-research.md)
+*Read before selecting long-term framework and integration stack strategy.*
+
+Compares mature OpenClaw alternatives (agent frameworks) and external integration
+platforms against OSS viability, provider neutrality, maintenance health, and
+vendor lock-in risk. Includes ranked shortlists, red flags on open-core/source-
+available licensing models, and a recommended layered architecture pattern.
+
+---
+
 ## Reading Paths
 
 **"I want the big picture fast"**
@@ -214,6 +226,9 @@ monitoring), and a phased deployment roadmap tied to tenant count.
 **"I need to choose a cloud platform or set up automated provisioning?"**
 → Read [14](./14-infrastructure.md) (Fly.io vs. Hetzner, costs, provisioning API, phased rollout)
 
+**"I need to evaluate OpenClaw alternatives and integration platforms?"**
+→ Read [15](./15-openclaw-alternatives-and-integration-stack-deep-research.md) (ranked options, lock-in and licensing tradeoffs)
+
 ---
 
 ## Document Status
@@ -234,5 +249,6 @@ monitoring), and a phased deployment roadmap tied to tenant count.
 | 12 | Execution Gates, Beta Learning Loop & AI-Agent Delivery | Active governance |
 | 13 | Memory Architecture: OpenClaw Options & External Alternatives | Analysis complete |
 | 14 | Infrastructure: Cloud Platform Evaluation & Deployment Strategy | Analysis complete |
+| 15 | OpenClaw Alternatives and Integration Stack Deep Research | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
