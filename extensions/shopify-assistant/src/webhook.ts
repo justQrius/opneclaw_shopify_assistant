@@ -14,6 +14,7 @@ import { scheduleDebouncedSync } from "./sync-debounced.js";
 import { handleUninstall } from "./uninstall.js";
 import { ensureStorageLayout } from "./storage.js";
 import { generateReplayKey, isReplay, markReplay } from "./webhook-replay.js";
+import { mapShopifyTopicToPolicyTopic } from "./notification-policy.js";
 
 const WEBHOOK_MAX_BYTES = 1_048_576;
 const WEBHOOK_TIMEOUT_MS = 4_000;
@@ -80,6 +81,7 @@ export function verifyShopifyHmac(rawBody: string, signature: string, secret: st
 async function writeWebhookIngestAudit(params: {
   storeDomain: string;
   topic: string;
+  policyTopic: string;
   shopDomain: string;
   processed: boolean;
   ok: boolean;
@@ -90,6 +92,7 @@ async function writeWebhookIngestAudit(params: {
   await audit.logWebhook(
     {
       topic: params.topic,
+      policyTopic: params.policyTopic,
       shopDomain: params.shopDomain,
       processed: params.processed,
     },
@@ -187,9 +190,11 @@ export async function handleShopifyWebhookRequest(
   if (replayDetected) {
     res.statusCode = 200;
     res.end("ok");
+    const policyTopic = mapShopifyTopicToPolicyTopic(topic);
     void writeWebhookIngestAudit({
       storeDomain: config.storeDomain,
       topic,
+      policyTopic,
       shopDomain,
       processed: false,
       ok: true,
@@ -209,6 +214,7 @@ export async function handleShopifyWebhookRequest(
   res.end("ok");
 
   const normalizedTopic = topic.trim().toLowerCase();
+  const policyTopic = mapShopifyTopicToPolicyTopic(topic);
   if (normalizedTopic === "app/uninstalled") {
     await handleUninstall(storeKey, logger);
   } else {
@@ -218,6 +224,7 @@ export async function handleShopifyWebhookRequest(
   void writeWebhookIngestAudit({
     storeDomain: config.storeDomain,
     topic,
+    policyTopic,
     shopDomain,
     processed: true,
     ok: true,

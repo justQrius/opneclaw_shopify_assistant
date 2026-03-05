@@ -1,11 +1,11 @@
 # Current Work Packet
 
-## WP-006 — Webhooks: Close Sync Execution Gap, Idempotent Subscription Setup, Docs, and Tests
+## WP-007 — Notification Policy (Phase 1, Cron-Aligned)
 
 **Status:** review-requested
-**Gate:** G1 (new persistent runtime behavior + external API mutation)
-**Drafted:** 2026-03-04T17:49:44Z
-**Revised:** 2026-03-04T17:49:44Z
+**Gate:** G2 (user-facing behavior + persistent policy config)
+**Drafted:** 2026-03-04T19:39:21Z
+**Revised:** 2026-03-05T00:04:27Z
 **Author:** Codex (planner role by owner request)
 
 ---
@@ -13,127 +13,190 @@
 ### Context for New Sessions
 
 This repo develops the `shopify-assistant` plugin for OpenClaw. Read `CLAUDE.md`
-(or `AGENTS.md` for Codex) for full project conventions and collaboration rules.
+(or `AGENTS.md` for Codex) for project conventions and collaboration rules.
 
 **What happened before this packet:**
-- WP-002: Wired webhook route into plugin registration
-- WP-003: Added `app/uninstalled` topic routing + tenant cleanup
-- WP-004: Test infrastructure stabilized
-- WP-005: Live operational validation completed; confirmed webhook route wiring works, but webhooks were not enabled in live config during that run
+- WP-002: Webhook route wired into plugin registration.
+- WP-003: `app/uninstalled` routing and cleanup path added.
+- WP-004: Test infrastructure stabilized.
+- WP-005: Operational validation packet completed.
+- WP-006: Implemented and runtime-validated webhook sync closure + idempotent webhook setup tool.
+
+**Why WP-007 was reworked:**
+- Prior draft assumed plugin-direct dispatch/queueing that does not match current runtime.
+- Current proactive delivery is primarily gateway cron delivery (`delivery.mode: "announce"`) from `cron.ts`.
+- `webhook.ts` currently schedules sync only; it does not generate outbound notification payloads.
 
 ---
 
 ### Hypothesis
 
-Webhook ingestion is implemented but incomplete as a usable feature:
+A deterministic notification policy can be delivered in Phase 1 only if it is aligned
+with the existing dispatch primitive:
 
-1. `scheduleDebouncedSync` persists `sync-schedule.json` after webhook receipt, but there is no automatic poller invoking `executeScheduledSync`, so webhook-triggered sync execution can stall.
-2. No plugin tool exists to register webhook subscriptions in Shopify.
-3. Docs do not explain webhook setup/config/testing.
-4. Prior proposal did not define sufficient test coverage, idempotency behavior, or external-state rollback.
+1. **Dispatch primitive:** gateway cron jobs with `delivery.mode: "announce"`.
+2. **Content producers:** existing plugin tools (`shopify.dailyBrief`, `shopify.evaluateAlerts`).
+3. **Webhook topics:** tracked as signals/observability only in this phase (no direct per-webhook message dispatch).
 
-Completing these gaps makes webhooks functional, safe to re-run, and operable.
+This provides customer-controlled cadence now, without introducing an unsupported
+plugin-side send path.
 
 ---
 
 ### Scope
 
-#### Change 1 — Add webhook schedule consumer poller (`index.ts`)
+#### Change 1 — Define dispatch contract (source of truth + mechanism)
 
-Implement a guarded poller that calls `executeScheduledSync(storeKey, { pluginConfig })`.
+WP-007 Phase 1 uses this contract:
 
-Requirements:
-1. Poller starts only when `webhooks.enabled === true` and `storeDomain` is valid.
-2. Guard against duplicate timers (single active timer per plugin instance).
-3. Poller errors are caught and logged (`warn`) and do not crash gateway/plugin.
-4. Poller is cleaned up on gateway shutdown lifecycle (`api.on("gateway_stop", ...)`) and before re-initialization if needed.
+1. Outbound proactive messages are sent by gateway cron jobs (`announce` mode), not by plugin-direct send calls.
+2. Delivery routing source of truth is plugin config `delivery.to` + optional `delivery.channel`.
+3. Cron install/apply behavior is config-aligned (no ambiguous split between ad-hoc cron args and plugin config state).
 
-#### Change 2 — Add idempotent Shopify webhook setup module (`src/webhook-setup.ts`)
+Implementation direction:
+- **Chosen path:** enhance existing `shopify.installCron` (no new tool in Phase 1).
+- `shopify.installCron` remains backward compatible with existing required args.
+- Add optional config-derived mode:
+  - if `storeKey/chatId/channel` args are omitted in a policy-driven call path, derive from plugin config:
+    - `storeKey := config.storeDomain.toLowerCase()`
+    - `chatId := config.delivery.to`
+    - `channel := config.delivery.channel` (optional)
+- Wiring note (explicit): because `installCronTool` is currently registered directly and is pluginConfig-unaware, Phase 1 must change `index.ts` registration to a wrapper that merges config-derived defaults before delegating to `installCronTool.execute`.
 
-Create module that:
-1. Lists existing webhook subscriptions from Shopify.
-2. Normalizes target callback URL from config (`webhookPublicUrl` + configured webhook path).
-3. For required topics, skips creation when matching subscription already exists (`topic + callbackUrl` match).
-4. Creates only missing topics via `webhookSubscriptionCreate`.
-5. Returns per-topic structured result:
-   - `{ topic, ok, action: "existing" | "created" | "failed", id?, error? }`
+#### Change 2 — Define normalized topic taxonomy + webhook mapping
 
-Target topics:
-- `PRODUCTS_UPDATE`
-- `ORDERS_CREATE`
-- `ORDERS_UPDATED`
-- `APP_UNINSTALLED`
+Canonical policy topic keys (slash format):
+- `brief/daily`
+- `alerts/evaluate`
+- `webhook/orders/create`
+- `webhook/orders/updated`
+- `webhook/products/update`
+- `webhook/app/uninstalled`
 
-Failure behavior:
-- Do not throw for per-topic failures; report in result entries.
-- Only throw for unrecoverable initialization issues (for example malformed base config), and sanitize secrets in thrown messages.
+Mapping rule from Shopify header `x-shopify-topic`:
+- Normalize to lowercase + trim.
+- `orders/create` -> `webhook/orders/create`
+- `orders/updated` -> `webhook/orders/updated`
+- `products/update` -> `webhook/products/update`
+- `app/uninstalled` -> `webhook/app/uninstalled`
+- Unknown topics: ignore for policy in Phase 1, but record in diagnostics as `webhook/unknown`.
 
-#### Change 3 — Add `shopify.setupWebhooks` tool (`index.ts`)
+#### Change 3 — Define policy model (Phase 1)
 
-Register new tool with signature `execute(_toolCallId: string, _args: unknown)`.
+Add optional `notifications` policy config (schema + type + parser), with defaults preserving current behavior.
 
-Tool responsibilities:
-1. Validate config preconditions:
-   - `webhooks.enabled === true`
-   - `webhooks.secret` configured
-   - `webhookPublicUrl` set and valid
-2. Validate URL rules at tool-time (not startup):
-   - absolute URL
-   - `https:` required
-   - normalized without trailing slash before composing callback URL
-3. Resolve admin API token via `resolveSecretRef`.
-4. Call `setupWebhookSubscriptions`.
-5. Return summary including counts (`created`, `existing`, `failed`) and per-topic results.
-6. Redact token from any surfaced error text.
+Exact config shape (deterministic):
+```json
+"notifications": {
+  "topics": {
+    "brief/daily": { "mode": "cron", "atLocalTime": "09:00" },
+    "alerts/evaluate": { "mode": "cron", "everyMinutes": 60 },
+    "webhook": {
+      "defaultMode": "track",
+      "topics": {
+        "orders/create": "track",
+        "orders/updated": "track",
+        "products/update": "track",
+        "app/uninstalled": "track",
+        "unknown": "track"
+      }
+    }
+  }
+}
+```
 
-Optional argument allowed if useful for safe ops:
-- `dryRun?: boolean` (plan-only: list/compare, do not create)
+Schema/typing rules:
+1. `notifications` is optional.
+2. `notifications.topics` is optional; missing keys use defaults.
+3. `notifications.topics.webhook.topics` allows only explicit keys:
+   - `orders/create`, `orders/updated`, `products/update`, `app/uninstalled`, `unknown`.
+4. No wildcard key (`webhook/*`) is stored in config; wildcard semantics apply only to effective normalized policy output.
 
-#### Change 4 — Config schema update (`openclaw.plugin.json` + type)
+Supported modes by topic in Phase 1:
+- `brief/daily`: `off | cron`
+- `alerts/evaluate`: `off | cron`
+- `webhook/*`: `off | track` (track-only in this phase; no proactive dispatch)
 
-Add optional `webhookPublicUrl?: string` to `ShopifyConfig` and to schema `properties` + `uiHints`.
+Policy fields:
+- `brief/daily` with optional `atLocalTime` override.
+- `alerts/evaluate` with optional `everyMinutes` where value must be an integer between **5** and **720** (inclusive).
+- `webhook/*` track toggle only.
 
-Constraints:
-1. Must NOT be added to `required`.
-2. Keep startup compatibility (`additionalProperties: false` still satisfied by adding the property).
-3. Validation of URL strictness remains tool-time in `shopify.setupWebhooks`.
+Precedence rules (explicit):
+1. `notifications.*` is authoritative when present.
+2. `refresh.everyHours` remains authoritative for refresh job cadence (no `notifications` override in Phase 1).
+3. Daily brief precedence:
+   - if `notifications.brief/daily.mode = off` -> disable daily brief cron job.
+   - if `notifications.brief/daily.mode = cron` and `atLocalTime` set -> use that time.
+   - else fall back to `brief.atLocalTime`, then default `09:00`.
+4. Alerts precedence:
+   - if `notifications.alerts/evaluate.mode = off` -> disable alerts cron job.
+   - if `notifications.alerts/evaluate.mode = cron` -> enable alerts cron job with cadence from `everyMinutes` when set, else 60m default.
+   - `everyMinutes` outside [5, 720] is invalid and must fail policy parsing (no silent clamp).
+   - if `alerts.enabled === false`, effective alerts mode is forced `off` (do not schedule alerts job) to avoid no-op announcements.
+5. Webhook policy precedence:
+   - `notifications.webhook/* = off` hides that topic from policy-derived status signal reporting.
+   - `notifications.webhook/* = track` includes it in status signal reporting.
 
-#### Change 5 — Documentation (`SKILL.md`)
+#### Change 4 — Define content source per topic
 
-Add webhook section covering:
-1. What webhook mode changes operationally vs periodic refresh.
-2. Required scope: `write_webhook_subscriptions`.
-3. Secret generation and env/config wiring.
-4. Public URL setup (including Tailscale funnel example).
-5. Calling `shopify.setupWebhooks`.
-6. Local signed curl smoke test.
-7. Idempotency note: rerun should report existing subscriptions.
-8. Troubleshooting.
+Explicitly lock content source to avoid ambiguity:
 
-#### Change 6 — Test coverage expansion
+1. `brief/daily` content source: existing `shopify.dailyBrief` tool output.
+2. `alerts/evaluate` content source: existing `shopify.evaluateAlerts` tool output.
+3. `webhook/*` content source: **none in Phase 1** (track-only; no direct outbound message body generation).
 
-Add/extend tests beyond registration assertions:
+No new alert logic or KPI logic in this packet.
 
-1. `src/webhook-setup.test.ts` (new)
-   - callback URL composition and normalization
-   - existing-subscription detection
-   - create-missing-only behavior
-   - per-topic `userErrors`
-   - transport/HTTP error mapping
-2. `index.test.ts`
-   - `shopify.setupWebhooks` tool registration and config-precondition failures
-   - poller start condition (`webhooks.enabled === true`) and no-start condition
-   - duplicate timer guard and cleanup hook behavior
-3. Existing suites remain green (`npm test`).
+#### Change 5 — State model (no plugin queue in Phase 1)
+
+To resolve queue ambiguity:
+
+1. **No plugin-side notification dispatcher queue** is introduced in WP-007 Phase 1.
+2. Existing state sources remain authoritative:
+   - `cron-state.json` for installed job IDs.
+   - audit logs for webhook signal evidence.
+3. If any new state file is added for policy metadata, it must use `withLock` + atomic JSON write patterns and bounded size.
+
+#### Change 6 — Tight observability contract in `shopify.status`
+
+Extend status details with a concrete contract:
+
+- `notifications.dispatchPrimitive`: `"cron-announce"`
+- `notifications.deliverySource`: `"config.delivery"`
+- `notifications.effectivePolicy`: normalized topic->mode map
+- `notifications.cronBindings`: installed/active bindings for `refresh`, `dailyBrief`, `alerts`
+- `notifications.webhookSignals24h`: counts by normalized webhook topic key
+- `notifications.webhookLastSeenAt`: last seen timestamp by normalized webhook topic key
+
+Status aggregation source and bounds (explicit):
+1. Source: `readAuditEvents(layout, { kind: "webhook", startDate: now-24h, endDate: now, limit: 5000 })` from `src/audit.ts`.
+2. Topic normalization for aggregation uses the same mapping contract in Change 2.
+3. `webhookSignals24h` counts only events with `ok === true` and `data.processed === true`.
+4. `webhookLastSeenAt` tracks latest timestamp per normalized key from `ok === true` events (processed or replay-skipped).
+5. Unknown/unmapped topics aggregate under single key `webhook/unknown` (no per-topic unbounded map growth).
+6. If `readAuditEvents` hits the 5000-event limit, expose `notifications.webhookSignalsTruncated: true` in status details.
+
+#### Change 7 — Documentation and tests
+
+1. Update `SKILL.md` with Phase 1 behavior and explicit note that webhook topics are track-only in this packet.
+2. Add tests for:
+   - policy parser and bounds
+   - topic normalization/mapping
+   - cron policy application behavior
+   - status observability contract
+3. Keep full suite green.
 
 ---
 
 ### Out of Scope
 
-- End-to-end webhook delivery from Shopify production traffic during this packet.
-- New alert semantics or query/reporting logic.
-- Auto-renewal/reconciliation against arbitrary historical subscription drift beyond exact `topic + callbackUrl` idempotency policy.
-- Changing OpenClaw core/gateway code.
+- Plugin-direct send primitive or in-plugin dispatcher engine.
+- File-backed notification queue for outbound message dispatch.
+- Real-time per-webhook customer notifications (beyond cron-driven proactive flows).
+- End-user UI for policy editing.
+- Multi-channel fanout per topic.
+- Quiet-hours personalization per contact.
 
 ---
 
@@ -141,51 +204,59 @@ Add/extend tests beyond registration assertions:
 
 | File | Change |
 |---|---|
-| `extensions/shopify-assistant/index.ts` | Poller lifecycle + `shopify.setupWebhooks` tool + `ShopifyConfig` type update |
-| `extensions/shopify-assistant/src/webhook-setup.ts` | **NEW** idempotent Shopify subscription orchestration |
-| `extensions/shopify-assistant/src/webhook-setup.test.ts` | **NEW** coverage for listing/skip/create/error flows |
-| `extensions/shopify-assistant/openclaw.plugin.json` | Add optional `webhookPublicUrl` property and UI hints |
-| `extensions/shopify-assistant/SKILL.md` | Add webhook setup/ops section |
-| `extensions/shopify-assistant/index.test.ts` | Poller + new tool behavior tests |
+| `extensions/shopify-assistant/index.ts` | Extend config typing/validation and wire policy parsing defaults into plugin registration |
+| `extensions/shopify-assistant/openclaw.plugin.json` | Add `notifications` schema + UI hints |
+| `extensions/shopify-assistant/src/notification-policy.ts` | **NEW** policy parser/normalizer + topic mapping helpers |
+| `extensions/shopify-assistant/src/cron.ts` | Apply policy to job cadence/enabled state while preserving `announce` delivery primitive |
+| `extensions/shopify-assistant/src/status.ts` | Add notification observability contract fields |
+| `extensions/shopify-assistant/src/webhook.ts` | Add normalized topic mapping for tracking/diagnostics |
+| `extensions/shopify-assistant/SKILL.md` | Document Phase 1 policy model + track-only webhook topics |
+| `extensions/shopify-assistant/index.test.ts` | Tool registration/precondition coverage for policy apply path |
+| `extensions/shopify-assistant/src/notification-policy.test.ts` | **NEW** policy parsing + mapping + bounds tests |
+| `extensions/shopify-assistant/src/status.test.ts` | **NEW/UPDATED** observability contract tests |
+| `extensions/shopify-assistant/src/cron.test.ts` | **NEW/UPDATED** policy-to-cron behavior tests |
 
 ---
 
 ### Acceptance Criteria
 
-**Polling execution gap**
-1. A single poller is active only when `webhooks.enabled === true`.
-2. Poller invokes `executeScheduledSync` on interval and catches/logs errors.
-3. Poller is disposed on gateway stop and not duplicated across repeated init paths.
+**Dispatch contract**
+1. Packet defines and implementation uses `cron-announce` as the only proactive dispatch primitive.
+2. Apply path is explicitly `shopify.installCron` enhancement (no parallel policy tool in Phase 1).
+3. Delivery target source of truth is plugin config `delivery` (with explicit backward-compatible behavior documented for legacy `installCron` args).
 
-**Idempotent setup behavior**
-4. `shopify.setupWebhooks` can be run repeatedly without creating duplicate subscriptions for same `topic + callbackUrl`.
-5. Tool output distinguishes `created` vs `existing` vs `failed` per topic.
-6. Required topics are all processed (`PRODUCTS_UPDATE`, `ORDERS_CREATE`, `ORDERS_UPDATED`, `APP_UNINSTALLED`).
+**Topic model + mapping**
+4. Canonical normalized topic keys are slash-format and documented.
+5. Webhook header topics map deterministically to normalized keys.
 
-**Validation + safety**
-7. Tool returns actionable config errors when webhooks are disabled/misconfigured.
-8. `webhookPublicUrl` is validated as absolute HTTPS URL at tool-time.
-9. No token value appears in returned errors/logs/details.
+**Policy behavior (Phase 1)**
+6. Precedence rules between `notifications.*` and legacy knobs (`brief.*`, `alerts.*`, `refresh.*`) are implemented exactly as specified.
+7. `brief/daily` and `alerts/evaluate` modes (`off|cron`) enforce cron behavior.
+8. `webhook/*` modes (`off|track`) do not attempt outbound sends.
+9. Invalid policy values fail with actionable errors.
 
-**Schema/docs**
-10. `webhookPublicUrl` exists in schema and UI hints, but is not required.
-11. `SKILL.md` includes complete webhook setup + troubleshooting flow.
+**State and safety**
+10. No plugin-side outbound queue/dispatcher is introduced in this packet.
+11. Any new state writes use existing lock/atomic patterns and bounded payloads.
 
-**Tests**
-12. New webhook setup tests exist and pass.
-13. Index tests cover poller lifecycle and setup tool preconditions.
-14. Full test suite passes after implementation.
+**Observability**
+12. `shopify.status` includes the defined `notifications.*` contract fields.
+13. `shopify.status` webhook signal aggregation uses `readAuditEvents` with explicit 24h window and 5000-event bound.
+14. Status reflects webhook signal counts and last-seen timestamps by normalized key.
+
+**Regression**
+15. Existing tools continue to work.
+16. Full test suite passes.
 
 ---
 
 ### Safety Constraints
 
-- Never commit secrets (Shopify token, webhook secret, chat IDs, store identifiers).
-- Do not modify OpenClaw core code.
-- Do not make startup depend on `webhookPublicUrl`.
-- Preserve tool execute signature contract (`_toolCallId, args`).
-- Poller must be bounded (single timer) and cleanup-aware.
-- Tool/network errors must sanitize token values.
+- Never log/return secrets or delivery identifiers beyond existing safe patterns.
+- Do not introduce plugin-direct external message send path in Phase 1.
+- Preserve webhook HMAC/replay behavior from WP-006.
+- Policy config must remain optional and backward compatible.
+- No OpenClaw core changes.
 
 ---
 
@@ -193,74 +264,49 @@ Add/extend tests beyond registration assertions:
 
 Before implementation:
 ```bash
-PRE_WP006_HEAD=$(git rev-parse HEAD)
-echo "Pre-WP006 HEAD: $PRE_WP006_HEAD"
+PRE_WP007_HEAD=$(git rev-parse HEAD)
+echo "Pre-WP007 HEAD: $PRE_WP007_HEAD"
 ```
 
-If code changes need rollback:
+If rollback is needed:
 ```bash
-git reset --hard "$PRE_WP006_HEAD"
-rm -rf /tmp/tsx-1000
-systemctl --user restart openclaw-gateway
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Dirty worktree — stash or commit first" >&2
+else
+  git reset --hard "$PRE_WP007_HEAD"
+  rm -rf /tmp/tsx-1000
+  systemctl --user restart openclaw-gateway
+fi
 ```
 
-External Shopify state rollback (if subscriptions were created):
-1. Use IDs returned by `shopify.setupWebhooks` results to remove created subscriptions (via Shopify Admin or GraphQL delete mutation).
-2. If IDs were not captured, list webhook subscriptions in Shopify admin and remove callback URLs for this gateway.
-3. Re-run `shopify.setupWebhooks` only after code/config is corrected.
+State rollback notes:
+1. If policy metadata files are introduced, include explicit purge commands in implementation notes.
+2. Cron job IDs in `cron-state.json` remain recoverable by rerunning policy-apply/install tool.
 
 ---
 
 ### Review Checklist
 
-- [ ] Poller has explicit single-timer guard and lifecycle cleanup
-- [ ] Poller runs only when `webhooks.enabled === true`
-- [ ] `shopify.setupWebhooks` is idempotent against existing subscriptions
-- [ ] `webhookPublicUrl` is absolute HTTPS and normalized correctly
-- [ ] Token redaction verified in tool failure paths
-- [ ] `openclaw.plugin.json` updated without adding required-key regression
-- [ ] `SKILL.md` webhook section added and accurate
-- [ ] `src/webhook-setup.test.ts` added with list/skip/create/error cases
-- [ ] `index.test.ts` includes poller + tool precondition coverage
+- [ ] Dispatch primitive explicitly defined as `cron-announce`
+- [ ] Single apply path chosen (enhanced `shopify.installCron`, no parallel policy tool)
+- [ ] Delivery source-of-truth ambiguity resolved (config vs cron args)
+- [ ] Precedence rules across `notifications.*`, `brief.*`, `alerts.*`, `refresh.*` are explicit and tested
+- [ ] Canonical topic keys and webhook header mapping defined and tested
+- [ ] Content source defined per topic (including webhook track-only rule)
+- [ ] No plugin dispatcher queue introduced in Phase 1
+- [ ] Any new state writes are lock-safe and bounded
+- [ ] `shopify.status` notifications contract implemented and tested (including explicit audit source and bounds)
+- [ ] `SKILL.md` updated for Phase 1 behavior and limits
 - [ ] Full tests pass
 
 ---
 
 ### Notes / Discussion
 
-- [Codex / 2026-03-04T17:49:44Z] Previous WP-006 draft review found six blockers: insufficient tests, missing idempotency policy, rollback ignored external Shopify state, interval lifecycle under-specified, missing URL validation rules, and inconsistent status labeling.
-- [Codex / 2026-03-04T17:49:44Z] This revised draft resolves those blockers and keeps status as `draft` pending Claude + Owner approval before implementation.
-- [Codex / 2026-03-04T17:54:37Z] Final approval-readiness pass: packet is implementation-ready with no blocking gaps found. Non-blocking hardening suggestion: add a rollback precheck (`git status --porcelain`) before `git reset --hard` to avoid accidental loss of unrelated local edits.
-- [Codex / 2026-03-04T17:54:37Z] Suggested sign-off wording:
-  - Claude reviewer line: `[Claude Code / <UTC-ISO>] Re-review complete. No blocking objections. WP-006 is approved from Claude side.`
-  - Owner approval line: `[Owner / <UTC-ISO>] Final approval granted. WP-006 status set to approved. Codex may begin implementation.`
-- [Owner / 2026-03-04T17:58:15Z] Final approval granted. WP-006 status set to approved. Codex may begin implementation.
-- [Codex / 2026-03-04T18:05:59Z] Implementation complete; status moved to `review-requested`. Delivered changes:
-  - Runtime gap fix: added guarded webhook poller in `index.ts` that runs `executeScheduledSync` every 2 minutes only when `webhooks.enabled === true`, with duplicate-timer protection, warning-level error handling, and `gateway_stop` cleanup.
-  - New tool + integration module: added `shopify.setupWebhooks` tool in `index.ts` and new `src/webhook-setup.ts` for idempotent Shopify subscription setup (list existing HTTP webhooks, skip existing `topic + callbackUrl`, create only missing topics, structured per-topic results).
-  - Config/schema sync: added optional `webhookPublicUrl?: string` to `ShopifyConfig`; added `webhookPublicUrl` to `openclaw.plugin.json` `properties` + `uiHints` (not required).
-  - Documentation: added SKILL.md section `Step 6b: Enable Near-Real-Time Webhooks (Optional)` with scope requirement, config/env, registration flow, signed curl smoke test, idempotency note, and troubleshooting.
-  - Tests: replaced/expanded `index.test.ts` to cover `shopify.setupWebhooks`, poller start/no-start/lifecycle, and token redaction path; added new `src/webhook-setup.test.ts` covering URL normalization, existing-subscription skip behavior, list-failure handling, GraphQL `userErrors`, and transport/GraphQL mutation errors.
-  - Verification: `npm test` passes (`8` files, `76` tests, all green).
-- [Codex / 2026-03-04T18:18:32Z] Follow-up verification after external review/fix:
-  - Reproduced/validated final test state on current tree: `npm test` now passes (`8` files, `76` tests).
-  - Confirmed concurrent-overlap guard in `src/sync-debounced.ts` resolves the previously failing overlap test.
-  - Remaining notes are non-blocking scope decisions: `dryRun` remains optional/unimplemented; poller start condition checks non-empty `storeDomain` (full config validity is enforced at tool-time paths).
-- [Codex / 2026-03-04T18:24:07Z] Addressed the two follow-up gaps:
-  - Added `dryRun` support to `shopify.setupWebhooks` (`index.ts` parameters + execution path) and `setupWebhookSubscriptions` (`src/webhook-setup.ts`) so missing topics are returned as `action: "planned"` without Shopify mutations.
-  - Tightened poller startup gate in `index.ts`: poller now requires `webhooks.enabled === true` **and** `storeDomain` ending in `.myshopify.com`.
-  - Added tests for both changes: dry-run behavior (`src/webhook-setup.test.ts`, `index.test.ts`) and invalid-storeDomain poller no-start (`index.test.ts`).
-  - Re-verified: `npm test` passes (`8` files, `79` tests).
-- [Codex / 2026-03-04T19:27:18Z] Live deployment validation executed on this host after implementation:
-  - Enabled webhook config in live OpenClaw plugin entry (`~/.openclaw/openclaw.json`) and added `SHOPIFY_WEBHOOK_SECRET` to `~/.openclaw/.env` (with timestamped backups created before edits), then restarted gateway with required tsx cache clear.
-  - Verified gateway + tool loading live:
-    - `shopify.ping` => HTTP 200 `pong`
-    - `shopify.setupWebhooks` dry-run => HTTP 200 (`planned: 4`)
-  - Ran `shopify.setupWebhooks` apply mode => HTTP 200 (`created: 4`, `failed: 0`) and then dry-run idempotency => HTTP 200 (`existing: 4`, `planned: 0`, `failed: 0`).
-  - Sent signed local `orders/create` webhook requests to `/webhooks/shopify`:
-    - first request => HTTP 200 `ok`, audit `processed:true`
-    - immediate replay => HTTP 200 `ok`, audit `processed:false`
-  - Confirmed poller execution gap is closed in real runtime:
-    - `sync-schedule.json` created with due timestamp
-    - later consumed automatically by poller (file removed)
-    - `meta.json.lastRefreshAt` advanced from `2026-03-04T19:21:53.962Z` to `2026-03-04T19:25:53.963Z`.
+- [Codex / 2026-03-04T19:39:21Z] Promoted WP-007 into `CURRENT.md` by owner instruction after archiving WP-006.
+- [Codex / 2026-03-04T19:39:21Z] Status is `draft`; implementation must not start until packet reaches approved state per collaboration process.
+- [Codex / 2026-03-04T21:39:04Z] Reworked packet after No-Go review: removed plugin-direct dispatcher assumption, defined cron-aligned dispatch primitive, normalized topic mapping contract, explicit content-source contract, no-queue Phase 1 boundary, and concrete `status` observability requirements.
+- [Codex / 2026-03-04T22:09:29Z] Follow-up rework for implementation readiness: selected single apply path (enhanced `shopify.installCron`), added explicit precedence matrix for `notifications.*` vs legacy knobs, and bound `shopify.status` webhook aggregation to `readAuditEvents` with 24h/5000-event limits and truncation flag.
+- [Codex / 2026-03-04T22:14:45Z] Final clarification pass: made `notifications` JSON shape fully concrete (explicit webhook subtopic keys, no config wildcard), set exact bounds for `alerts/evaluate.everyMinutes` (integer 5..720, fail on invalid), and explicitly documented `index.ts` wrapper wiring required for config-derived `installCron` defaults.
+- [Owner / 2026-03-05T00:04:27Z] Final approval granted. WP-007 status set to `approved`. Codex may begin implementation.
+- [Codex / 2026-03-05T00:19:34Z] Implementation complete and ready for review. Delivered Phase 1 cron-aligned policy wiring: (1) config-aware `shopify.installCron` wrapper in `index.ts` with policy-derived defaults and backward-compatible explicit args, (2) strict `notifications` parser/mapping in new `src/notification-policy.ts`, (3) policy-aware cron job enablement/cadence in `src/cron.ts`, (4) webhook audit normalization via `policyTopic` in `src/webhook.ts`, (5) status notifications contract with bounded 24h webhook aggregation/truncation in `src/status.ts`, (6) schema+UI updates in `openclaw.plugin.json`, (7) docs update in `SKILL.md`, and (8) new/updated tests (`notification-policy.test.ts`, `cron.test.ts`, `status.test.ts`, `index.test.ts`). Verification: `npm test` passed (11 files, 92 tests).

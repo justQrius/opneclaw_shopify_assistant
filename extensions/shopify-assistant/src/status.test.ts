@@ -1,0 +1,175 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const ensureStorageLayoutMock = vi.hoisted(() => vi.fn());
+const readJsonFileMock = vi.hoisted(() => vi.fn());
+const resolveStateDirMock = vi.hoisted(() => vi.fn(() => "/mock-state"));
+const resolveSecretRefMock = vi.hoisted(() => vi.fn());
+const createShopifyClientMock = vi.hoisted(() => vi.fn());
+const readAuditEventsMock = vi.hoisted(() => vi.fn());
+
+vi.mock("./storage.js", () => ({
+  ensureStorageLayout: ensureStorageLayoutMock,
+  readJsonFile: readJsonFileMock,
+  resolveStateDir: resolveStateDirMock,
+}));
+
+vi.mock("./secrets.js", () => ({
+  resolveSecretRef: resolveSecretRefMock,
+}));
+
+vi.mock("./client.js", () => ({
+  createShopifyClient: createShopifyClientMock,
+  ShopifyClientError: class ShopifyClientError extends Error {},
+}));
+
+vi.mock("./audit.js", () => ({
+  readAuditEvents: readAuditEventsMock,
+}));
+
+import { status } from "./status.js";
+
+function baseConfig(overrides: Record<string, unknown> = {}) {
+  return {
+    storeDomain: "test.myshopify.com",
+    adminApiToken: { source: "env", id: "SHOPIFY_ADMIN_TOKEN" },
+    delivery: { to: "123", channel: "telegram" },
+    timezone: "America/New_York",
+    ...overrides,
+  };
+}
+
+describe("status notifications contract", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    ensureStorageLayoutMock.mockResolvedValue({
+      baseDir: "/mock-state/shopify-assistant/test.myshopify.com",
+      snapshotsDir: "/mock-state/shopify-assistant/test.myshopify.com/snapshots",
+      auditDir: "/mock-state/shopify-assistant/test.myshopify.com/audit",
+    });
+
+    readJsonFileMock.mockImplementation(async (filePath: string, fallback: unknown) => {
+      if (filePath.endsWith("meta.json")) {
+        return {
+          exists: true,
+          value: {
+            lastRefreshAt: "2026-03-04T00:00:00.000Z",
+            asOf: "2026-03-04T00:00:00.000Z",
+          },
+        };
+      }
+      if (filePath.endsWith("latest.json")) {
+        return {
+          exists: true,
+          value: {
+            inventoryWatch: [{ onHand: 2 }, { onHand: 12 }],
+          },
+        };
+      }
+      if (filePath.endsWith("cron-jobs.json")) {
+        return { exists: false, value: fallback };
+      }
+      if (filePath.endsWith("cron-state.json")) {
+        return {
+          exists: true,
+          value: {
+            version: 1,
+            jobs: { refresh: "r1", dailyBrief: "d1", alerts: "a1" },
+          },
+        };
+      }
+      return { exists: false, value: fallback };
+    });
+
+    resolveSecretRefMock.mockResolvedValue({ value: "token" });
+    createShopifyClientMock.mockReturnValue({
+      request: vi.fn().mockResolvedValue({ data: { shop: { id: "gid://shopify/Shop/1" } } }),
+      close: vi.fn().mockResolvedValue(undefined),
+    });
+  });
+
+  it("includes notification policy, cron bindings, and webhook signal aggregates", async () => {
+    readAuditEventsMock.mockResolvedValue([
+      {
+        ts: "2026-03-04T12:00:00.000Z",
+        kind: "webhook",
+        ok: true,
+        data: { topic: "orders/create", policyTopic: "webhook/orders/create", processed: true },
+      },
+      {
+        ts: "2026-03-04T12:05:00.000Z",
+        kind: "webhook",
+        ok: true,
+        data: { topic: "orders/create", policyTopic: "webhook/orders/create", processed: false },
+      },
+      {
+        ts: "2026-03-04T12:10:00.000Z",
+        kind: "webhook",
+        ok: true,
+        data: { topic: "mystery/topic", policyTopic: "webhook/unknown", processed: true },
+      },
+    ]);
+
+    const response = await status(
+      { stateDir: "/tmp/test-state" },
+      {
+        pluginConfig: baseConfig({
+          notifications: {
+            topics: {
+              webhook: {
+                defaultMode: "track",
+                topics: { unknown: "off" },
+              },
+            },
+          },
+        }),
+      },
+    );
+    const details = response.details as {
+      notifications?: {
+        effectivePolicy: Record<string, string>;
+        cronBindings: {
+          refresh: { installed: boolean };
+          dailyBrief: { installed: boolean };
+          alerts: { installed: boolean };
+        };
+        webhookSignals24h: Record<string, number>;
+        webhookLastSeenAt: Record<string, string>;
+        webhookSignalsTruncated?: boolean;
+      };
+    };
+
+    expect(details.notifications?.effectivePolicy["brief/daily"]).toBe("cron");
+    expect(details.notifications?.cronBindings.refresh.installed).toBe(true);
+    expect(details.notifications?.cronBindings.dailyBrief.installed).toBe(true);
+    expect(details.notifications?.cronBindings.alerts.installed).toBe(true);
+    expect(details.notifications?.webhookSignals24h["webhook/orders/create"]).toBe(1);
+    expect(details.notifications?.webhookSignals24h["webhook/unknown"]).toBeUndefined();
+    expect(details.notifications?.webhookLastSeenAt["webhook/orders/create"]).toBe(
+      "2026-03-04T12:05:00.000Z",
+    );
+    expect(details.notifications?.webhookSignalsTruncated).toBeUndefined();
+  });
+
+  it("marks webhook signals as truncated when audit query hits limit", async () => {
+    readAuditEventsMock.mockResolvedValue(
+      Array.from({ length: 5000 }, (_, i) => ({
+        ts: `2026-03-04T12:${String(i % 60).padStart(2, "0")}:00.000Z`,
+        kind: "webhook",
+        ok: true,
+        data: { topic: "orders/create", policyTopic: "webhook/orders/create", processed: true },
+      })),
+    );
+
+    const response = await status(
+      { stateDir: "/tmp/test-state" },
+      { pluginConfig: baseConfig() },
+    );
+    const details = response.details as {
+      notifications?: { webhookSignalsTruncated?: boolean; webhookSignals24h: Record<string, number> };
+    };
+
+    expect(details.notifications?.webhookSignalsTruncated).toBe(true);
+    expect(details.notifications?.webhookSignals24h["webhook/orders/create"]).toBe(5000);
+  });
+});

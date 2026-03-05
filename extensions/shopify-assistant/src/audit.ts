@@ -356,7 +356,7 @@ export function createAuditLogger(layout: StorageLayout, storeKey: string) {
     },
 
     async logWebhook(
-      data: { topic: string; shopDomain: string; processed: boolean },
+      data: { topic: string; policyTopic?: string; shopDomain: string; processed: boolean },
       ok: boolean
     ): Promise<void> {
       await appendAuditEvent(layout, {

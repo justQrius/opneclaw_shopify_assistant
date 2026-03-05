@@ -9,6 +9,11 @@ import {
   withLock,
   writeJsonFile,
 } from "./storage.js";
+import {
+  DEFAULT_ALERTS_EVERY_MINUTES,
+  MAX_ALERTS_EVERY_MINUTES,
+  MIN_ALERTS_EVERY_MINUTES,
+} from "./notification-policy.js";
 
 type CronSchedule =
   | { kind: "at"; at: string }
@@ -230,9 +235,9 @@ type CronInstallState = {
 
 export type InstallCronArgs = {
   /** Storage key used for state and to disambiguate job names. */
-  storeKey: string;
+  storeKey?: string;
   /** Chat/peer ID for proactive message delivery (daily brief, alerts, cron results). */
-  chatId: string;
+  chatId?: string;
   /**
    * Optional channel identifier (e.g. "telegram", "discord", "whatsapp").
    * When omitted, OpenClaw routes by peer ID using whichever channel owns it.
@@ -245,8 +250,14 @@ export type InstallCronArgs = {
   refreshEveryHours?: number;
   /** Daily brief local time, HH:MM. Default: 09:00. */
   dailyBriefAtLocalTime?: string;
+  /** Optional policy toggle for daily brief cron. */
+  dailyBriefEnabled?: boolean;
   /** IANA timezone for daily brief cron. Default: UTC. */
   timezone?: string;
+  /** Optional policy toggle for alerts cron. */
+  alertsEnabled?: boolean;
+  /** Optional policy cadence for alerts cron in minutes. Default: 60. */
+  alertsEveryMinutes?: number;
 
   /** Optional gateway overrides (usually not needed for local gateway). */
   gatewayUrl?: string;
@@ -275,12 +286,15 @@ function buildJobNames(storeKey: string) {
   } as const;
 }
 
-function buildJobs(params: {
+export function buildJobs(params: {
   storeKey: string;
   chatId: string;
   channel?: string;
   refreshEveryHours: number;
   dailyBriefAtLocalTime: { hh: number; mm: number };
+  dailyBriefEnabled: boolean;
+  alertsEnabled: boolean;
+  alertsEveryMinutes: number;
   timezone: string;
 }) {
   const names = buildJobNames(params.storeKey);
@@ -310,7 +324,7 @@ function buildJobs(params: {
   const dailyBrief: CronJobCreate = {
     name: names.dailyBrief,
     description: `Shopify assistant: daily brief for ${params.storeKey}.`,
-    enabled: true,
+    enabled: params.dailyBriefEnabled,
     schedule: {
       kind: "cron",
       expr: `${params.dailyBriefAtLocalTime.mm} ${params.dailyBriefAtLocalTime.hh} * * *`,
@@ -329,8 +343,8 @@ function buildJobs(params: {
   const alerts: CronJobCreate = {
     name: names.alerts,
     description: `Shopify assistant: evaluate alerts for ${params.storeKey}.`,
-    enabled: true,
-    schedule: { kind: "every", everyMs: 60 * 60 * 1000 },
+    enabled: params.alertsEnabled,
+    schedule: { kind: "every", everyMs: params.alertsEveryMinutes * 60 * 1000 },
     sessionTarget,
     wakeMode,
     payload: {
@@ -421,12 +435,18 @@ export const installCronTool = {
       stateDir: { type: "string" },
       refreshEveryHours: { type: "number", minimum: 1, maximum: 24 },
       dailyBriefAtLocalTime: { type: "string", description: "HH:MM" },
+      dailyBriefEnabled: { type: "boolean" },
       timezone: { type: "string", description: "IANA timezone, e.g. America/New_York" },
+      alertsEnabled: { type: "boolean" },
+      alertsEveryMinutes: {
+        type: "number",
+        minimum: MIN_ALERTS_EVERY_MINUTES,
+        maximum: MAX_ALERTS_EVERY_MINUTES,
+      },
       gatewayUrl: { type: "string" },
       gatewayToken: { type: "string" },
       timeoutMs: { type: "number", minimum: 1 },
     },
-    required: ["storeKey", "chatId"],
   },
   async execute(_toolCallId: string, args: InstallCronArgs) {
     const storeKey = typeof args.storeKey === "string" ? args.storeKey.trim().toLowerCase() : "";
@@ -470,6 +490,33 @@ export const installCronTool = {
       };
       return { content: [{ type: "text" as const, text: details.error }], details };
     }
+    const dailyBriefEnabled =
+      typeof args.dailyBriefEnabled === "boolean" ? args.dailyBriefEnabled : true;
+    const alertsEnabled = typeof args.alertsEnabled === "boolean" ? args.alertsEnabled : true;
+    const alertsEveryMinutes = (() => {
+      if (args.alertsEveryMinutes === undefined) return DEFAULT_ALERTS_EVERY_MINUTES;
+      if (
+        typeof args.alertsEveryMinutes !== "number" ||
+        !Number.isFinite(args.alertsEveryMinutes) ||
+        Math.floor(args.alertsEveryMinutes) !== args.alertsEveryMinutes
+      ) {
+        return null;
+      }
+      if (
+        args.alertsEveryMinutes < MIN_ALERTS_EVERY_MINUTES ||
+        args.alertsEveryMinutes > MAX_ALERTS_EVERY_MINUTES
+      ) {
+        return null;
+      }
+      return args.alertsEveryMinutes;
+    })();
+    if (alertsEveryMinutes === null) {
+      const details: InstallCronDetails = {
+        ok: false,
+        error: `alertsEveryMinutes must be an integer between ${MIN_ALERTS_EVERY_MINUTES} and ${MAX_ALERTS_EVERY_MINUTES}`,
+      };
+      return { content: [{ type: "text" as const, text: details.error }], details };
+    }
 
     const gateway: GatewayCallOptions = {
       gatewayUrl: typeof args.gatewayUrl === "string" ? args.gatewayUrl : undefined,
@@ -492,6 +539,9 @@ export const installCronTool = {
         channel,
         refreshEveryHours,
         dailyBriefAtLocalTime,
+        dailyBriefEnabled,
+        alertsEnabled,
+        alertsEveryMinutes,
         timezone,
       });
 

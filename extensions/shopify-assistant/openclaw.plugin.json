@@ -130,6 +130,73 @@
             "description": "Alert when inventory drops below this number"
           }
         }
+      },
+      "notifications": {
+        "type": "object",
+        "description": "Optional notification policy overrides for cron and webhook-signal tracking.",
+        "properties": {
+          "topics": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "brief/daily": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["off", "cron"],
+                    "description": "Enable or disable daily brief cron announcements."
+                  },
+                  "atLocalTime": {
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}$",
+                    "description": "Optional HH:MM override for daily brief cron."
+                  }
+                }
+              },
+              "alerts/evaluate": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["off", "cron"],
+                    "description": "Enable or disable alert evaluation cron announcements."
+                  },
+                  "everyMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 720,
+                    "description": "Alert evaluation cadence in minutes."
+                  }
+                }
+              },
+              "webhook": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "defaultMode": {
+                    "type": "string",
+                    "enum": ["off", "track"],
+                    "description": "Default status-tracking mode for webhook topics."
+                  },
+                  "topics": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "orders/create": { "type": "string", "enum": ["off", "track"] },
+                      "orders/updated": { "type": "string", "enum": ["off", "track"] },
+                      "products/update": { "type": "string", "enum": ["off", "track"] },
+                      "app/uninstalled": { "type": "string", "enum": ["off", "track"] },
+                      "unknown": { "type": "string", "enum": ["off", "track"] }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "required": ["storeDomain", "adminApiToken", "delivery", "timezone"]
@@ -202,6 +269,56 @@
     "alerts.lowStockThreshold": {
       "label": "Low Stock Threshold",
       "help": "Alert when inventory drops below this number",
+      "advanced": true
+    },
+    "notifications.topics.brief/daily.mode": {
+      "label": "Daily Brief Mode",
+      "help": "Set daily brief topic mode: cron or off.",
+      "advanced": true
+    },
+    "notifications.topics.brief/daily.atLocalTime": {
+      "label": "Daily Brief Override Time",
+      "help": "Optional HH:MM override for daily brief schedule.",
+      "advanced": true
+    },
+    "notifications.topics.alerts/evaluate.mode": {
+      "label": "Alerts Mode",
+      "help": "Set alert evaluation mode: cron or off.",
+      "advanced": true
+    },
+    "notifications.topics.alerts/evaluate.everyMinutes": {
+      "label": "Alerts Cadence (minutes)",
+      "help": "Alert evaluation cadence in minutes (5 to 720).",
+      "advanced": true
+    },
+    "notifications.topics.webhook.defaultMode": {
+      "label": "Webhook Default Mode",
+      "help": "Default webhook signal visibility in status: track or off.",
+      "advanced": true
+    },
+    "notifications.topics.webhook.topics.orders/create": {
+      "label": "Orders Create Signal Mode",
+      "help": "Track or hide webhook/orders/create in status.",
+      "advanced": true
+    },
+    "notifications.topics.webhook.topics.orders/updated": {
+      "label": "Orders Updated Signal Mode",
+      "help": "Track or hide webhook/orders/updated in status.",
+      "advanced": true
+    },
+    "notifications.topics.webhook.topics.products/update": {
+      "label": "Products Update Signal Mode",
+      "help": "Track or hide webhook/products/update in status.",
+      "advanced": true
+    },
+    "notifications.topics.webhook.topics.app/uninstalled": {
+      "label": "App Uninstalled Signal Mode",
+      "help": "Track or hide webhook/app/uninstalled in status.",
+      "advanced": true
+    },
+    "notifications.topics.webhook.topics.unknown": {
+      "label": "Unknown Webhook Signal Mode",
+      "help": "Track or hide unknown webhook topic signals in status.",
       "advanced": true
     }
   }

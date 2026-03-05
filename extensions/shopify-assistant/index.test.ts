@@ -12,17 +12,31 @@ const stubTool = {
 
 const executeScheduledSyncMock = vi.hoisted(() => vi.fn());
 const setupWebhookSubscriptionsMock = vi.hoisted(() => vi.fn());
+const installCronExecuteMock = vi.hoisted(() => vi.fn());
 
 vi.mock("./src/alerts.js", () => ({ evaluateAlertsTool: { ...stubTool, name: "shopify.evaluateAlerts" } }));
 vi.mock("./src/brief.js", () => ({ dailyBriefTool: { ...stubTool, name: "shopify.dailyBrief" } }));
-vi.mock("./src/cron.js", () => ({ installCronTool: { ...stubTool, name: "shopify.installCron" } }));
+vi.mock("./src/cron.js", () => ({
+  installCronTool: {
+    ...stubTool,
+    name: "shopify.installCron",
+    execute: installCronExecuteMock,
+  },
+}));
 vi.mock("./src/query.js", () => ({ queryTool: { ...stubTool, name: "shopify.query" } }));
 vi.mock("./src/secrets.js", () => ({ resolveSecretRef: vi.fn() }));
 vi.mock("./src/status.js", () => ({ statusTool: { ...stubTool, name: "shopify.status" } }));
 vi.mock("./src/sync.js", () => ({ syncNowTool: { ...stubTool, name: "shopify.syncNow" } }));
 vi.mock("./src/sync-debounced.js", () => ({ executeScheduledSync: executeScheduledSyncMock }));
 vi.mock("./src/webhook-setup.js", () => ({ setupWebhookSubscriptions: setupWebhookSubscriptionsMock }));
-vi.mock("./src/utils.js", () => ({ toSafeErrorMessage: vi.fn((e: unknown) => String(e)) }));
+vi.mock("./src/utils.js", () => ({
+  toSafeErrorMessage: vi.fn((e: unknown) => String(e)),
+  parseLocalTimeHHMM: (value: string) => {
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value).trim());
+    if (!m) return null;
+    return { hh: Number(m[1]), mm: Number(m[2]) };
+  },
+}));
 vi.mock("./src/webhook.js", () => ({ handleShopifyWebhookRequest: vi.fn() }));
 
 const loadPlugin = async () => {
@@ -60,6 +74,11 @@ describe("shopify-assistant plugin", () => {
     vi.clearAllMocks();
     executeScheduledSyncMock.mockReset();
     setupWebhookSubscriptionsMock.mockReset();
+    installCronExecuteMock.mockReset();
+    installCronExecuteMock.mockResolvedValue({
+      content: [{ type: "text", text: "cron installed" }],
+      details: { ok: true },
+    });
   });
 
   describe("plugin registration", () => {
@@ -403,6 +422,94 @@ describe("shopify-assistant plugin", () => {
       expect(result.content?.[0]?.text).toContain("[REDACTED]");
       expect(result.content?.[0]?.text).not.toContain(token);
     });
+
+    it("installCron wrapper derives store, delivery, and policy defaults from config", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const pluginConfig = makeBaseConfig({
+        delivery: { channel: "telegram", to: "12345" },
+        refresh: { everyHours: 4 },
+        notifications: {
+          topics: {
+            "brief/daily": { mode: "off", atLocalTime: "08:30" },
+            "alerts/evaluate": { mode: "cron", everyMinutes: 45 },
+          },
+        },
+      });
+      const mockApi = makeMockApi({
+        pluginConfig,
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      plugin.register(mockApi);
+      const installTool = registeredTools.find((t) => t.name === "shopify.installCron");
+      expect(installTool).toBeDefined();
+      if (!installTool) return;
+
+      await installTool.execute("test-call-id", {});
+
+      expect(installCronExecuteMock).toHaveBeenCalledWith(
+        "test-call-id",
+        expect.objectContaining({
+          storeKey: "test.myshopify.com",
+          chatId: "12345",
+          channel: "telegram",
+          refreshEveryHours: 4,
+          dailyBriefAtLocalTime: "08:30",
+          timezone: "America/New_York",
+          dailyBriefEnabled: false,
+          alertsEnabled: true,
+          alertsEveryMinutes: 45,
+        }),
+      );
+    });
+
+    it("installCron wrapper preserves explicit args over policy-derived defaults", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const pluginConfig = makeBaseConfig({
+        notifications: {
+          topics: {
+            "brief/daily": { mode: "off", atLocalTime: "06:00" },
+            "alerts/evaluate": { mode: "off", everyMinutes: 60 },
+          },
+        },
+      });
+      const mockApi = makeMockApi({
+        pluginConfig,
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      plugin.register(mockApi);
+      const installTool = registeredTools.find((t) => t.name === "shopify.installCron");
+      expect(installTool).toBeDefined();
+      if (!installTool) return;
+
+      await installTool.execute("test-call-id", {
+        storeKey: "override.myshopify.com",
+        chatId: "999",
+        channel: "discord",
+        dailyBriefEnabled: true,
+        alertsEnabled: false,
+        alertsEveryMinutes: 120,
+      });
+
+      expect(installCronExecuteMock).toHaveBeenCalledWith(
+        "test-call-id",
+        expect.objectContaining({
+          storeKey: "override.myshopify.com",
+          chatId: "999",
+          channel: "discord",
+          dailyBriefEnabled: true,
+          alertsEnabled: false,
+          alertsEveryMinutes: 120,
+        }),
+      );
+    });
   });
 
   describe("config validation", () => {
@@ -510,6 +617,52 @@ describe("shopify-assistant plugin", () => {
       }
     });
 
+    it("should reject notifications.alerts/evaluate.everyMinutes out of bounds", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        storeDomain: "test.myshopify.com",
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        delivery: { to: "123" },
+        timezone: "America/New_York",
+        notifications: {
+          topics: {
+            "alerts/evaluate": { mode: "cron", everyMinutes: 3 },
+          },
+        },
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("everyMinutes");
+      }
+    });
+
+    it("should reject unsupported notifications.webhook topic key", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        storeDomain: "test.myshopify.com",
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        delivery: { to: "123" },
+        timezone: "America/New_York",
+        notifications: {
+          topics: {
+            webhook: {
+              topics: { "orders/paid": "track" },
+            },
+          },
+        },
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("notifications.topics.webhook.topics.orders/paid");
+      }
+    });
+
     it("should accept valid config", async () => {
       const module = await import("./index.js");
       const { validateConfig } = module;
@@ -523,6 +676,16 @@ describe("shopify-assistant plugin", () => {
         refresh: { everyHours: 6 },
         brief: { atLocalTime: "09:00" },
         alerts: { enabled: true, lowStockThreshold: 5 },
+        notifications: {
+          topics: {
+            "brief/daily": { mode: "cron", atLocalTime: "08:00" },
+            "alerts/evaluate": { mode: "cron", everyMinutes: 30 },
+            webhook: {
+              defaultMode: "track",
+              topics: { "orders/create": "track", unknown: "off" },
+            },
+          },
+        },
       });
 
       expect(result.ok).toBe(true);

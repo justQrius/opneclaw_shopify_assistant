@@ -188,6 +188,35 @@ This triggers `shopify.installCron` and schedules:
 - Daily briefing at your configured time
 - Hourly alert checks for low stock
 
+### Step 6a: Optional Notification Policy (Phase 1, Cron-Aligned)
+
+You can optionally add `notifications` in plugin config to control cron behavior and webhook-signal visibility in `shopify.status`.
+
+```json
+"notifications": {
+  "topics": {
+    "brief/daily": { "mode": "cron", "atLocalTime": "09:00" },
+    "alerts/evaluate": { "mode": "cron", "everyMinutes": 60 },
+    "webhook": {
+      "defaultMode": "track",
+      "topics": {
+        "orders/create": "track",
+        "orders/updated": "track",
+        "products/update": "track",
+        "app/uninstalled": "track",
+        "unknown": "track"
+      }
+    }
+  }
+}
+```
+
+Notes:
+- `brief/daily` and `alerts/evaluate` support `mode: "cron" | "off"`.
+- `alerts/evaluate.everyMinutes` must be an integer from **5** to **720**.
+- Webhook topics are **track-only** in this phase (`track` or `off`) and do not trigger direct outbound notifications.
+- `shopify.installCron` can be called without explicit `storeKey/chatId`; it derives defaults from plugin config and this policy.
+
 ### Step 6b: Enable Near-Real-Time Webhooks (Optional)
 
 Webhook mode lets Shopify push events to the gateway within seconds, instead of waiting up to `refresh.everyHours` for the next scheduled sync.

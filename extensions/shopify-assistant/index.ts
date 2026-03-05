@@ -1,7 +1,11 @@
 import type { OpenClawPluginApi, SecretRef } from "openclaw/plugin-sdk";
 import { evaluateAlertsTool } from "./src/alerts.js";
 import { dailyBriefTool } from "./src/brief.js";
-import { installCronTool } from "./src/cron.js";
+import { installCronTool, type InstallCronArgs } from "./src/cron.js";
+import {
+  resolveEffectiveNotificationPolicy,
+  type NotificationsConfig,
+} from "./src/notification-policy.js";
 import { queryTool } from "./src/query.js";
 import { resolveSecretRef } from "./src/secrets.js";
 import { statusTool } from "./src/status.js";
@@ -52,6 +56,7 @@ export interface ShopifyConfig {
   refresh?: { everyHours?: number };
   brief?: { atLocalTime?: string };
   alerts?: { enabled?: boolean; lowStockThreshold?: number };
+  notifications?: NotificationsConfig;
 }
 
 export function validateConfig(
@@ -129,6 +134,15 @@ export function validateConfig(
     if (typeof secret.id !== "string" || !secret.id.trim()) {
       return { ok: false, error: "webhooks.secret.id is required" };
     }
+  }
+
+  // Validate notifications policy if provided.
+  const policyValidation = resolveEffectiveNotificationPolicy(c, {
+    defaultBriefAtLocalTime: c.brief?.atLocalTime,
+    legacyAlertsEnabled: typeof c.alerts?.enabled === "boolean" ? c.alerts.enabled : true,
+  });
+  if (!policyValidation.ok) {
+    return { ok: false, error: policyValidation.error };
   }
 
   return { ok: true };
@@ -464,7 +478,87 @@ const plugin = {
         });
       },
     });
-    api.registerTool(installCronTool);
+    api.registerTool({
+      name: installCronTool.name,
+      label: installCronTool.label,
+      description: installCronTool.description,
+      parameters: installCronTool.parameters,
+      async execute(toolCallId: string, rawArgs: unknown) {
+        const args =
+          rawArgs && typeof rawArgs === "object" ? (rawArgs as InstallCronArgs) : ({} as InstallCronArgs);
+
+        const rawConfig = api.pluginConfig as unknown;
+        const validation = validateConfig(rawConfig);
+        if (!validation.ok) {
+          return {
+            content: [{ type: "text" as const, text: `Config error: ${validation.error}` }],
+            details: { ok: false, error: validation.error },
+          };
+        }
+
+        const config = rawConfig as ShopifyConfig;
+        const policyResult = resolveEffectiveNotificationPolicy(config, {
+          defaultBriefAtLocalTime: config.brief?.atLocalTime,
+          legacyAlertsEnabled:
+            typeof config.alerts?.enabled === "boolean" ? config.alerts.enabled : true,
+        });
+        if (!policyResult.ok) {
+          return {
+            content: [{ type: "text" as const, text: `Notification policy error: ${policyResult.error}` }],
+            details: { ok: false, error: policyResult.error },
+          };
+        }
+        const policy = policyResult.policy;
+
+        const resolvedStoreKey =
+          typeof args.storeKey === "string" && args.storeKey.trim()
+            ? args.storeKey.trim().toLowerCase()
+            : config.storeDomain.toLowerCase();
+        const resolvedChatId =
+          typeof args.chatId === "string" && args.chatId.trim()
+            ? args.chatId.trim()
+            : config.delivery.to.trim();
+        const resolvedChannel =
+          typeof args.channel === "string" && args.channel.trim()
+            ? args.channel.trim()
+            : typeof config.delivery.channel === "string" && config.delivery.channel.trim()
+              ? config.delivery.channel.trim()
+              : undefined;
+
+        const mergedArgs: InstallCronArgs = {
+          ...args,
+          storeKey: resolvedStoreKey,
+          chatId: resolvedChatId,
+          channel: resolvedChannel,
+          refreshEveryHours:
+            typeof args.refreshEveryHours === "number"
+              ? args.refreshEveryHours
+              : config.refresh?.everyHours,
+          dailyBriefAtLocalTime:
+            typeof args.dailyBriefAtLocalTime === "string" && args.dailyBriefAtLocalTime.trim()
+              ? args.dailyBriefAtLocalTime.trim()
+              : policy.briefDaily.atLocalTime,
+          timezone:
+            typeof args.timezone === "string" && args.timezone.trim()
+              ? args.timezone.trim()
+              : config.timezone,
+          dailyBriefEnabled:
+            typeof args.dailyBriefEnabled === "boolean"
+              ? args.dailyBriefEnabled
+              : policy.briefDaily.mode === "cron",
+          alertsEnabled:
+            typeof args.alertsEnabled === "boolean"
+              ? args.alertsEnabled
+              : policy.alertsEvaluate.mode === "cron",
+          alertsEveryMinutes:
+            typeof args.alertsEveryMinutes === "number"
+              ? args.alertsEveryMinutes
+              : policy.alertsEvaluate.everyMinutes,
+        };
+
+        return installCronTool.execute(toolCallId, mergedArgs);
+      },
+    });
     api.registerTool({
       name: dailyBriefTool.name,
       label: dailyBriefTool.label,

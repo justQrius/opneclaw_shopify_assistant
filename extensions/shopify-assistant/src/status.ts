@@ -11,6 +11,14 @@ import {
 } from "./utils.js";
 import { createShopifyClient, ShopifyClientError } from "./client.js";
 import { resolveSecretRef } from "./secrets.js";
+import { readAuditEvents } from "./audit.js";
+import {
+  mapShopifyTopicToPolicyTopic,
+  resolveEffectiveNotificationPolicy,
+  webhookModeForTopic,
+  type EffectiveNotificationPolicy,
+  type NotificationsConfig,
+} from "./notification-policy.js";
 import type { InventoryWatchSnapshot, SnapshotMeta, SnapshotsContainer } from "./snapshots.js";
 import { ensureStorageLayout, readJsonFile, resolveStateDir } from "./storage.js";
 
@@ -32,6 +40,7 @@ type ShopifyAssistantConfig = {
   refresh?: { everyHours?: number };
   brief?: { atLocalTime?: string };
   alerts?: { enabled?: boolean; lowStockThreshold?: number };
+  notifications?: NotificationsConfig;
 };
 
 type CronInstallState = {
@@ -64,6 +73,19 @@ type StatusDetails = {
   briefAtLocalTime?: string;
   deliveryChannel?: string;
   deliveryTo?: string;
+  notifications?: {
+    dispatchPrimitive: "cron-announce";
+    deliverySource: "config.delivery";
+    effectivePolicy: Record<string, "off" | "cron" | "track">;
+    cronBindings: {
+      refresh: { installed: boolean; active: true; everyHours: number };
+      dailyBrief: { installed: boolean; active: boolean; atLocalTime: string };
+      alerts: { installed: boolean; active: boolean; everyMinutes: number };
+    };
+    webhookSignals24h: Record<string, number>;
+    webhookLastSeenAt: Record<string, string>;
+    webhookSignalsTruncated?: boolean;
+  };
   error?: string;
 };
 
@@ -71,6 +93,7 @@ const DEFAULT_ADMIN_API_VERSION = "2026-01";
 const DEFAULT_REFRESH_EVERY_HOURS = 6;
 const DEFAULT_DAILY_BRIEF_AT_LOCAL_TIME = "09:00";
 const DEFAULT_LOW_STOCK_THRESHOLD = 5;
+const WEBHOOK_SIGNALS_LIMIT = 5_000;
 
 const META_FILENAME = "meta.json";
 const SNAPSHOT_LATEST_FILENAME = "latest.json";
@@ -89,6 +112,7 @@ function parseConfig(raw: unknown):
       deliveryChannel?: string;
       deliveryTo: string;
       alertsEnabled: boolean;
+      policy: EffectiveNotificationPolicy;
       lowStockThreshold: number;
     }
   | { ok: false; error: string } {
@@ -140,10 +164,19 @@ function parseConfig(raw: unknown):
     return { ok: false, error: "delivery.to is required" };
   }
 
-  const alertsEnabled = (() => {
+  const legacyAlertsEnabled = (() => {
     const v = c.alerts?.enabled;
     return typeof v === "boolean" ? v : true;
   })();
+
+  const policyResult = resolveEffectiveNotificationPolicy(c, {
+    defaultBriefAtLocalTime: briefAtLocalTime,
+    legacyAlertsEnabled,
+  });
+  if (!policyResult.ok) {
+    return { ok: false, error: policyResult.error };
+  }
+  const policy = policyResult.policy;
 
   const lowStockThreshold = (() => {
     const v = c.alerts?.lowStockThreshold;
@@ -162,7 +195,8 @@ function parseConfig(raw: unknown):
     briefAtLocalTime,
     deliveryChannel,
     deliveryTo,
-    alertsEnabled,
+    alertsEnabled: policy.alertsEvaluate.mode === "cron",
+    policy,
     lowStockThreshold,
   };
 }
@@ -270,6 +304,9 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     if (typeof cronRead.state.jobs.dailyBrief === "string" && cronRead.state.jobs.dailyBrief.trim()) cronJobsInstalled.push("daily-brief");
     if (typeof cronRead.state.jobs.alerts === "string" && cronRead.state.jobs.alerts.trim()) cronJobsInstalled.push("alerts");
   }
+  const refreshInstalled = cronJobsInstalled.includes("refresh");
+  const dailyBriefInstalled = cronJobsInstalled.includes("daily-brief");
+  const alertsInstalled = cronJobsInstalled.includes("alerts");
 
   const meta = metaRead.value;
   const lastSyncIso = meta?.lastRefreshAt;
@@ -309,7 +346,50 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
   }
 
   const inventoryWatch = safeArray<InventoryWatchSnapshot>(snapshotsRead.value?.inventoryWatch);
-  const activeLowStockCount = parsed.alertsEnabled && snapshotsAvailable ? countLowStock(inventoryWatch, parsed.lowStockThreshold) : 0;
+  const activeLowStockCount =
+    parsed.alertsEnabled && snapshotsAvailable ? countLowStock(inventoryWatch, parsed.lowStockThreshold) : 0;
+
+  const policy = parsed.policy;
+  const auditWindowEnd = new Date(nowMs);
+  const auditWindowStart = new Date(nowMs - 24 * 60 * 60 * 1000);
+  const webhookEvents = await readAuditEvents(layout, {
+    kind: "webhook",
+    startDate: auditWindowStart,
+    endDate: auditWindowEnd,
+    limit: WEBHOOK_SIGNALS_LIMIT,
+  }).catch(() => [] as Array<{ ts: string; ok: boolean; data: Record<string, unknown> }>);
+
+  const webhookSignals24h: Record<string, number> = {};
+  const webhookLastSeenAt: Record<string, string> = {};
+  for (const event of webhookEvents) {
+    if (!event || event.ok !== true || typeof event.ts !== "string") {
+      continue;
+    }
+    const eventData =
+      event.data && typeof event.data === "object"
+        ? (event.data as Record<string, unknown>)
+        : ({} as Record<string, unknown>);
+    const policyTopic =
+      typeof eventData.policyTopic === "string" && eventData.policyTopic.trim()
+        ? eventData.policyTopic.trim().toLowerCase()
+        : mapShopifyTopicToPolicyTopic(
+            typeof eventData.topic === "string" ? eventData.topic : "",
+          );
+
+    if (webhookModeForTopic(policy, policyTopic) !== "track") {
+      continue;
+    }
+
+    const priorLastSeen = webhookLastSeenAt[policyTopic];
+    if (!priorLastSeen || Date.parse(event.ts) > Date.parse(priorLastSeen)) {
+      webhookLastSeenAt[policyTopic] = event.ts;
+    }
+
+    if (eventData.processed === true) {
+      webhookSignals24h[policyTopic] = (webhookSignals24h[policyTopic] ?? 0) + 1;
+    }
+  }
+  const webhookSignalsTruncated = webhookEvents.length >= WEBHOOK_SIGNALS_LIMIT;
 
   const header = `Shopify Assistant Status — ${parsed.storeDomain}`;
 
@@ -338,11 +418,13 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
       ? `Cron Jobs: ${cronJobsInstalled.length} installed (${cronJobsInstalled.join(", ")})`
       : "Cron Jobs: none installed";
 
-  const dailyBriefTime = `${parsed.briefAtLocalTime} ${parsed.timezone}`;
+  const dailyBriefTime = `${policy.briefDaily.atLocalTime} ${parsed.timezone}`;
   const deliveryChannelText = parsed.deliveryChannel ?? "(default route)";
   const deliveryToText = parsed.deliveryTo || "(not set)";
 
-  const alertEnabledText = parsed.alertsEnabled ? "Yes" : "No";
+  const alertEnabledText = policy.alertsEvaluate.mode === "cron" ? "Yes" : "No";
+  const webhookSignalCount = Object.values(webhookSignals24h).reduce((sum, value) => sum + value, 0);
+  const notificationPolicyLine = `Notification Policy: brief/daily=${policy.briefDaily.mode}, alerts/evaluate=${policy.alertsEvaluate.mode}, webhook=track-only`;
 
   const text = [
     header,
@@ -354,6 +436,8 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     snapshotsLine,
     alertsLine,
     cronLine,
+    notificationPolicyLine,
+    `Webhook Signals (24h, processed): ${webhookSignalCount}${webhookSignalsTruncated ? " (truncated)" : ""}`,
     "",
     "Daily Brief Settings:",
     `- Time: ${dailyBriefTime}`,
@@ -362,6 +446,7 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     "",
     "Alert Settings:",
     `- Enabled: ${alertEnabledText}`,
+    `- Evaluation Cadence: ${policy.alertsEvaluate.everyMinutes} minutes`,
     `- Low Stock Threshold: ${parsed.lowStockThreshold}`,
   ].join("\n");
 
@@ -382,9 +467,34 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     lowStockThreshold: parsed.lowStockThreshold,
     activeLowStockCount: parsed.alertsEnabled && snapshotsAvailable ? activeLowStockCount : undefined,
     timezone: parsed.timezone,
-    briefAtLocalTime: parsed.briefAtLocalTime,
+    briefAtLocalTime: policy.briefDaily.atLocalTime,
     deliveryChannel: parsed.deliveryChannel,
     deliveryTo: parsed.deliveryTo || undefined,
+    notifications: {
+      dispatchPrimitive: policy.dispatchPrimitive,
+      deliverySource: policy.deliverySource,
+      effectivePolicy: policy.effectivePolicy as Record<string, "off" | "cron" | "track">,
+      cronBindings: {
+        refresh: {
+          installed: refreshInstalled,
+          active: true,
+          everyHours: parsed.refreshEveryHours,
+        },
+        dailyBrief: {
+          installed: dailyBriefInstalled,
+          active: policy.briefDaily.mode === "cron",
+          atLocalTime: policy.briefDaily.atLocalTime,
+        },
+        alerts: {
+          installed: alertsInstalled,
+          active: policy.alertsEvaluate.mode === "cron",
+          everyMinutes: policy.alertsEvaluate.everyMinutes,
+        },
+      },
+      webhookSignals24h,
+      webhookLastSeenAt,
+      webhookSignalsTruncated: webhookSignalsTruncated ? true : undefined,
+    },
   };
 
   return { content: [{ type: "text" as const, text }], details };
