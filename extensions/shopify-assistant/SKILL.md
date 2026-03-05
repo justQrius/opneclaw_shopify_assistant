@@ -239,6 +239,47 @@ Safety notes:
 - `confirm: true` on `dryRun`/`report` is ignored with a warning.
 - Last-apply metadata is stored as `notification-policy-last-apply.json` under the plugin state directory.
 
+### Step 6e: Optional Per-Profile Routing + Quiet Hours (WP-009)
+
+You can route proactive notifications to multiple recipients by adding `notifications.routing`:
+
+```json
+"notifications": {
+  "routing": {
+    "profiles": [
+      {
+        "id": "ops-day",
+        "channel": "telegram",
+        "to": "123456",
+        "timezone": "America/New_York",
+        "quietHours": { "startLocalTime": "22:00", "endLocalTime": "07:00" }
+      },
+      {
+        "id": "owner",
+        "channel": "telegram",
+        "to": "654321"
+      }
+    ],
+    "topicRoutes": {
+      "brief/daily": ["ops-day", "owner"],
+      "alerts/evaluate": ["ops-day"]
+    }
+  }
+}
+```
+
+Rules:
+- `profiles` is required and max 25 entries.
+- `topicRoutes` must include both `brief/daily` and `alerts/evaluate`.
+- Route arrays must reference existing profile IDs and cannot contain duplicates.
+- `profiles[].timezone` inherits root `timezone` if omitted.
+- Quiet hours adjust only daily-brief time in this phase; alert suppression is deferred.
+
+Operational notes:
+- When routing is enabled, do not pass explicit `chatId` or `channel` to `shopify.installCron`.
+- Run `shopify.notificationPolicy` (`dryRun` then `apply`) after routing changes.
+- `shopify.status` includes routing summary (`routingProfiles`, `topicRoutes`, `quietHoursAdjustedProfiles`) when active.
+
 ### Step 6b: Enable Near-Real-Time Webhooks (Optional)
 
 Webhook mode lets Shopify push events to the gateway within seconds, instead of waiting up to `refresh.everyHours` for the next scheduled sync.

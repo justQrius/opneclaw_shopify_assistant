@@ -219,6 +219,110 @@ describe("status notifications contract", () => {
     );
   });
 
+  it("includes routing summary fields when notifications.routing is configured", async () => {
+    readJsonFileMock.mockImplementation(async (filePath: string, fallback: unknown) => {
+      if (filePath.endsWith("meta.json")) {
+        return {
+          exists: true,
+          value: {
+            lastRefreshAt: "2026-03-04T00:00:00.000Z",
+            asOf: "2026-03-04T00:00:00.000Z",
+          },
+        };
+      }
+      if (filePath.endsWith("latest.json")) {
+        return { exists: true, value: { inventoryWatch: [] } };
+      }
+      if (filePath.endsWith("cron-state.json")) {
+        return {
+          exists: true,
+          value: {
+            version: 2,
+            jobs: {
+              refresh: "r1",
+              dailyBriefByProfile: { "ops-day": "d1", owner: "d2" },
+              alertsByProfile: { "ops-day": "a1" },
+            },
+          },
+        };
+      }
+      return { exists: false, value: fallback };
+    });
+    readAuditEventsMock.mockResolvedValue([]);
+    readNotificationPolicyLastApplyReportMock.mockResolvedValue({
+      path: "/mock-state/shopify-assistant/test.myshopify.com/notification-policy-last-apply.json",
+      exists: true,
+      report: {
+        version: 2,
+        appliedAt: "2026-03-05T01:23:45.000Z",
+        storeKey: "test.myshopify.com",
+        planFingerprint: "abc",
+        bindings: {
+          refresh: { enabled: true, everyHours: 6 },
+          dailyBriefByProfile: {
+            "ops-day": { enabled: true, atLocalTime: "07:00", timezone: "America/New_York" },
+            owner: { enabled: true, atLocalTime: "09:00", timezone: "America/New_York" },
+          },
+          alertsByProfile: { "ops-day": { enabled: true, everyMinutes: 60 } },
+        },
+        jobIds: {
+          refresh: "r1",
+          dailyBriefByProfile: { "ops-day": "d1", owner: "d2" },
+          alertsByProfile: { "ops-day": "a1" },
+        },
+        changed: true,
+        warnings: [],
+      },
+    });
+
+    const response = await status(
+      { stateDir: "/tmp/test-state" },
+      {
+        pluginConfig: baseConfig({
+          notifications: {
+            topics: {
+              "brief/daily": { mode: "cron", atLocalTime: "06:30" },
+              "alerts/evaluate": { mode: "cron", everyMinutes: 60 },
+            },
+            routing: {
+              profiles: [
+                {
+                  id: "ops-day",
+                  channel: "telegram",
+                  to: "123",
+                  timezone: "America/New_York",
+                  quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+                },
+                { id: "owner", channel: "telegram", to: "456" },
+              ],
+              topicRoutes: {
+                "brief/daily": ["ops-day", "owner"],
+                "alerts/evaluate": ["ops-day"],
+              },
+            },
+          },
+        }),
+      },
+    );
+    const details = response.details as {
+      notifications?: {
+        cronBindings: { dailyBrief: { installed: boolean }; alerts: { installed: boolean } };
+        routingProfiles?: string[];
+        topicRoutes?: { briefDaily: string[]; alertsEvaluate: string[] };
+        quietHoursAdjustedProfiles?: string[];
+      };
+    };
+
+    expect(details.notifications?.cronBindings.dailyBrief.installed).toBe(true);
+    expect(details.notifications?.cronBindings.alerts.installed).toBe(true);
+    expect(details.notifications?.routingProfiles).toEqual(["ops-day", "owner"]);
+    expect(details.notifications?.topicRoutes).toEqual({
+      briefDaily: ["ops-day", "owner"],
+      alertsEvaluate: ["ops-day"],
+    });
+    expect(details.notifications?.quietHoursAdjustedProfiles).toEqual(["ops-day"]);
+  });
+
   it("includes last policy apply metadata when report exists", async () => {
     readAuditEventsMock.mockResolvedValue([]);
     readNotificationPolicyLastApplyReportMock.mockResolvedValue({

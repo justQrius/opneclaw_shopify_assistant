@@ -7,9 +7,9 @@ Only the top item moves to CURRENT.md when consensus is reached.
 
 ## Queue
 
-WP-007 is completed and archived (`.handoff/archive/WP-007-done.md`).
-WP-008 moved to `CURRENT.md` on 2026-03-05T01:32:08Z by owner direction.
+WP-008 is completed and archived (`.handoff/archive/WP-008-done.md`).
+WP-009 moved to `CURRENT.md` on 2026-03-05T02:45:44Z by owner direction.
 
-### WP-009 (placeholder) — Per-User Quiet Hours and Channel Routing Rules
+### WP-010 (placeholder) — Alerts Quiet-Hours Suppression/Queueing
 
-Deferred follow-up after WP-008 operator flow lands.
+Deferred follow-up after WP-009 routing + daily-brief quiet-hours phase lands.

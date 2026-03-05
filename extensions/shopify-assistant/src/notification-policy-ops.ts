@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 
-import type { InstallCronArgs } from "./cron.js";
+import type { InstallCronArgs, InstallCronRoutingConfig } from "./cron.js";
 import {
   DEFAULT_ALERTS_EVERY_MINUTES,
   MAX_ALERTS_EVERY_MINUTES,
+  MAX_ROUTING_PROFILES,
   MIN_ALERTS_EVERY_MINUTES,
   type EffectiveNotificationPolicy,
+  type ResolvedRoutingPolicy,
 } from "./notification-policy.js";
 import {
   ensureStorageLayout,
@@ -30,6 +32,11 @@ export type NotificationPolicyCanonicalBindings = {
   refresh: { enabled: true; everyHours: number };
   dailyBrief: { enabled: boolean; atLocalTime: string; timezone: string };
   alerts: { enabled: boolean; everyMinutes: number };
+  dailyBriefByProfile?: Record<
+    string,
+    { enabled: boolean; atLocalTime: string; timezone: string; adjustedForQuietHours: boolean }
+  >;
+  alertsByProfile?: Record<string, { enabled: boolean; everyMinutes: number }>;
 };
 
 export type NotificationPolicyPlannedCronBindings = {
@@ -52,24 +59,54 @@ export type NotificationPolicyPlannedCronBindings = {
     installed: boolean;
     existingJobId?: string;
   };
+  dailyBriefByProfile?: Record<
+    string,
+    {
+      enabled: boolean;
+      atLocalTime: string;
+      timezone: string;
+      adjustedForQuietHours: boolean;
+      installed: boolean;
+      existingJobId?: string;
+    }
+  >;
+  alertsByProfile?: Record<
+    string,
+    {
+      enabled: boolean;
+      everyMinutes: number;
+      installed: boolean;
+      existingJobId?: string;
+    }
+  >;
 };
 
 export type NotificationPolicyAppliedCronBindings = {
   refresh: { jobId: string; name: string; enabled: true; everyHours: number };
-  dailyBrief: {
+  dailyBrief?: {
     jobId: string;
     name: string;
     enabled: boolean;
     atLocalTime: string;
     timezone: string;
   };
-  alerts: { jobId: string; name: string; enabled: boolean; everyMinutes: number };
+  alerts?: { jobId: string; name: string; enabled: boolean; everyMinutes: number };
+  dailyBriefByProfile?: Record<
+    string,
+    { jobId: string; name: string; enabled: boolean; atLocalTime: string; timezone: string }
+  >;
+  alertsByProfile?: Record<
+    string,
+    { jobId: string; name: string; enabled: boolean; everyMinutes: number }
+  >;
 };
 
 export type NotificationPolicyJobIds = {
   refresh?: string;
   dailyBrief?: string;
   alerts?: string;
+  dailyBriefByProfile?: Record<string, string>;
+  alertsByProfile?: Record<string, string>;
 };
 
 export type NotificationPolicyDriftHint =
@@ -78,16 +115,50 @@ export type NotificationPolicyDriftHint =
   | "cron_state_missing"
   | "cron_job_ids_changed";
 
-export type NotificationPolicyLastApplyReport = {
+export type NotificationPolicyLastApplyReportV1 = {
   version: 1;
   appliedAt: string;
   storeKey: string;
   planFingerprint: string;
-  bindings: NotificationPolicyCanonicalBindings;
-  jobIds: NotificationPolicyJobIds;
+  bindings: {
+    refresh: { enabled: true; everyHours: number };
+    dailyBrief: { enabled: boolean; atLocalTime: string; timezone: string };
+    alerts: { enabled: boolean; everyMinutes: number };
+  };
+  jobIds: {
+    refresh?: string;
+    dailyBrief?: string;
+    alerts?: string;
+  };
   changed: boolean;
   warnings: string[];
 };
+
+export type NotificationPolicyLastApplyReportV2 = {
+  version: 2;
+  appliedAt: string;
+  storeKey: string;
+  planFingerprint: string;
+  bindings: {
+    refresh: { enabled: true; everyHours: number };
+    dailyBriefByProfile: Record<
+      string,
+      { enabled: boolean; atLocalTime: string; timezone: string }
+    >;
+    alertsByProfile: Record<string, { enabled: boolean; everyMinutes: number }>;
+  };
+  jobIds: {
+    refresh?: string;
+    dailyBriefByProfile: Record<string, string>;
+    alertsByProfile: Record<string, string>;
+  };
+  changed: boolean;
+  warnings: string[];
+};
+
+export type NotificationPolicyLastApplyReport =
+  | NotificationPolicyLastApplyReportV1
+  | NotificationPolicyLastApplyReportV2;
 
 export type NotificationPolicyPlan = {
   dispatchPrimitive: "cron-announce";
@@ -98,6 +169,11 @@ export type NotificationPolicyPlan = {
     channel?: string;
     timezone: string;
   };
+  routing?: {
+    profiles: ResolvedRoutingPolicy["profiles"];
+    topicRoutes: { briefDaily: string[]; alertsEvaluate: string[] };
+    quietHoursAdjustedProfiles: string[];
+  };
   plannedCronBindings: NotificationPolicyPlannedCronBindings;
   canonicalBindings: NotificationPolicyCanonicalBindings;
   planFingerprint: string;
@@ -106,6 +182,7 @@ export type NotificationPolicyPlan = {
   installArgs: InstallCronArgs;
   currentCronJobIds: NotificationPolicyJobIds;
   cronStateMissing: boolean;
+  warnings: string[];
 };
 
 export type NotificationPolicyConfigInput = {
@@ -115,14 +192,52 @@ export type NotificationPolicyConfigInput = {
   refresh?: { everyHours?: number };
 };
 
-type CronInstallStateLike = {
-  version?: unknown;
-  jobs?: {
+type CronInstallStateV1Like = {
+  version: 1;
+  jobs: {
     refresh?: unknown;
     dailyBrief?: unknown;
     alerts?: unknown;
   };
 };
+
+type CronInstallStateV2Like = {
+  version: 2;
+  jobs: {
+    refresh?: unknown;
+    dailyBriefByProfile?: unknown;
+    alertsByProfile?: unknown;
+  };
+};
+
+function sortedRecord(input: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(input).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+function normalizeStringRecord(input: unknown): Record<string, string> {
+  if (!input || typeof input !== "object") return {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (typeof value === "string" && value.trim()) {
+      out[key] = value;
+    }
+  }
+  return sortedRecord(out);
+}
+
+function cloneJobIds(jobIds: NotificationPolicyJobIds): NotificationPolicyJobIds {
+  return {
+    refresh: jobIds.refresh,
+    dailyBrief: jobIds.dailyBrief,
+    alerts: jobIds.alerts,
+    dailyBriefByProfile: jobIds.dailyBriefByProfile
+      ? sortedRecord(jobIds.dailyBriefByProfile)
+      : undefined,
+    alertsByProfile: jobIds.alertsByProfile
+      ? sortedRecord(jobIds.alertsByProfile)
+      : undefined,
+  };
+}
 
 export function resolveInstallCronArgsFromConfig(
   rawArgs: InstallCronArgs,
@@ -145,7 +260,7 @@ export function resolveInstallCronArgsFromConfig(
         ? config.delivery.channel.trim()
         : undefined;
 
-  return {
+  const merged: InstallCronArgs = {
     ...args,
     storeKey: resolvedStoreKey,
     chatId: resolvedChatId,
@@ -175,6 +290,35 @@ export function resolveInstallCronArgsFromConfig(
         ? args.alertsEveryMinutes
         : policy.alertsEvaluate.everyMinutes,
   };
+
+  if (policy.routing) {
+    const routingProfiles = policy.routing.profiles.map((profile) => {
+      const timing = policy.routing?.dailyBriefTimingByProfile[profile.id];
+      return {
+        id: profile.id,
+        channel: profile.channel,
+        to: profile.to,
+        timezone: profile.timezone,
+        dailyBriefAtLocalTime: timing?.effectiveAtLocalTime ?? policy.briefDaily.atLocalTime,
+        dailyBriefEnabled: policy.briefDaily.mode === "cron",
+        alertsEnabled: policy.alertsEvaluate.mode === "cron",
+        alertsEveryMinutes: policy.alertsEvaluate.everyMinutes,
+        quietHoursAdjusted: timing?.adjustedForQuietHours ?? false,
+      };
+    });
+
+    merged.routing = {
+      profiles: routingProfiles,
+      topicRoutes: {
+        briefDaily: [...policy.routing.topicRoutes["brief/daily"]],
+        alertsEvaluate: [...policy.routing.topicRoutes["alerts/evaluate"]],
+      },
+    };
+  } else {
+    merged.routing = undefined;
+  }
+
+  return merged;
 }
 
 type NormalizePlanArgsResult =
@@ -185,8 +329,93 @@ type NormalizePlanArgsResult =
       channel?: string;
       timezone: string;
       bindings: NotificationPolicyCanonicalBindings;
+      routing?: InstallCronRoutingConfig;
     }
   | { ok: false; error: string };
+
+function normalizeRoutingFromArgs(
+  routing: InstallCronArgs["routing"],
+): { ok: true; value: InstallCronRoutingConfig } | { ok: false; error: string } {
+  if (!routing) {
+    return { ok: false, error: "routing not configured" };
+  }
+  if (!Array.isArray(routing.profiles) || routing.profiles.length === 0) {
+    return { ok: false, error: "routing.profiles must be a non-empty array" };
+  }
+  if (routing.profiles.length > MAX_ROUTING_PROFILES) {
+    return {
+      ok: false,
+      error: `routing.profiles cannot exceed ${MAX_ROUTING_PROFILES} entries`,
+    };
+  }
+  const topicRoutes = routing.topicRoutes;
+  if (!topicRoutes || !Array.isArray(topicRoutes.briefDaily) || !Array.isArray(topicRoutes.alertsEvaluate)) {
+    return { ok: false, error: "routing.topicRoutes.briefDaily and routing.topicRoutes.alertsEvaluate are required" };
+  }
+
+  const profileIds = new Set<string>();
+  const profiles = [...routing.profiles].sort((a, b) => a.id.localeCompare(b.id));
+  for (const profile of profiles) {
+    if (!profile.id || !profile.id.trim()) {
+      return { ok: false, error: "routing profile id is required" };
+    }
+    if (profileIds.has(profile.id)) {
+      return { ok: false, error: `routing duplicate profile id: ${profile.id}` };
+    }
+    profileIds.add(profile.id);
+    if (!profile.to || !profile.to.trim()) {
+      return { ok: false, error: `routing profile ${profile.id} requires non-empty to` };
+    }
+    if (!isValidTimezone(profile.timezone)) {
+      return { ok: false, error: `routing profile ${profile.id} has invalid timezone` };
+    }
+    if (!parseLocalTimeHHMM(profile.dailyBriefAtLocalTime)) {
+      return { ok: false, error: `routing profile ${profile.id} has invalid dailyBriefAtLocalTime` };
+    }
+    if (
+      !Number.isFinite(profile.alertsEveryMinutes) ||
+      Math.floor(profile.alertsEveryMinutes) !== profile.alertsEveryMinutes ||
+      profile.alertsEveryMinutes < MIN_ALERTS_EVERY_MINUTES ||
+      profile.alertsEveryMinutes > MAX_ALERTS_EVERY_MINUTES
+    ) {
+      return {
+        ok: false,
+        error: `routing profile ${profile.id} alertsEveryMinutes must be ${MIN_ALERTS_EVERY_MINUTES}-${MAX_ALERTS_EVERY_MINUTES}`,
+      };
+    }
+  }
+
+  for (const profileId of topicRoutes.briefDaily) {
+    if (!profileIds.has(profileId)) {
+      return { ok: false, error: `routing.topicRoutes.briefDaily references unknown profile: ${profileId}` };
+    }
+  }
+  if (new Set(topicRoutes.briefDaily).size !== topicRoutes.briefDaily.length) {
+    return { ok: false, error: "routing.topicRoutes.briefDaily cannot contain duplicate profile ids" };
+  }
+  for (const profileId of topicRoutes.alertsEvaluate) {
+    if (!profileIds.has(profileId)) {
+      return {
+        ok: false,
+        error: `routing.topicRoutes.alertsEvaluate references unknown profile: ${profileId}`,
+      };
+    }
+  }
+  if (new Set(topicRoutes.alertsEvaluate).size !== topicRoutes.alertsEvaluate.length) {
+    return { ok: false, error: "routing.topicRoutes.alertsEvaluate cannot contain duplicate profile ids" };
+  }
+
+  return {
+    ok: true,
+    value: {
+      profiles,
+      topicRoutes: {
+        briefDaily: [...topicRoutes.briefDaily],
+        alertsEvaluate: [...topicRoutes.alertsEvaluate],
+      },
+    },
+  };
+}
 
 function normalizePlanArgs(args: InstallCronArgs): NormalizePlanArgsResult {
   const storeKey = typeof args.storeKey === "string" ? args.storeKey.trim().toLowerCase() : "";
@@ -248,21 +477,55 @@ function normalizePlanArgs(args: InstallCronArgs): NormalizePlanArgsResult {
     };
   }
 
+  const routing = normalizeRoutingFromArgs(args.routing);
+
+  const bindings: NotificationPolicyCanonicalBindings = {
+    refresh: { enabled: true, everyHours: refreshEveryHours },
+    dailyBrief: {
+      enabled: dailyBriefEnabled,
+      atLocalTime: dailyBriefAtLocalTimeRaw,
+      timezone,
+    },
+    alerts: { enabled: alertsEnabled, everyMinutes: alertsEveryMinutes },
+  };
+
+  if (routing.ok) {
+    const briefByProfile: Record<
+      string,
+      { enabled: boolean; atLocalTime: string; timezone: string; adjustedForQuietHours: boolean }
+    > = {};
+    const alertsByProfile: Record<string, { enabled: boolean; everyMinutes: number }> = {};
+    const profileById = new Map(
+      routing.value.profiles.map((profile) => [profile.id, profile] as const),
+    );
+    for (const profileId of routing.value.topicRoutes.briefDaily) {
+      const profile = profileById.get(profileId) as InstallCronRoutingProfile;
+      briefByProfile[profile.id] = {
+        enabled: profile.dailyBriefEnabled,
+        atLocalTime: profile.dailyBriefAtLocalTime,
+        timezone: profile.timezone,
+        adjustedForQuietHours: profile.quietHoursAdjusted === true,
+      };
+    }
+    for (const profileId of routing.value.topicRoutes.alertsEvaluate) {
+      const profile = profileById.get(profileId) as InstallCronRoutingProfile;
+      alertsByProfile[profile.id] = {
+        enabled: profile.alertsEnabled,
+        everyMinutes: profile.alertsEveryMinutes,
+      };
+    }
+    bindings.dailyBriefByProfile = briefByProfile;
+    bindings.alertsByProfile = alertsByProfile;
+  }
+
   return {
     ok: true,
     storeKey,
     chatId,
     channel,
     timezone,
-    bindings: {
-      refresh: { enabled: true, everyHours: refreshEveryHours },
-      dailyBrief: {
-        enabled: dailyBriefEnabled,
-        atLocalTime: dailyBriefAtLocalTimeRaw,
-        timezone,
-      },
-      alerts: { enabled: alertsEnabled, everyMinutes: alertsEveryMinutes },
-    },
+    bindings,
+    routing: routing.ok ? routing.value : undefined,
   };
 }
 
@@ -297,39 +560,59 @@ function normalizeEffectivePolicy(
   return normalized;
 }
 
+function parseCronState(value: unknown):
+  | {
+      missing: false;
+      version: 1 | 2;
+      jobIds: NotificationPolicyJobIds;
+    }
+  | { missing: true; version: null; jobIds: NotificationPolicyJobIds } {
+  if (!value || typeof value !== "object") {
+    return { missing: true, version: null, jobIds: {} };
+  }
+  const raw = value as Record<string, unknown>;
+  if (raw.version === 1) {
+    const state = raw as unknown as CronInstallStateV1Like;
+    return {
+      missing: false,
+      version: 1,
+      jobIds: {
+        refresh: typeof state.jobs.refresh === "string" ? state.jobs.refresh : undefined,
+        dailyBrief: typeof state.jobs.dailyBrief === "string" ? state.jobs.dailyBrief : undefined,
+        alerts: typeof state.jobs.alerts === "string" ? state.jobs.alerts : undefined,
+      },
+    };
+  }
+  if (raw.version === 2) {
+    const state = raw as unknown as CronInstallStateV2Like;
+    return {
+      missing: false,
+      version: 2,
+      jobIds: {
+        refresh: typeof state.jobs.refresh === "string" ? state.jobs.refresh : undefined,
+        dailyBriefByProfile: normalizeStringRecord(state.jobs.dailyBriefByProfile),
+        alertsByProfile: normalizeStringRecord(state.jobs.alertsByProfile),
+      },
+    };
+  }
+  return { missing: true, version: null, jobIds: {} };
+}
+
 async function readCurrentCronState(layoutBaseDir: string): Promise<{
   missing: boolean;
+  version: 1 | 2 | null;
   jobIds: NotificationPolicyJobIds;
 }> {
   for (const filename of CRON_STATE_FILENAMES) {
     const filePath = path.join(layoutBaseDir, filename);
-    const read = await readJsonFile<CronInstallStateLike | null>(filePath, null).catch(() => ({
-      value: null as CronInstallStateLike | null,
+    const read = await readJsonFile<unknown>(filePath, null).catch(() => ({
+      value: null as unknown,
       exists: false,
     }));
     if (!read.exists) continue;
-
-    const value = read.value;
-    if (!value || typeof value !== "object") {
-      return { missing: true, jobIds: {} };
-    }
-    const jobs = value.jobs;
-    if (!jobs || typeof jobs !== "object") {
-      return { missing: true, jobIds: {} };
-    }
-    const normalizeId = (jobId: unknown): string | undefined => {
-      return typeof jobId === "string" && jobId.trim() ? jobId : undefined;
-    };
-    return {
-      missing: false,
-      jobIds: {
-        refresh: normalizeId(jobs.refresh),
-        dailyBrief: normalizeId(jobs.dailyBrief),
-        alerts: normalizeId(jobs.alerts),
-      },
-    };
+    return parseCronState(read.value);
   }
-  return { missing: true, jobIds: {} };
+  return { missing: true, version: null, jobIds: {} };
 }
 
 export async function createNotificationPolicyPlan(params: {
@@ -372,9 +655,71 @@ export async function createNotificationPolicyPlan(params: {
     },
   };
 
+  if (normalized.bindings.dailyBriefByProfile) {
+    plannedCronBindings.dailyBriefByProfile = {};
+    for (const [profileId, binding] of Object.entries(normalized.bindings.dailyBriefByProfile)) {
+      plannedCronBindings.dailyBriefByProfile[profileId] = {
+        ...binding,
+        installed:
+          typeof cronState.jobIds.dailyBriefByProfile?.[profileId] === "string",
+        existingJobId: cronState.jobIds.dailyBriefByProfile?.[profileId],
+      };
+    }
+  }
+
+  if (normalized.bindings.alertsByProfile) {
+    plannedCronBindings.alertsByProfile = {};
+    for (const [profileId, binding] of Object.entries(normalized.bindings.alertsByProfile)) {
+      plannedCronBindings.alertsByProfile[profileId] = {
+        ...binding,
+        installed:
+          typeof cronState.jobIds.alertsByProfile?.[profileId] === "string",
+        existingJobId: cronState.jobIds.alertsByProfile?.[profileId],
+      };
+    }
+  }
+
   const effectivePolicy = normalizeEffectivePolicy(
     params.policy.effectivePolicy as Record<string, "off" | "cron" | "track">,
   );
+
+  const routingFingerprintInput = params.policy.routing
+    ? {
+        profiles: params.policy.routing.profiles.map((profile) => ({
+          id: profile.id,
+          channel: profile.channel,
+          to: profile.to,
+          timezone: profile.timezone,
+          quietHours: profile.quietHours
+            ? {
+                startLocalTime: profile.quietHours.startLocalTime,
+                endLocalTime: profile.quietHours.endLocalTime,
+              }
+            : undefined,
+        })),
+        topicRoutes: {
+          briefDaily: [...params.policy.routing.topicRoutes["brief/daily"]],
+          alertsEvaluate: [...params.policy.routing.topicRoutes["alerts/evaluate"]],
+        },
+        dailyBriefTimingByProfile: Object.fromEntries(
+          Object.entries(params.policy.routing.dailyBriefTimingByProfile)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([profileId, timing]) => [
+              profileId,
+              {
+                baseAtLocalTime: timing.baseAtLocalTime,
+                effectiveAtLocalTime: timing.effectiveAtLocalTime,
+                adjustedForQuietHours: timing.adjustedForQuietHours,
+              },
+            ]),
+        ),
+        alertsCadenceByProfile: Object.fromEntries(
+          Object.entries(normalized.bindings.alertsByProfile ?? {})
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([profileId, binding]) => [profileId, binding.everyMinutes]),
+        ),
+      }
+    : undefined;
 
   const planFingerprint = sha256Hex(
     stableSerialize({
@@ -386,8 +731,29 @@ export async function createNotificationPolicyPlan(params: {
         timezone: normalized.timezone,
       },
       plannedBindings: normalized.bindings,
+      routing: routingFingerprintInput,
     }),
   );
+
+  const installArgs: InstallCronArgs = {
+    ...resolvedArgs,
+    storeKey: normalized.storeKey,
+    chatId: normalized.chatId,
+    channel: normalized.channel,
+    timezone: normalized.timezone,
+    routing: normalized.routing,
+  };
+
+  const warnings = params.policy.routing
+    ? params.policy.routing.quietHoursAdjustedProfiles
+        .map((profileId) => {
+          const timing = params.policy.routing?.dailyBriefTimingByProfile[profileId];
+          return timing
+            ? `daily brief for profile "${profileId}" adjusted from ${timing.baseAtLocalTime} to ${timing.effectiveAtLocalTime} due to quiet hours`
+            : "";
+        })
+        .filter((line): line is string => Boolean(line))
+    : [];
 
   return {
     ok: true,
@@ -400,20 +766,25 @@ export async function createNotificationPolicyPlan(params: {
         channel: normalized.channel,
         timezone: normalized.timezone,
       },
+      routing: params.policy.routing
+        ? {
+            profiles: params.policy.routing.profiles,
+            topicRoutes: {
+              briefDaily: [...params.policy.routing.topicRoutes["brief/daily"]],
+              alertsEvaluate: [...params.policy.routing.topicRoutes["alerts/evaluate"]],
+            },
+            quietHoursAdjustedProfiles: [...params.policy.routing.quietHoursAdjustedProfiles],
+          }
+        : undefined,
       plannedCronBindings,
       canonicalBindings: normalized.bindings,
       planFingerprint,
       stateDir,
       layoutBaseDir: layout.baseDir,
-      installArgs: {
-        ...resolvedArgs,
-        storeKey: normalized.storeKey,
-        chatId: normalized.chatId,
-        channel: normalized.channel,
-        timezone: normalized.timezone,
-      },
-      currentCronJobIds: cronState.jobIds,
+      installArgs,
+      currentCronJobIds: cloneJobIds(cronState.jobIds),
       cronStateMissing: cronState.missing,
+      warnings,
     },
   };
 }
@@ -421,61 +792,103 @@ export async function createNotificationPolicyPlan(params: {
 function normalizeReport(input: unknown): NotificationPolicyLastApplyReport | null {
   if (!input || typeof input !== "object") return null;
   const report = input as Record<string, unknown>;
-  if (report.version !== 1) return null;
-  if (typeof report.appliedAt !== "string" || !report.appliedAt.trim()) return null;
-  if (typeof report.storeKey !== "string" || !report.storeKey.trim()) return null;
-  if (typeof report.planFingerprint !== "string" || !report.planFingerprint.trim()) return null;
-  if (typeof report.changed !== "boolean") return null;
-  if (!Array.isArray(report.warnings)) return null;
+  if (report.version === 1) {
+    const bindings = report.bindings as Record<string, unknown> | undefined;
+    const jobIds = report.jobIds as Record<string, unknown> | undefined;
+    if (!bindings || !jobIds) return null;
+    const refresh = bindings.refresh as Record<string, unknown> | undefined;
+    const dailyBrief = bindings.dailyBrief as Record<string, unknown> | undefined;
+    const alerts = bindings.alerts as Record<string, unknown> | undefined;
+    if (!refresh || !dailyBrief || !alerts) return null;
 
-  const bindings = report.bindings;
-  if (!bindings || typeof bindings !== "object") return null;
-  const b = bindings as Record<string, unknown>;
-  const refresh = b.refresh as Record<string, unknown> | undefined;
-  const dailyBrief = b.dailyBrief as Record<string, unknown> | undefined;
-  const alerts = b.alerts as Record<string, unknown> | undefined;
-  if (!refresh || !dailyBrief || !alerts) return null;
-  if (refresh.enabled !== true || typeof refresh.everyHours !== "number") return null;
-  if (
-    typeof dailyBrief.enabled !== "boolean" ||
-    typeof dailyBrief.atLocalTime !== "string" ||
-    typeof dailyBrief.timezone !== "string"
-  ) {
-    return null;
+    return {
+      version: 1,
+      appliedAt: String(report.appliedAt ?? ""),
+      storeKey: String(report.storeKey ?? ""),
+      planFingerprint: String(report.planFingerprint ?? ""),
+      bindings: {
+        refresh: { enabled: true, everyHours: Number(refresh.everyHours) },
+        dailyBrief: {
+          enabled: Boolean(dailyBrief.enabled),
+          atLocalTime: String(dailyBrief.atLocalTime),
+          timezone: String(dailyBrief.timezone),
+        },
+        alerts: {
+          enabled: Boolean(alerts.enabled),
+          everyMinutes: Number(alerts.everyMinutes),
+        },
+      },
+      jobIds: {
+        refresh: typeof jobIds.refresh === "string" ? jobIds.refresh : undefined,
+        dailyBrief: typeof jobIds.dailyBrief === "string" ? jobIds.dailyBrief : undefined,
+        alerts: typeof jobIds.alerts === "string" ? jobIds.alerts : undefined,
+      },
+      changed: report.changed === true,
+      warnings: Array.isArray(report.warnings)
+        ? report.warnings.filter((w): w is string => typeof w === "string")
+        : [],
+    };
   }
-  if (typeof alerts.enabled !== "boolean" || typeof alerts.everyMinutes !== "number") return null;
 
-  const jobIds = report.jobIds;
-  if (!jobIds || typeof jobIds !== "object") return null;
-  const j = jobIds as Record<string, unknown>;
-  const parseId = (value: unknown): string | undefined =>
-    typeof value === "string" && value.trim() ? value : undefined;
+  if (report.version === 2) {
+    const bindings = report.bindings as Record<string, unknown> | undefined;
+    const jobIds = report.jobIds as Record<string, unknown> | undefined;
+    if (!bindings || !jobIds) return null;
+    const refresh = bindings.refresh as Record<string, unknown> | undefined;
+    if (!refresh) return null;
 
-  return {
-    version: 1,
-    appliedAt: report.appliedAt,
-    storeKey: report.storeKey,
-    planFingerprint: report.planFingerprint,
-    bindings: {
-      refresh: { enabled: true, everyHours: Number(refresh.everyHours) },
-      dailyBrief: {
-        enabled: Boolean(dailyBrief.enabled),
-        atLocalTime: String(dailyBrief.atLocalTime),
-        timezone: String(dailyBrief.timezone),
+    return {
+      version: 2,
+      appliedAt: String(report.appliedAt ?? ""),
+      storeKey: String(report.storeKey ?? ""),
+      planFingerprint: String(report.planFingerprint ?? ""),
+      bindings: {
+        refresh: { enabled: true, everyHours: Number(refresh.everyHours) },
+        dailyBriefByProfile: Object.fromEntries(
+          Object.entries(
+            (bindings.dailyBriefByProfile as Record<string, unknown>) ?? {},
+          )
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([profileId, raw]) => {
+              const value = (raw ?? {}) as Record<string, unknown>;
+              return [
+                profileId,
+                {
+                  enabled: Boolean(value.enabled),
+                  atLocalTime: String(value.atLocalTime ?? ""),
+                  timezone: String(value.timezone ?? ""),
+                },
+              ];
+            }),
+        ),
+        alertsByProfile: Object.fromEntries(
+          Object.entries((bindings.alertsByProfile as Record<string, unknown>) ?? {})
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([profileId, raw]) => {
+              const value = (raw ?? {}) as Record<string, unknown>;
+              return [
+                profileId,
+                {
+                  enabled: Boolean(value.enabled),
+                  everyMinutes: Number(value.everyMinutes),
+                },
+              ];
+            }),
+        ),
       },
-      alerts: {
-        enabled: Boolean(alerts.enabled),
-        everyMinutes: Number(alerts.everyMinutes),
+      jobIds: {
+        refresh: typeof jobIds.refresh === "string" ? jobIds.refresh : undefined,
+        dailyBriefByProfile: normalizeStringRecord(jobIds.dailyBriefByProfile),
+        alertsByProfile: normalizeStringRecord(jobIds.alertsByProfile),
       },
-    },
-    jobIds: {
-      refresh: parseId(j.refresh),
-      dailyBrief: parseId(j.dailyBrief),
-      alerts: parseId(j.alerts),
-    },
-    changed: report.changed,
-    warnings: report.warnings.filter((value): value is string => typeof value === "string"),
-  };
+      changed: report.changed === true,
+      warnings: Array.isArray(report.warnings)
+        ? report.warnings.filter((w): w is string => typeof w === "string")
+        : [],
+    };
+  }
+
+  return null;
 }
 
 export async function readNotificationPolicyLastApplyReport(
@@ -514,22 +927,67 @@ export async function writeNotificationPolicyLastApplyReport(params: {
   return { path: reportPath };
 }
 
+function sameStringRecord(a: Record<string, string> | undefined, b: Record<string, string> | undefined): boolean {
+  const left = sortedRecord(a ?? {});
+  const right = sortedRecord(b ?? {});
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (const key of leftKeys) {
+    if (left[key] !== right[key]) return false;
+  }
+  return true;
+}
+
 function sameJobIds(a: NotificationPolicyJobIds, b: NotificationPolicyJobIds): boolean {
   return (
     (a.refresh ?? "") === (b.refresh ?? "") &&
     (a.dailyBrief ?? "") === (b.dailyBrief ?? "") &&
-    (a.alerts ?? "") === (b.alerts ?? "")
+    (a.alerts ?? "") === (b.alerts ?? "") &&
+    sameStringRecord(a.dailyBriefByProfile, b.dailyBriefByProfile) &&
+    sameStringRecord(a.alertsByProfile, b.alertsByProfile)
   );
+}
+
+function sameRoutedJobIds(a: NotificationPolicyJobIds, b: NotificationPolicyJobIds): boolean {
+  return (
+    (a.refresh ?? "") === (b.refresh ?? "") &&
+    sameStringRecord(a.dailyBriefByProfile, b.dailyBriefByProfile) &&
+    sameStringRecord(a.alertsByProfile, b.alertsByProfile)
+  );
+}
+
+function reportJobIds(report: NotificationPolicyLastApplyReport): NotificationPolicyJobIds {
+  if (report.version === 2) {
+    return {
+      refresh: report.jobIds.refresh,
+      dailyBriefByProfile: sortedRecord(report.jobIds.dailyBriefByProfile),
+      alertsByProfile: sortedRecord(report.jobIds.alertsByProfile),
+    };
+  }
+  return {
+    refresh: report.jobIds.refresh,
+    dailyBrief: report.jobIds.dailyBrief,
+    alerts: report.jobIds.alerts,
+  };
 }
 
 export function computeNotificationPolicyApplyChanged(params: {
   previous: NotificationPolicyLastApplyReport | null;
   planFingerprint: string;
   appliedJobIds: NotificationPolicyJobIds;
+  routed: boolean;
 }): boolean {
   if (!params.previous) return true;
   if (params.previous.planFingerprint !== params.planFingerprint) return true;
-  if (!sameJobIds(params.previous.jobIds, params.appliedJobIds)) return true;
+  if (params.routed && params.previous.version !== 2) return true;
+  if (
+    params.routed
+      ? !sameRoutedJobIds(reportJobIds(params.previous), params.appliedJobIds)
+      : !sameJobIds(reportJobIds(params.previous), params.appliedJobIds)
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -538,6 +996,7 @@ export function computeNotificationPolicyDriftHints(params: {
   currentPlanFingerprint: string;
   currentCronJobIds: NotificationPolicyJobIds;
   cronStateMissing: boolean;
+  routed: boolean;
 }): NotificationPolicyDriftHint[] {
   const hints: NotificationPolicyDriftHint[] = [];
   if (!params.lastApply) {
@@ -555,7 +1014,9 @@ export function computeNotificationPolicyDriftHints(params: {
   if (
     params.lastApply &&
     !params.cronStateMissing &&
-    !sameJobIds(params.lastApply.jobIds, params.currentCronJobIds)
+    (params.routed
+      ? !sameRoutedJobIds(reportJobIds(params.lastApply), params.currentCronJobIds)
+      : !sameJobIds(reportJobIds(params.lastApply), params.currentCronJobIds))
   ) {
     hints.push("cron_job_ids_changed");
   }
@@ -581,51 +1042,150 @@ export function extractAppliedCronBindings(params: {
     return { ok: false, error: "Install cron response is missing jobs details" };
   }
 
-  const byKind = new Map<string, { id: string; name: string }>();
+  let refresh: { id: string; name: string } | undefined;
+  let legacyDailyBrief: { id: string; name: string } | undefined;
+  let legacyAlerts: { id: string; name: string } | undefined;
+  const dailyBriefByProfile: Record<string, { id: string; name: string }> = {};
+  const alertsByProfile: Record<string, { id: string; name: string }> = {};
+
   for (const job of jobs) {
     if (!job || typeof job !== "object") continue;
     const entry = job as Record<string, unknown>;
     const kind = typeof entry.kind === "string" ? entry.kind : "";
     const id = typeof entry.id === "string" ? entry.id : "";
     const name = typeof entry.name === "string" ? entry.name : "";
+    const profileId = typeof entry.profileId === "string" ? entry.profileId : undefined;
     if (!kind || !id || !name) continue;
-    byKind.set(kind, { id, name });
+
+    if (kind === "refresh") {
+      refresh = { id, name };
+      continue;
+    }
+    if (kind === "dailyBrief") {
+      if (profileId) {
+        dailyBriefByProfile[profileId] = { id, name };
+      } else {
+        legacyDailyBrief = { id, name };
+      }
+      continue;
+    }
+    if (kind === "alerts") {
+      if (profileId) {
+        alertsByProfile[profileId] = { id, name };
+      } else {
+        legacyAlerts = { id, name };
+      }
+    }
   }
 
-  const refresh = byKind.get("refresh");
-  const dailyBrief = byKind.get("dailyBrief");
-  const alerts = byKind.get("alerts");
-  if (!refresh || !dailyBrief || !alerts) {
-    return { ok: false, error: "Install cron response did not include refresh/dailyBrief/alerts jobs" };
+  if (!refresh) {
+    return { ok: false, error: "Install cron response did not include refresh job" };
+  }
+
+  const routedDailyExpected = params.canonicalBindings.dailyBriefByProfile
+    ? Object.keys(params.canonicalBindings.dailyBriefByProfile).sort()
+    : [];
+  const routedAlertsExpected = params.canonicalBindings.alertsByProfile
+    ? Object.keys(params.canonicalBindings.alertsByProfile).sort()
+    : [];
+  const routedMode = routedDailyExpected.length > 0 || routedAlertsExpected.length > 0;
+
+  const applied: NotificationPolicyAppliedCronBindings = {
+    refresh: {
+      jobId: refresh.id,
+      name: refresh.name,
+      enabled: true,
+      everyHours: params.canonicalBindings.refresh.everyHours,
+    },
+  };
+
+  const jobIds: NotificationPolicyJobIds = {
+    refresh: refresh.id,
+  };
+
+  if (routedMode) {
+    for (const profileId of routedDailyExpected) {
+      if (!dailyBriefByProfile[profileId]) {
+        return {
+          ok: false,
+          error: `Install cron response missing routed dailyBrief job for profile ${profileId}`,
+        };
+      }
+    }
+    for (const profileId of routedAlertsExpected) {
+      if (!alertsByProfile[profileId]) {
+        return {
+          ok: false,
+          error: `Install cron response missing routed alerts job for profile ${profileId}`,
+        };
+      }
+    }
+
+    applied.dailyBriefByProfile = {};
+    for (const profileId of routedDailyExpected) {
+      const binding = params.canonicalBindings.dailyBriefByProfile?.[profileId] as {
+        enabled: boolean;
+        atLocalTime: string;
+        timezone: string;
+      };
+      const job = dailyBriefByProfile[profileId] as { id: string; name: string };
+      applied.dailyBriefByProfile[profileId] = {
+        jobId: job.id,
+        name: job.name,
+        enabled: binding.enabled,
+        atLocalTime: binding.atLocalTime,
+        timezone: binding.timezone,
+      };
+    }
+    jobIds.dailyBriefByProfile = sortedRecord(
+      Object.fromEntries(
+        routedDailyExpected.map((profileId) => [profileId, dailyBriefByProfile[profileId]!.id]),
+      ),
+    );
+
+    applied.alertsByProfile = {};
+    for (const profileId of routedAlertsExpected) {
+      const binding = params.canonicalBindings.alertsByProfile?.[profileId] as {
+        enabled: boolean;
+        everyMinutes: number;
+      };
+      const job = alertsByProfile[profileId] as { id: string; name: string };
+      applied.alertsByProfile[profileId] = {
+        jobId: job.id,
+        name: job.name,
+        enabled: binding.enabled,
+        everyMinutes: binding.everyMinutes,
+      };
+    }
+    jobIds.alertsByProfile = sortedRecord(
+      Object.fromEntries(
+        routedAlertsExpected.map((profileId) => [profileId, alertsByProfile[profileId]!.id]),
+      ),
+    );
+  } else {
+    if (!legacyDailyBrief || !legacyAlerts) {
+      return { ok: false, error: "Install cron response did not include required dailyBrief/alerts jobs" };
+    }
+    applied.dailyBrief = {
+      jobId: legacyDailyBrief.id,
+      name: legacyDailyBrief.name,
+      enabled: params.canonicalBindings.dailyBrief.enabled,
+      atLocalTime: params.canonicalBindings.dailyBrief.atLocalTime,
+      timezone: params.canonicalBindings.dailyBrief.timezone,
+    };
+    applied.alerts = {
+      jobId: legacyAlerts.id,
+      name: legacyAlerts.name,
+      enabled: params.canonicalBindings.alerts.enabled,
+      everyMinutes: params.canonicalBindings.alerts.everyMinutes,
+    };
+    jobIds.dailyBrief = legacyDailyBrief.id;
+    jobIds.alerts = legacyAlerts.id;
   }
 
   return {
     ok: true,
-    appliedCronBindings: {
-      refresh: {
-        jobId: refresh.id,
-        name: refresh.name,
-        enabled: true,
-        everyHours: params.canonicalBindings.refresh.everyHours,
-      },
-      dailyBrief: {
-        jobId: dailyBrief.id,
-        name: dailyBrief.name,
-        enabled: params.canonicalBindings.dailyBrief.enabled,
-        atLocalTime: params.canonicalBindings.dailyBrief.atLocalTime,
-        timezone: params.canonicalBindings.dailyBrief.timezone,
-      },
-      alerts: {
-        jobId: alerts.id,
-        name: alerts.name,
-        enabled: params.canonicalBindings.alerts.enabled,
-        everyMinutes: params.canonicalBindings.alerts.everyMinutes,
-      },
-    },
-    jobIds: {
-      refresh: refresh.id,
-      dailyBrief: dailyBrief.id,
-      alerts: alerts.id,
-    },
+    appliedCronBindings: applied,
+    jobIds,
   };
 }

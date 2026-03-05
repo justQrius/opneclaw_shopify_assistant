@@ -195,6 +195,77 @@
                 }
               }
             }
+          },
+          "routing": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["profiles", "topicRoutes"],
+            "properties": {
+              "profiles": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 25,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id", "to"],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-_]{1,31}$",
+                      "description": "Routing profile id."
+                    },
+                    "channel": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Delivery channel for this profile (optional)."
+                    },
+                    "to": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Chat/peer ID for this profile."
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Optional IANA timezone; inherits root timezone when omitted."
+                    },
+                    "quietHours": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["startLocalTime", "endLocalTime"],
+                      "properties": {
+                        "startLocalTime": {
+                          "type": "string",
+                          "pattern": "^\\d{2}:\\d{2}$"
+                        },
+                        "endLocalTime": {
+                          "type": "string",
+                          "pattern": "^\\d{2}:\\d{2}$"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "topicRoutes": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["brief/daily", "alerts/evaluate"],
+                "properties": {
+                  "brief/daily": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string", "minLength": 1 }
+                  },
+                  "alerts/evaluate": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -319,6 +390,31 @@
     "notifications.topics.webhook.topics.unknown": {
       "label": "Unknown Webhook Signal Mode",
       "help": "Track or hide unknown webhook topic signals in status.",
+      "advanced": true
+    },
+    "notifications.routing.profiles": {
+      "label": "Routing Profiles",
+      "help": "Per-profile delivery targets for routed daily brief and alerts.",
+      "advanced": true
+    },
+    "notifications.routing.topicRoutes.brief/daily": {
+      "label": "Daily Brief Route Profiles",
+      "help": "Ordered profile IDs that should receive brief/daily notifications.",
+      "advanced": true
+    },
+    "notifications.routing.topicRoutes.alerts/evaluate": {
+      "label": "Alerts Route Profiles",
+      "help": "Ordered profile IDs that should receive alerts/evaluate notifications.",
+      "advanced": true
+    },
+    "notifications.routing.profiles[].quietHours.startLocalTime": {
+      "label": "Quiet Hours Start",
+      "help": "Quiet-hours start in profile local time (HH:MM).",
+      "advanced": true
+    },
+    "notifications.routing.profiles[].quietHours.endLocalTime": {
+      "label": "Quiet Hours End",
+      "help": "Quiet-hours end in profile local time (HH:MM).",
       "advanced": true
     }
   }

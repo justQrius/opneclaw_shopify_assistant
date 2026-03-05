@@ -11,6 +11,9 @@ export const WEBHOOK_SUBTOPIC_KEYS = [
   "unknown",
 ] as const;
 
+export const MAX_ROUTING_PROFILES = 25;
+export const ROUTING_PROFILE_ID_PATTERN = /^[a-z0-9][a-z0-9-_]{1,31}$/;
+
 export type WebhookSubtopicKey = (typeof WEBHOOK_SUBTOPIC_KEYS)[number];
 export type WebhookPolicyTopic =
   | "webhook/orders/create"
@@ -18,6 +21,25 @@ export type WebhookPolicyTopic =
   | "webhook/products/update"
   | "webhook/app/uninstalled"
   | "webhook/unknown";
+
+export type NotificationsRoutingProfileConfig = {
+  id?: string;
+  channel?: string;
+  to?: string;
+  timezone?: string;
+  quietHours?: {
+    startLocalTime?: string;
+    endLocalTime?: string;
+  };
+};
+
+export type NotificationsRoutingConfig = {
+  profiles?: NotificationsRoutingProfileConfig[];
+  topicRoutes?: {
+    "brief/daily"?: string[];
+    "alerts/evaluate"?: string[];
+  };
+};
 
 export type NotificationsConfig = {
   topics?: {
@@ -34,6 +56,37 @@ export type NotificationsConfig = {
       topics?: Partial<Record<WebhookSubtopicKey, NotificationTrackMode>>;
     };
   };
+  routing?: NotificationsRoutingConfig;
+};
+
+export type ResolvedRoutingProfile = {
+  id: string;
+  channel?: string;
+  to: string;
+  timezone: string;
+  quietHours?: {
+    startLocalTime: string;
+    endLocalTime: string;
+  };
+};
+
+export type ResolvedTopicRoutes = {
+  "brief/daily": string[];
+  "alerts/evaluate": string[];
+};
+
+export type ResolvedRoutingPolicy = {
+  profiles: ResolvedRoutingProfile[];
+  topicRoutes: ResolvedTopicRoutes;
+  dailyBriefTimingByProfile: Record<
+    string,
+    {
+      baseAtLocalTime: string;
+      effectiveAtLocalTime: string;
+      adjustedForQuietHours: boolean;
+    }
+  >;
+  quietHoursAdjustedProfiles: string[];
 };
 
 export type EffectiveNotificationPolicy = {
@@ -52,6 +105,7 @@ export type EffectiveNotificationPolicy = {
     defaultMode: NotificationTrackMode;
     topics: Record<WebhookSubtopicKey, NotificationTrackMode>;
   };
+  routing?: ResolvedRoutingPolicy;
 };
 
 export type PolicyOptions = {
@@ -138,6 +192,76 @@ function resolveWebhookTopicModes(params: {
   return resolved;
 }
 
+function assertValidTimezone(value: string, fieldPath: string): string {
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: value }).format();
+    return value;
+  } catch {
+    throw new Error(`${fieldPath} must be a valid IANA timezone`);
+  }
+}
+
+function toMinutes(localTime: string): number {
+  const parsed = parseLocalTimeHHMM(localTime);
+  if (!parsed) {
+    throw new Error(`Invalid local time: ${localTime}`);
+  }
+  return parsed.hh * 60 + parsed.mm;
+}
+
+function minutesToLocalTime(minutes: number): string {
+  const normalized = ((minutes % 1440) + 1440) % 1440;
+  const hh = Math.floor(normalized / 60)
+    .toString()
+    .padStart(2, "0");
+  const mm = Math.floor(normalized % 60)
+    .toString()
+    .padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+export function isLocalTimeInQuietWindow(params: {
+  localTime: string;
+  startLocalTime: string;
+  endLocalTime: string;
+}): boolean {
+  const t = toMinutes(params.localTime);
+  const start = toMinutes(params.startLocalTime);
+  const end = toMinutes(params.endLocalTime);
+
+  if (start === end) {
+    return false;
+  }
+  if (start < end) {
+    return t >= start && t < end;
+  }
+  return t >= start || t < end;
+}
+
+export function adjustDailyBriefForQuietHours(params: {
+  baseAtLocalTime: string;
+  quietHours?: { startLocalTime: string; endLocalTime: string };
+}): { effectiveAtLocalTime: string; adjustedForQuietHours: boolean } {
+  if (!params.quietHours) {
+    return { effectiveAtLocalTime: params.baseAtLocalTime, adjustedForQuietHours: false };
+  }
+
+  const insideQuietHours = isLocalTimeInQuietWindow({
+    localTime: params.baseAtLocalTime,
+    startLocalTime: params.quietHours.startLocalTime,
+    endLocalTime: params.quietHours.endLocalTime,
+  });
+
+  if (!insideQuietHours) {
+    return { effectiveAtLocalTime: params.baseAtLocalTime, adjustedForQuietHours: false };
+  }
+
+  return {
+    effectiveAtLocalTime: minutesToLocalTime(toMinutes(params.quietHours.endLocalTime)),
+    adjustedForQuietHours: true,
+  };
+}
+
 export function normalizeShopifyTopicHeader(rawTopic: string): string {
   return (typeof rawTopic === "string" ? rawTopic : "").trim().toLowerCase();
 }
@@ -185,6 +309,164 @@ export function webhookModeForTopic(
   return policy.webhook.topics[subtopic];
 }
 
+function resolveRoutingPolicy(params: {
+  rootConfig: Record<string, unknown>;
+  notifications: Record<string, unknown>;
+  briefAtLocalTime: string;
+}): ResolvedRoutingPolicy | undefined {
+  const routingRaw = params.notifications.routing;
+  if (routingRaw === undefined) return undefined;
+
+  const routing = parseStrictObject(routingRaw, "notifications.routing", [
+    "profiles",
+    "topicRoutes",
+  ]);
+
+  const profilesRaw = routing.profiles;
+  if (!Array.isArray(profilesRaw) || profilesRaw.length === 0) {
+    throw new Error("notifications.routing.profiles must be a non-empty array");
+  }
+  if (profilesRaw.length > MAX_ROUTING_PROFILES) {
+    throw new Error(`notifications.routing.profiles cannot exceed ${MAX_ROUTING_PROFILES} entries`);
+  }
+
+  const rootTimezoneRaw = params.rootConfig.timezone;
+  const rootTimezone =
+    typeof rootTimezoneRaw === "string" && rootTimezoneRaw.trim()
+      ? assertValidTimezone(rootTimezoneRaw.trim(), "timezone")
+      : "";
+
+  const seenIds = new Set<string>();
+  const profiles: ResolvedRoutingProfile[] = [];
+  for (let i = 0; i < profilesRaw.length; i += 1) {
+    const fieldPath = `notifications.routing.profiles[${i}]`;
+    const profile = parseStrictObject(profilesRaw[i], fieldPath, [
+      "id",
+      "channel",
+      "to",
+      "timezone",
+      "quietHours",
+    ]);
+
+    const idRaw = typeof profile.id === "string" ? profile.id.trim() : "";
+    if (!idRaw || !ROUTING_PROFILE_ID_PATTERN.test(idRaw)) {
+      throw new Error(`${fieldPath}.id must match ^[a-z0-9][a-z0-9-_]{1,31}$`);
+    }
+    if (seenIds.has(idRaw)) {
+      throw new Error(`notifications.routing.profiles duplicate id: ${idRaw}`);
+    }
+    seenIds.add(idRaw);
+
+    const to = typeof profile.to === "string" ? profile.to.trim() : "";
+    if (!to) {
+      throw new Error(`${fieldPath}.to is required`);
+    }
+
+    const channelRaw = typeof profile.channel === "string" ? profile.channel.trim() : "";
+    const channel = channelRaw || undefined;
+
+    const timezoneRaw = typeof profile.timezone === "string" ? profile.timezone.trim() : "";
+    const timezoneSource = timezoneRaw || rootTimezone;
+    if (!timezoneSource) {
+      throw new Error(`${fieldPath}.timezone is required when root timezone is unavailable`);
+    }
+    const timezone = assertValidTimezone(timezoneSource, `${fieldPath}.timezone`);
+
+    let quietHours: { startLocalTime: string; endLocalTime: string } | undefined;
+    if (profile.quietHours !== undefined) {
+      const q = parseStrictObject(profile.quietHours, `${fieldPath}.quietHours`, [
+        "startLocalTime",
+        "endLocalTime",
+      ]);
+      const start = typeof q.startLocalTime === "string" ? q.startLocalTime.trim() : "";
+      const end = typeof q.endLocalTime === "string" ? q.endLocalTime.trim() : "";
+      if (!start || !parseLocalTimeHHMM(start)) {
+        throw new Error(`${fieldPath}.quietHours.startLocalTime must be HH:MM`);
+      }
+      if (!end || !parseLocalTimeHHMM(end)) {
+        throw new Error(`${fieldPath}.quietHours.endLocalTime must be HH:MM`);
+      }
+      if (start === end) {
+        throw new Error(`${fieldPath}.quietHours start and end cannot be equal`);
+      }
+      quietHours = { startLocalTime: start, endLocalTime: end };
+    }
+
+    profiles.push({ id: idRaw, channel, to, timezone, quietHours });
+  }
+
+  const topicRoutesRaw = routing.topicRoutes;
+  const topicRoutes = parseStrictObject(topicRoutesRaw, "notifications.routing.topicRoutes", [
+    "brief/daily",
+    "alerts/evaluate",
+  ]);
+
+  const parseRouteList = (key: "brief/daily" | "alerts/evaluate"): string[] => {
+    if (!(key in topicRoutes)) {
+      throw new Error(`notifications.routing.topicRoutes.${key} is required`);
+    }
+    const raw = topicRoutes[key];
+    if (!Array.isArray(raw) || raw.length === 0) {
+      throw new Error(`notifications.routing.topicRoutes.${key} must be a non-empty array`);
+    }
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (let i = 0; i < raw.length; i += 1) {
+      const value = typeof raw[i] === "string" ? raw[i].trim() : "";
+      if (!value) {
+        throw new Error(`notifications.routing.topicRoutes.${key}[${i}] must be a profile id`);
+      }
+      if (!seenIds.has(value)) {
+        throw new Error(`notifications.routing.topicRoutes.${key}[${i}] references unknown profile id: ${value}`);
+      }
+      if (seen.has(value)) {
+        throw new Error(`notifications.routing.topicRoutes.${key} contains duplicate profile id: ${value}`);
+      }
+      seen.add(value);
+      list.push(value);
+    }
+    return list;
+  };
+
+  const resolvedTopicRoutes: ResolvedTopicRoutes = {
+    "brief/daily": parseRouteList("brief/daily"),
+    "alerts/evaluate": parseRouteList("alerts/evaluate"),
+  };
+
+  const profilesSorted = [...profiles].sort((a, b) => a.id.localeCompare(b.id));
+  const dailyBriefTimingByProfile: Record<
+    string,
+    {
+      baseAtLocalTime: string;
+      effectiveAtLocalTime: string;
+      adjustedForQuietHours: boolean;
+    }
+  > = {};
+  const quietHoursAdjustedProfiles: string[] = [];
+
+  for (const profile of profilesSorted) {
+    const adjusted = adjustDailyBriefForQuietHours({
+      baseAtLocalTime: params.briefAtLocalTime,
+      quietHours: profile.quietHours,
+    });
+    dailyBriefTimingByProfile[profile.id] = {
+      baseAtLocalTime: params.briefAtLocalTime,
+      effectiveAtLocalTime: adjusted.effectiveAtLocalTime,
+      adjustedForQuietHours: adjusted.adjustedForQuietHours,
+    };
+    if (adjusted.adjustedForQuietHours) {
+      quietHoursAdjustedProfiles.push(profile.id);
+    }
+  }
+
+  return {
+    profiles: profilesSorted,
+    topicRoutes: resolvedTopicRoutes,
+    dailyBriefTimingByProfile,
+    quietHoursAdjustedProfiles,
+  };
+}
+
 export function resolveEffectiveNotificationPolicy(
   rawConfig: unknown,
   options: PolicyOptions = {},
@@ -202,10 +484,15 @@ export function resolveEffectiveNotificationPolicy(
     let webhookDefaultMode: NotificationTrackMode = "track";
     const explicitWebhookModes: Partial<Record<WebhookSubtopicKey, NotificationTrackMode>> = {};
 
+    let resolvedRouting: ResolvedRoutingPolicy | undefined;
+
     const rootConfig = isPlainObject(rawConfig) ? rawConfig : {};
     const notificationsRaw = rootConfig.notifications;
     if (notificationsRaw !== undefined) {
-      const notifications = parseStrictObject(notificationsRaw, "notifications", ["topics"]);
+      const notifications = parseStrictObject(notificationsRaw, "notifications", [
+        "topics",
+        "routing",
+      ]);
       const topicsRaw = notifications.topics;
 
       if (topicsRaw !== undefined) {
@@ -274,6 +561,12 @@ export function resolveEffectiveNotificationPolicy(
           }
         }
       }
+
+      resolvedRouting = resolveRoutingPolicy({
+        rootConfig,
+        notifications,
+        briefAtLocalTime,
+      });
     }
 
     if (!legacyAlertsEnabled) {
@@ -311,6 +604,7 @@ export function resolveEffectiveNotificationPolicy(
           defaultMode: webhookDefaultMode,
           topics: webhookTopics,
         },
+        routing: resolvedRouting,
       },
     };
   } catch (error) {

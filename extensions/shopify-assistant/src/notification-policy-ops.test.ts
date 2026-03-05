@@ -22,6 +22,7 @@ import {
   computeNotificationPolicyApplyChanged,
   computeNotificationPolicyDriftHints,
   createNotificationPolicyPlan,
+  extractAppliedCronBindings,
   readNotificationPolicyLastApplyReport,
   resolveInstallCronArgsFromConfig,
   writeNotificationPolicyLastApplyReport,
@@ -44,6 +45,46 @@ function buildPolicy() {
         topics: {
           "brief/daily": { mode: "cron", atLocalTime: "08:30" },
           "alerts/evaluate": { mode: "cron", everyMinutes: 45 },
+        },
+      },
+    },
+    {
+      defaultBriefAtLocalTime: "09:00",
+      legacyAlertsEnabled: true,
+    },
+  );
+  if (!result.ok) throw new Error(result.error);
+  return result.policy;
+}
+
+function buildRoutingPolicy() {
+  const result = resolveEffectiveNotificationPolicy(
+    {
+      timezone: "America/New_York",
+      notifications: {
+        topics: {
+          "brief/daily": { mode: "cron", atLocalTime: "06:30" },
+          "alerts/evaluate": { mode: "cron", everyMinutes: 30 },
+        },
+        routing: {
+          profiles: [
+            {
+              id: "ops-day",
+              channel: "telegram",
+              to: "111",
+              timezone: "America/New_York",
+              quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+            },
+            {
+              id: "owner",
+              channel: "telegram",
+              to: "222",
+            },
+          ],
+          topicRoutes: {
+            "brief/daily": ["ops-day", "owner"],
+            "alerts/evaluate": ["ops-day"],
+          },
         },
       },
     },
@@ -95,6 +136,18 @@ describe("notification-policy-ops", () => {
     expect(merged.alertsEveryMinutes).toBe(45);
   });
 
+  it("resolves routed install args when routing is enabled", () => {
+    const policy = buildRoutingPolicy();
+    const merged = resolveInstallCronArgsFromConfig({}, baseConfig(), policy);
+
+    expect(merged.routing?.profiles.map((profile) => profile.id)).toEqual(["ops-day", "owner"]);
+    expect(merged.routing?.profiles.find((profile) => profile.id === "ops-day")?.dailyBriefAtLocalTime).toBe("07:00");
+    expect(merged.routing?.topicRoutes).toEqual({
+      briefDaily: ["ops-day", "owner"],
+      alertsEvaluate: ["ops-day"],
+    });
+  });
+
   it("builds deterministic plan with existing cron job IDs", async () => {
     const policy = buildPolicy();
     readJsonFileMock.mockImplementation(async (filePath: string, fallback: unknown) => {
@@ -139,6 +192,53 @@ describe("notification-policy-ops", () => {
     expect(first.plan.cronStateMissing).toBe(false);
   });
 
+  it("includes routing metadata and quiet-hours warnings in plan output", async () => {
+    const policy = buildRoutingPolicy();
+    readJsonFileMock.mockImplementation(async (filePath: string, fallback: unknown) => {
+      if (filePath.endsWith("cron-state.json")) {
+        return {
+          exists: true,
+          value: {
+            version: 2,
+            jobs: {
+              refresh: "r1",
+              dailyBriefByProfile: { "ops-day": "d1", owner: "d2" },
+              alertsByProfile: { "ops-day": "a1" },
+            },
+          },
+        };
+      }
+      return { exists: false, value: fallback };
+    });
+
+    const result = await createNotificationPolicyPlan({
+      config: baseConfig(),
+      policy,
+      installArgs: { stateDir: "/tmp/a" },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.plan.routing).toEqual(
+      expect.objectContaining({
+        topicRoutes: {
+          briefDaily: ["ops-day", "owner"],
+          alertsEvaluate: ["ops-day"],
+        },
+        quietHoursAdjustedProfiles: ["ops-day"],
+      }),
+    );
+    expect(result.plan.plannedCronBindings.dailyBriefByProfile?.["ops-day"]).toEqual(
+      expect.objectContaining({
+        installed: true,
+        existingJobId: "d1",
+      }),
+    );
+    expect(result.plan.warnings).toEqual([
+      'daily brief for profile "ops-day" adjusted from 06:30 to 07:00 due to quiet hours',
+    ]);
+  });
+
   it("fails planning on invalid alerts cadence", async () => {
     const policy = buildPolicy();
     const result = await createNotificationPolicyPlan({
@@ -158,6 +258,7 @@ describe("notification-policy-ops", () => {
         previous: null,
         planFingerprint: "abc",
         appliedJobIds: { refresh: "1", dailyBrief: "2", alerts: "3" },
+        routed: false,
       }),
     ).toBe(true);
 
@@ -179,8 +280,37 @@ describe("notification-policy-ops", () => {
         },
         planFingerprint: "abc",
         appliedJobIds: { refresh: "1", dailyBrief: "2", alerts: "3" },
+        routed: false,
       }),
     ).toBe(false);
+  });
+
+  it("marks routed apply as changed when previous report is v1", () => {
+    expect(
+      computeNotificationPolicyApplyChanged({
+        previous: {
+          version: 1,
+          appliedAt: "2026-03-05T00:00:00.000Z",
+          storeKey: "test.myshopify.com",
+          planFingerprint: "same",
+          bindings: {
+            refresh: { enabled: true, everyHours: 6 },
+            dailyBrief: { enabled: true, atLocalTime: "09:00", timezone: "America/New_York" },
+            alerts: { enabled: true, everyMinutes: 60 },
+          },
+          jobIds: { refresh: "r1", dailyBrief: "d1", alerts: "a1" },
+          changed: false,
+          warnings: [],
+        },
+        planFingerprint: "same",
+        appliedJobIds: {
+          refresh: "r1",
+          dailyBriefByProfile: { "ops-day": "d1" },
+          alertsByProfile: { "ops-day": "a1" },
+        },
+        routed: true,
+      }),
+    ).toBe(true);
   });
 
   it("computes drift hints from report/config/cron state", () => {
@@ -189,6 +319,7 @@ describe("notification-policy-ops", () => {
       currentPlanFingerprint: "abc",
       currentCronJobIds: {},
       cronStateMissing: true,
+      routed: false,
     });
     expect(noPrior).toEqual(["no_prior_apply", "cron_state_missing"]);
 
@@ -210,8 +341,97 @@ describe("notification-policy-ops", () => {
       currentPlanFingerprint: "new",
       currentCronJobIds: { refresh: "a", dailyBrief: "b", alerts: "DIFF" },
       cronStateMissing: false,
+      routed: false,
     });
     expect(withPrior).toEqual(["config_changed_since_last_apply", "cron_job_ids_changed"]);
+  });
+
+  it("extracts routed cron bindings from install details using kind/profileId mapping", () => {
+    const extracted = extractAppliedCronBindings({
+      installDetails: {
+        ok: true,
+        jobs: [
+          { kind: "refresh", id: "r1", name: "shopify-assistant:test.myshopify.com:refresh" },
+          {
+            kind: "dailyBrief",
+            profileId: "ops-day",
+            id: "d1",
+            name: "shopify-assistant:test.myshopify.com:daily-brief:ops-day",
+          },
+          {
+            kind: "dailyBrief",
+            profileId: "owner",
+            id: "d2",
+            name: "shopify-assistant:test.myshopify.com:daily-brief:owner",
+          },
+          {
+            kind: "alerts",
+            profileId: "ops-day",
+            id: "a1",
+            name: "shopify-assistant:test.myshopify.com:alerts:ops-day",
+          },
+        ],
+      },
+      canonicalBindings: {
+        refresh: { enabled: true, everyHours: 6 },
+        dailyBrief: { enabled: true, atLocalTime: "09:00", timezone: "America/New_York" },
+        alerts: { enabled: true, everyMinutes: 60 },
+        dailyBriefByProfile: {
+          "ops-day": {
+            enabled: true,
+            atLocalTime: "07:00",
+            timezone: "America/New_York",
+            adjustedForQuietHours: true,
+          },
+          owner: {
+            enabled: true,
+            atLocalTime: "09:00",
+            timezone: "America/New_York",
+            adjustedForQuietHours: false,
+          },
+        },
+        alertsByProfile: {
+          "ops-day": { enabled: true, everyMinutes: 60 },
+        },
+      },
+    });
+
+    expect(extracted.ok).toBe(true);
+    if (!extracted.ok) return;
+    expect(extracted.appliedCronBindings.dailyBrief).toBeUndefined();
+    expect(extracted.appliedCronBindings.alerts).toBeUndefined();
+    expect(extracted.appliedCronBindings.dailyBriefByProfile).toEqual({
+      "ops-day": {
+        jobId: "d1",
+        name: "shopify-assistant:test.myshopify.com:daily-brief:ops-day",
+        enabled: true,
+        atLocalTime: "07:00",
+        timezone: "America/New_York",
+      },
+      owner: {
+        jobId: "d2",
+        name: "shopify-assistant:test.myshopify.com:daily-brief:owner",
+        enabled: true,
+        atLocalTime: "09:00",
+        timezone: "America/New_York",
+      },
+    });
+    expect(extracted.appliedCronBindings.alertsByProfile).toEqual({
+      "ops-day": {
+        jobId: "a1",
+        name: "shopify-assistant:test.myshopify.com:alerts:ops-day",
+        enabled: true,
+        everyMinutes: 60,
+      },
+    });
+    expect(extracted.jobIds).toEqual({
+      refresh: "r1",
+      dailyBriefByProfile: {
+        "ops-day": "d1",
+        owner: "d2",
+      },
+      alertsByProfile: { "ops-day": "a1" },
+    });
   });
 
   it("reads and writes last-apply report with lock-safe path", async () => {
@@ -263,5 +483,47 @@ describe("notification-policy-ops", () => {
     expect(withLockMock).toHaveBeenCalledTimes(1);
     expect(writeJsonFileMock).toHaveBeenCalledTimes(1);
     expect(writeJsonFileMock.mock.calls[0]?.[0]).toContain("notification-policy-last-apply.json");
+  });
+
+  it("reads version 2 last-apply report payloads", async () => {
+    readJsonFileMock.mockImplementation(async (filePath: string, fallback: unknown) => {
+      if (filePath.endsWith("notification-policy-last-apply.json")) {
+        return {
+          exists: true,
+          value: {
+            version: 2,
+            appliedAt: "2026-03-05T02:00:00.000Z",
+            storeKey: "test.myshopify.com",
+            planFingerprint: "fp2",
+            bindings: {
+              refresh: { enabled: true, everyHours: 4 },
+              dailyBriefByProfile: {
+                "ops-day": { enabled: true, atLocalTime: "07:00", timezone: "America/New_York" },
+              },
+              alertsByProfile: {
+                "ops-day": { enabled: true, everyMinutes: 30 },
+              },
+            },
+            jobIds: {
+              refresh: "r1",
+              dailyBriefByProfile: { "ops-day": "d1" },
+              alertsByProfile: { "ops-day": "a1" },
+            },
+            changed: true,
+            warnings: ["quiet-hours adjusted"],
+          },
+        };
+      }
+      return { exists: false, value: fallback };
+    });
+
+    const read = await readNotificationPolicyLastApplyReport("test.myshopify.com", "/tmp/test");
+    expect(read.exists).toBe(true);
+    expect(read.report?.version).toBe(2);
+    if (!read.report || read.report.version !== 2) return;
+    expect(read.report.jobIds.dailyBriefByProfile).toEqual({ "ops-day": "d1" });
+    expect(read.report.bindings.alertsByProfile).toEqual({
+      "ops-day": { enabled: true, everyMinutes: 30 },
+    });
   });
 });

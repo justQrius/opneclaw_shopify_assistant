@@ -1,10 +1,10 @@
 # Current Work Packet
 
-## WP-008 — Notification Policy Operator Flow (Dry-Run, Apply, Report)
+## WP-009 — Per-User Quiet Hours and Channel Routing Rules (Cron-Aligned)
 
-**Status:** done
-**Gate:** G2 (operator UX + user-facing behavior)
-**Drafted:** 2026-03-05T01:32:08Z
+**Status:** review-requested
+**Gate:** G2 (user-facing behavior + persistent policy config)
+**Drafted:** 2026-03-05T02:45:44Z
 **Author:** Codex (planner role by owner request)
 
 ---
@@ -15,173 +15,231 @@ This repo develops the `shopify-assistant` plugin for OpenClaw. Read `CLAUDE.md`
 (or `AGENTS.md` for Codex) for project conventions and collaboration rules.
 
 **What happened before this packet:**
-- WP-002: Webhook route wired into plugin registration.
-- WP-003: `app/uninstalled` routing and cleanup path added.
-- WP-004: Test infrastructure stabilized.
-- WP-005: Operational validation packet completed.
-- WP-006: Webhook sync closure + webhook setup tool.
-- WP-007: Notification policy Phase 1 (cron-aligned) implemented and accepted.
+- WP-001: test/config hygiene baseline.
+- WP-002: webhook route wired into plugin registration.
+- WP-003: `app/uninstalled` cleanup route added.
+- WP-004: local test infrastructure stabilized.
+- WP-005: live deployment validation on this Linux system.
+- WP-006: webhook execution gap closed + setup tool + docs/tests.
+- WP-007: notification policy phase 1 (cron-aligned, track-only webhooks).
+- WP-008: operator flow for policy management (`dryRun` / `apply` / `report`).
 
-**Why WP-008 exists:**
-- WP-007 added policy behavior, but operator ergonomics are still weak.
-- Today, operators must infer policy effects indirectly (run `installCron`, inspect `status`, parse logs).
-- We need a single safe operator path to preview, apply, and report policy rollout outcomes.
+**Why WP-009 exists:**
+- Proactive notifications currently target one global destination (`delivery.channel` + `delivery.to`).
+- Operators need controlled routing by recipient/channel and quiet-hours behavior without introducing a plugin-side dispatcher/queue.
 
 ---
 
 ### Hypothesis
 
-A dedicated operator workflow for policy management will reduce rollout mistakes and support safer production changes if we add:
+Adding a deterministic routing layer in notification policy and cron installation will provide practical per-user delivery control while preserving existing architecture (`cron-announce`) if we:
 
-1. A deterministic **dry-run** preview that shows effective policy + planned cron changes.
-2. A guarded **apply** path with explicit confirmation and actionable result summary.
-3. A bounded **report** view for last apply outcome and current drift indicators.
-
-This should improve production safety without changing the dispatch primitive (`cron-announce`) or introducing plugin-side dispatch queues.
+1. Define explicit delivery profiles and topic-to-profile routing rules.
+2. Enforce quiet hours for daily brief scheduling per profile.
+3. Keep alerts routing deterministic per profile (with quiet-hours suppression for alerts explicitly out of scope in this phase).
+4. Expose routing outcomes in `shopify.notificationPolicy` and `shopify.status`.
 
 ---
 
 ### Scope
 
-#### Change 1 — Add `shopify.notificationPolicy` operator tool
+#### Change 1 — Add routing config model under `notifications`
 
-Add a new tool in `index.ts`:
-- Name: `shopify.notificationPolicy`
-- Parameters:
-  - `action: "dryRun" | "apply" | "report"` (default: `dryRun`)
-  - `confirm?: boolean` (required true for `apply`)
-  - `stateDir?: string` (optional override)
+Extend `NotificationsConfig` with optional routing block:
 
-Behavior:
-1. `dryRun`
-   - Resolve effective policy from plugin config.
-   - Resolve install target defaults (storeKey, chatId, channel, timezone).
-   - Compute planned cron bindings and effective enable/cadence values.
-   - Return summary only; no gateway writes.
-2. `apply`
-   - Requires `confirm === true`.
-   - Recompute plan, then apply via the same internal cron path used by `shopify.installCron`.
-   - Persist bounded last-apply report metadata under plugin state.
-3. `report`
-   - Read last-apply report metadata.
-   - Return concise report + current drift hints against effective config.
-   - `confirm: true` on `dryRun` or `report` is ignored and surfaced as a warning (non-fatal).
+```json
+"notifications": {
+  "routing": {
+    "profiles": [
+      {
+        "id": "ops-day",
+        "channel": "telegram",
+        "to": "123456",
+        "timezone": "America/New_York",
+        "quietHours": { "startLocalTime": "22:00", "endLocalTime": "07:00" }
+      }
+    ],
+    "topicRoutes": {
+      "brief/daily": ["ops-day"],
+      "alerts/evaluate": ["ops-day"]
+    }
+  }
+}
+```
 
-#### Change 1a — Shared helper boundary (explicit)
+Validation rules (deterministic):
+1. `profiles` must be a non-empty array when `routing` is present.
+2. `profiles[].id` unique, pattern `^[a-z0-9][a-z0-9-_]{1,31}$`.
+3. `profiles[].to` required non-empty string.
+4. `profiles[].channel` optional non-empty string.
+5. `profiles[].timezone` optional; if missing, inherit root `timezone`; if provided, must be valid IANA timezone.
+6. `quietHours` optional; if present both `startLocalTime`/`endLocalTime` required `HH:MM`, and cannot be equal.
+7. `topicRoutes` is required when `routing` is present and must include both keys:
+   - `brief/daily`
+   - `alerts/evaluate`
+8. `topicRoutes` supports only those two keys (no extras).
+9. Each route list must be a non-empty array of valid profile IDs; duplicate IDs in a route list are config errors.
+10. Unknown profile IDs in routes are config errors.
+11. `profiles.length` max is 25 (hard cap for predictable cron fanout and bounded status payload size).
 
-To avoid config-merge drift between tools:
+Backward compatibility:
+- If `notifications.routing` is absent, existing single-target behavior remains unchanged.
 
-1. Extract config->`InstallCronArgs` resolution into one shared helper (single source of truth).
-2. Both paths must call that same helper:
-   - `shopify.installCron` wrapper in `index.ts`
-   - `shopify.notificationPolicy` (`dryRun` and `apply`)
-3. Packet does **not** permit duplicated merge logic in two call sites.
+Routing activation semantics:
+1. Routing **supplements** existing global delivery config; it does not remove `delivery.to` requirement.
+2. Root `delivery.channel` / `delivery.to` remains source-of-truth for non-routed baseline mode and the single refresh job.
+3. When `notifications.routing` is present:
+   - `shopify.notificationPolicy` operates in routing-aware mode.
+   - `shopify.installCron` wrapper also operates in routing-aware mode.
+4. To avoid ambiguity, `shopify.installCron` calls that pass explicit `chatId` or `channel` while routing is enabled must fail with actionable error (use routing profiles instead).
 
-#### Change 2 — Define deterministic response contract
+#### Change 2 — Resolve effective routing policy
 
-Failure shape (all actions):
-- `{ ok: false, action, error: string, warnings?: string[] }`
+Add normalized routing resolution helper(s) in `src/notification-policy.ts`:
+1. Build `resolvedProfiles` with inherited timezone defaults.
+2. Build `resolvedTopicRoutes` for `brief/daily` and `alerts/evaluate`.
+3. Provide quiet-hours utility helpers:
+   - local-time parse
+   - "time-in-window" check (supports overnight windows)
+   - daily-brief schedule adjustment to quiet end when needed
 
-Success shape (`details`):
-- `ok: true`
-- `action: "dryRun" | "apply" | "report"`
-- `dispatchPrimitive: "cron-announce"`
-- `effectivePolicy` (canonical map)
-- `resolvedTarget: { storeKey, chatId, channel?: string, timezone: string }`
-- `plannedCronBindings`
-  - `refresh: { enabled: true, everyHours: number, installed: boolean, existingJobId?: string }`
-  - `dailyBrief: { enabled: boolean, atLocalTime: string, timezone: string, installed: boolean, existingJobId?: string }`
-  - `alerts: { enabled: boolean, everyMinutes: number, installed: boolean, existingJobId?: string }`
-- `warnings: string[]`
+Determinism requirement:
+- Routing resolution must be pure and stable for identical input.
+- Canonical ordering rules are required:
+  - profile maps emitted sorted by `profileId` ascending
+  - route arrays preserved in operator-config order unless deduplicated for validation
+  - status/tool output arrays should sort by `profileId` for stable snapshots/fingerprints
 
-`apply` success must additionally include:
-- `appliedAt` (ISO-8601 UTC)
-- `appliedCronBindings`
-  - `refresh: { jobId: string, name: string, enabled: true, everyHours: number }`
-  - `dailyBrief: { jobId: string, name: string, enabled: boolean, atLocalTime: string, timezone: string }`
-  - `alerts: { jobId: string, name: string, enabled: boolean, everyMinutes: number }`
-- `changed: boolean` (see Change 4 algorithm)
+#### Change 3 — Cron installation supports routed profiles
 
-`report` success must additionally include:
-- `lastApply?: { appliedAt: string, changed: boolean }`
-- `driftHints: Array<"no_prior_apply" | "config_changed_since_last_apply" | "cron_state_missing" | "cron_job_ids_changed">`
+Update cron job planning/install path so proactive jobs are profile-aware.
 
-#### Change 3 — Add safe apply guardrails
+Rules:
+1. Keep one `refresh` job per store (no routed fanout for refresh).
+2. Create one `dailyBrief` job per routed profile in `topicRoutes["brief/daily"]`.
+3. Create one `alerts` job per routed profile in `topicRoutes["alerts/evaluate"]`.
+4. Job names include profile suffix:
+   - `shopify-assistant:{storeKey}:daily-brief:{profileId}`
+   - `shopify-assistant:{storeKey}:alerts:{profileId}`
+5. Delivery for each routed job uses that profile's `channel`/`to`.
+6. Daily brief quiet-hours enforcement:
+   - if configured brief time is inside profile quiet-hours window,
+   - schedule at quiet-hours end for that profile timezone.
+7. Alerts quiet-hours suppression is **not** implemented in WP-009 (explicit deferral).
+8. Job discovery must be store-scoped and complete:
+   - use query prefix `shopify-assistant:{storeKey}:`
+   - paginate until `hasMore === false` (no fixed `limit:200` assumption).
+9. Job discovery can stop early once all target names for the current plan are resolved (bounded runtime) **only for routing-on target resolution**.
 
-1. `apply` without `confirm: true` must fail with clear instruction.
-2. Default action is `dryRun`.
-3. No secrets/tokens in output.
-4. If config invalid, return actionable validation error and no writes.
-5. Unknown `action` values fail with `{ ok:false, error:\"...\" }`.
+State + idempotency migration (required):
+1. Introduce `cron-state.json` **version 2** shape for routed jobs:
+   - `version: 2`
+   - `jobs.refresh?: string`
+   - `jobs.dailyBriefByProfile: Record<profileId, jobId>`
+   - `jobs.alertsByProfile: Record<profileId, jobId>`
+   - `updatedAt?: string`
+2. On first routed apply when prior state is v1 (single `dailyBrief`/`alerts` IDs):
+   - install/upsert routed jobs first,
+   - then disable legacy non-profile jobs named:
+     - `shopify-assistant:{storeKey}:daily-brief`
+     - `shopify-assistant:{storeKey}:alerts`
+   - persist v2 state atomically.
+3. Do not delete legacy jobs in WP-009; disable to keep rollback safety.
+4. Migration must be idempotent (re-applying routing does not duplicate jobs or re-enable legacy single jobs).
+5. When routing is absent, installer stays in v1 behavior and must ignore disabled legacy routed jobs.
 
-#### Change 4 — Persist bounded last-apply report
+Routing OFF transition semantics (required):
+1. If prior applied state is routed (v2) and current config removes `notifications.routing`:
+   - disable all routed jobs matching:
+     - `shopify-assistant:{storeKey}:daily-brief:{profileId}`
+     - `shopify-assistant:{storeKey}:alerts:{profileId}`
+   - upsert/re-enable legacy single jobs:
+     - `shopify-assistant:{storeKey}:daily-brief`
+     - `shopify-assistant:{storeKey}:alerts`
+2. Routed-job disable pass must be driven by a **full paginated `cron.list` prefix scan** (`shopify-assistant:{storeKey}:`) and must not rely on `cron-state.json` routed maps being present/correct.
+3. Routing-off disable pass must never use early-stop; it must read all pages and disable every matching routed job found.
+4. Transition must be idempotent (re-applying non-routing config does not duplicate or flap jobs).
+5. After successful routing-off apply, state file must downgrade to v1 shape (`version:1` with single `dailyBrief`/`alerts` IDs).
 
-Add state file in store layout base dir:
-- `notification-policy-last-apply.json`
+Routed `shopify.installCron` return contract (required):
+1. `details.jobs[]` must support deterministic mapping back to routed bindings with fields:
+   - `kind: "refresh" | "dailyBrief" | "alerts"`
+   - `id: string`
+   - `name: string`
+   - `profileId?: string`
+2. `profileId` must be present for routed `dailyBrief`/`alerts` entries and absent for `refresh`.
+3. `shopify.notificationPolicy.apply` must use `(kind, profileId)` from this contract, not job-name parsing, to build routed job-id maps.
 
-Payload (bounded, no secrets):
-- `version`
-- `appliedAt`
-- `storeKey`
-- `planFingerprint` (sha256 of canonical JSON; see algorithm below)
-- `bindings` (refresh/dailyBrief/alerts summary)
-- `jobIds` (by kind)
-- `changed`
-- `warnings`
+Implementation boundary:
+- Reuse WP-008 shared helper approach; no duplicated config->plan logic across tools.
 
-Write requirements:
-- Use existing lock + atomic JSON patterns (`withLock`, `writeJsonFile`).
-- Keep file bounded and overwrite-in-place (no unbounded history growth).
+#### Change 4 — Extend `shopify.notificationPolicy` outputs for routing
 
-`changed`/drift algorithm (deterministic):
-1. Build canonical plan object:
-   - `effectivePolicy`
-   - resolved target: `storeKey`, `chatId`, `channel`, `timezone`
-   - planned bindings: refresh/dailyBrief/alerts enablement + cadence/time
-2. Canonicalize by sorted-key JSON serialization and compute sha256 -> `planFingerprint`.
-3. On `apply`:
-   - Load prior report if present.
-   - `changed = true` when:
-     - no prior report, or
-     - prior `planFingerprint` differs, or
-     - prior `jobIds` differ from newly applied IDs.
-   - Else `changed = false`.
-4. On `report` drift hints:
-   - `no_prior_apply` when report missing.
-   - `config_changed_since_last_apply` when current `planFingerprint` != stored.
-   - `cron_state_missing` when `cron-state.json` missing or unreadable.
-   - `cron_job_ids_changed` when `cron-state.json` IDs differ from stored `jobIds`.
+`dryRun` / `apply` / `report` must include routed binding summaries:
+1. Planned routed bindings grouped by kind/profile.
+2. Applied routed bindings with job IDs per profile.
+3. Warnings for daily-brief quiet-hours adjustments (when time shifted).
 
-#### Change 5 — Status integration (minimal)
+Persisted policy report v2 (required):
+1. Keep file path `notification-policy-last-apply.json` but version payload for routing:
+   - `version: 2`
+   - `appliedAt`
+   - `storeKey`
+   - `planFingerprint`
+   - `bindings.refresh`
+   - `bindings.dailyBriefByProfile: Record<profileId,{enabled,atLocalTime,timezone}>`
+   - `bindings.alertsByProfile: Record<profileId,{enabled,everyMinutes}>`
+   - `jobIds.refresh?: string`
+   - `jobIds.dailyBriefByProfile: Record<profileId,jobId>`
+   - `jobIds.alertsByProfile: Record<profileId,jobId>`
+   - `changed`
+   - `warnings`
+2. `planFingerprint` inputs must include:
+   - effective policy map
+   - resolved routing profiles (id/channel/to/timezone/quietHours)
+   - resolved topic routes
+   - quiet-hours-adjusted daily brief effective times by profile
+   - alerts cadence by profile
+3. `changed` must compare prior-v2 fingerprint + routed job-id maps.
+4. Reading prior v1 report is allowed; first routed apply against v1 prior must set `changed: true`.
+5. `report` drift comparison must use routed job-id maps (not single IDs).
+6. v2 read behavior is required across tools:
+   - `notification-policy-ops.ts` and `status.ts` must parse both v1 and v2 report/state shapes.
+   - v1 data must not be treated as missing/unparseable during mixed-version transition.
 
-Extend `shopify.status` notifications section with optional:
-- `lastPolicyApplyAt`
-- `lastPolicyApplyChanged`
+No contract regression:
+- Maintain existing top-level success/failure envelope.
+- Do not leak secrets/tokens.
 
-Source is `notification-policy-last-apply.json` when present.
-If report file absent, both fields are omitted (not null placeholders).
+#### Change 5 — Status observability for routing
 
-#### Change 6 — Documentation + tests
+Extend `shopify.status` notifications details with optional routing summary block:
 
-1. Update `SKILL.md` with operator workflow:
-   - dry-run first
-   - explicit apply with confirm
-   - report command for auditability
-2. Add tests covering:
-   - action routing and default action
-   - confirm guard
-   - dry-run/apply/report output contracts
-   - persisted report read/write behavior
-   - status exposure of last apply metadata
+- `routingProfiles`: list of active profile IDs.
+- `topicRoutes`: resolved route map for `brief/daily` and `alerts/evaluate`.
+- `quietHoursAdjustedProfiles`: profile IDs whose daily-brief schedule is currently adjusted due to quiet hours.
+
+These fields should be omitted when routing is not configured.
+When routing is configured, status must read and expose v2 state/report without fallback loss.
+
+#### Change 6 — Schema/docs/tests
+
+1. Update `openclaw.plugin.json` schema + `uiHints` for `notifications.routing`.
+2. Update `SKILL.md` with routing + quiet-hours configuration and examples.
+3. Add/extend tests for:
+   - config validation and normalization
+   - job planning/install with routed profiles
+   - quiet-hours daily-brief adjustment behavior
+   - `notificationPolicy` detail shapes with routing
+   - `status` routing fields presence/omission
 
 ---
 
 ### Out of Scope
 
-- New notification channels or fanout logic.
-- Real-time per-webhook outbound notifications.
-- Quiet-hours routing/personalization (deferred).
-- UI surfaces outside tool + docs.
+- Plugin-side outbound dispatcher/queue.
+- Webhook-triggered outbound notifications.
+- Quiet-hours suppression/queueing for `alerts/evaluate` (defer to WP-010).
 - OpenClaw core changes.
 
 ---
@@ -190,53 +248,61 @@ If report file absent, both fields are omitted (not null placeholders).
 
 | File | Change |
 |---|---|
-| `extensions/shopify-assistant/index.ts` | Register `shopify.notificationPolicy` and wire action handling |
-| `extensions/shopify-assistant/src/notification-policy.ts` | Add plan/normalization helpers as needed |
-| `extensions/shopify-assistant/src/cron.ts` | Expose reusable apply path if needed by policy tool |
-| `extensions/shopify-assistant/src/notification-policy-ops.ts` | **NEW** shared helper(s) for config->args resolution, plan fingerprinting, and report I/O |
-| `extensions/shopify-assistant/src/status.ts` | Add `lastPolicyApply*` fields in notifications details |
-| `extensions/shopify-assistant/src/storage.ts` | Reuse lock/atomic helpers (no behavioral drift) |
-| `extensions/shopify-assistant/openclaw.plugin.json` | Optional schema/help updates if tool-facing config hints are needed |
-| `extensions/shopify-assistant/SKILL.md` | Document dry-run/apply/report operator flow |
-| `extensions/shopify-assistant/index.test.ts` | Tool registration/action handling tests |
-| `extensions/shopify-assistant/src/status.test.ts` | Last-apply metadata exposure tests |
-| `extensions/shopify-assistant/src/notification-policy-ops.test.ts` | **NEW** tool-logic tests (plan/apply/report/guards) |
+| `extensions/shopify-assistant/src/notification-policy.ts` | Add routing config types, validation, normalization, quiet-hours helpers |
+| `extensions/shopify-assistant/src/notification-policy-ops.ts` | Extend planning/apply/report structures for routed bindings |
+| `extensions/shopify-assistant/src/cron.ts` | Add profile-aware dailyBrief/alerts job planning/upsert |
+| `extensions/shopify-assistant/index.ts` | Wire routing-aware policy resolution/install flow into tools |
+| `extensions/shopify-assistant/src/status.ts` | Add optional routing summary details |
+| `extensions/shopify-assistant/openclaw.plugin.json` | Add routing schema + ui hints |
+| `extensions/shopify-assistant/SKILL.md` | Document routing and quiet-hours usage |
+| `extensions/shopify-assistant/src/notification-policy.test.ts` | Routing + quiet-hours unit tests |
+| `extensions/shopify-assistant/src/notification-policy-ops.test.ts` | Routed plan/apply/report tests |
+| `extensions/shopify-assistant/src/status.test.ts` | Routing details presence/omission tests |
+| `extensions/shopify-assistant/src/cron.test.ts` | Profile-aware job generation tests |
+| `extensions/shopify-assistant/index.test.ts` | Tool output shape/regression tests |
 
 ---
 
 ### Acceptance Criteria
 
-**Operator flow**
-1. `shopify.notificationPolicy` exists and defaults to `dryRun`.
-2. `dryRun` returns deterministic plan details without writes.
-3. `apply` requires `confirm: true` and applies policy via cron path.
-4. `report` returns bounded last-apply metadata and deterministic drift hints.
-5. `confirm: true` on non-apply actions is ignored with warning (no failure).
+**Config + policy resolution**
+1. Routing config validates strictly per rules above.
+2. Invalid profile IDs, duplicate IDs, bad timezones, invalid quiet-hours times, and unknown route references fail with actionable errors.
+3. `topicRoutes` must contain both keys (`brief/daily`, `alerts/evaluate`); missing either key is a config error.
+4. Routing absent => behavior exactly matches WP-008 baseline.
+5. Routing enabled + explicit `installCron` `chatId`/`channel` args fails with actionable error.
 
-**Safety**
-6. Invalid config blocks apply and reports actionable errors.
-7. Tool failures use consistent `{ ok:false, error:string }` details shape.
-8. No secret/token values appear in content/details.
-9. Report metadata writes are lock-safe and atomic.
+**Cron behavior**
+6. `refresh` remains single-job behavior.
+7. `dailyBrief` and `alerts` create/update one job per routed profile.
+8. Job names are deterministic and include profile IDs.
+9. Daily brief schedule shifts to quiet-hours end when base brief time is inside quiet window.
+10. First routed apply from v1 cron state disables legacy single daily-brief/alerts jobs and persists v2 state.
+11. Cron discovery is store-scoped and paginated (no fixed 200-job ceiling assumption).
+12. Routing-off transition disables routed jobs, upserts legacy single jobs, and downgrades state back to v1.
+13. Routing-off disable pass uses full paginated prefix scan and disables all routed jobs found even when `cron-state.json` is missing/incomplete.
 
-**Observability**
-10. `shopify.status` exposes `lastPolicyApplyAt` / `lastPolicyApplyChanged` when report exists.
-11. `shopify.status` omits those fields when no report exists.
-12. Existing `notifications` status contract remains intact.
+**Tool contracts + observability**
+14. `shopify.installCron` returns routed jobs with explicit `(kind, profileId)` mapping contract in `details.jobs[]`.
+15. `shopify.notificationPolicy dryRun/apply/report` include routed binding details and quiet-hours adjustment warnings when applicable.
+16. `shopify.notificationPolicy` report/apply changed logic is based on v2 routed fingerprint + routed job-id maps.
+17. `shopify.status.notifications` includes routing summary only when routing config exists; omitted otherwise.
+18. Existing `lastPolicyApplyAt` / `lastPolicyApplyChanged` behavior remains intact.
+19. v1/v2 state/report are both readable during transition windows (no false “missing” state).
 
 **Regression**
-13. Existing tools (`installCron`, `status`, `setupWebhooks`, etc.) continue to work.
-14. Full test suite passes.
+20. Existing non-routing installs and tools remain functional.
+21. Full test suite passes.
 
 ---
 
 ### Safety Constraints
 
-- Keep dispatch primitive unchanged (`cron-announce`).
-- Do not add plugin-direct outbound dispatcher/queue.
-- Do not change webhook HMAC/replay behavior.
-- No OpenClaw core edits.
-- Preserve backward compatibility of `shopify.installCron`.
+- Keep dispatch primitive as `cron-announce`.
+- No plugin-side send queue/dispatcher in WP-009.
+- Do not change webhook security behavior (HMAC/replay).
+- Keep legacy single-target behavior when routing is absent.
+- Avoid any secret/token values in tool details/logs.
 
 ---
 
@@ -244,47 +310,59 @@ If report file absent, both fields are omitted (not null placeholders).
 
 Before implementation:
 ```bash
-PRE_WP008_HEAD=$(git rev-parse HEAD)
-echo "Pre-WP008 HEAD: $PRE_WP008_HEAD"
+PRE_WP009_HEAD=$(git rev-parse HEAD)
+echo "Pre-WP009 HEAD: $PRE_WP009_HEAD"
 ```
 
 If rollback is needed after merge:
 ```bash
-# Non-destructive rollback path
-git revert <WP008_COMMIT_SHA>
+git revert <WP009_COMMIT_SHA>
 rm -rf /tmp/tsx-1000
 systemctl --user restart openclaw-gateway
 ```
 
 State rollback notes:
-1. Remove `notification-policy-last-apply.json` if needed to clear stale report state.
-2. Re-run `shopify.installCron` to regenerate expected cron bindings.
+1. Re-run `shopify.notificationPolicy` `dryRun` then `apply` to regenerate expected cron routing state.
+2. If routing config is removed, run `shopify.installCron` once to normalize back to single-target jobs.
+3. If routed migration disabled legacy single jobs, rollback runbook must include explicitly re-enabling the expected legacy daily-brief/alerts jobs (or fresh `installCron` in non-routing mode).
 
 ---
 
 ### Review Checklist
 
-- [x] Tool contract (`dryRun|apply|report`) is explicit and testable
-- [x] `apply` guard (`confirm: true`) enforced
-- [x] Output contract deterministic and redaction-safe
-- [x] Failure shape consistent (`{ ok:false, error:string }`)
-- [x] Shared helper extracted and used by both `installCron` wrapper and `notificationPolicy` tool
-- [x] Last-apply report file bounded + lock-safe
-- [x] `changed` + drift hint algorithm implemented exactly as specified
-- [x] `shopify.status` last-apply fields implemented and tested
-- [x] Existing cron/policy behavior unchanged
-- [x] Full tests pass
+- [ ] Routing schema is explicit and implementation-deterministic
+- [ ] Validation errors are actionable and bounded
+- [ ] Shared helper boundary preserved (no merge-logic drift)
+- [ ] Routed cron job naming/upsert is deterministic
+- [ ] Routing activation semantics with `delivery.to` and `installCron` args are explicit and enforced
+- [ ] Daily brief quiet-hours adjustment logic is correct (including overnight windows)
+- [ ] Alerts quiet-hours deferral is explicitly documented and tested as not implemented
+- [ ] Cron state v2 migration rules are explicit and idempotent (legacy single jobs disabled on first routed apply)
+- [ ] Routing-off transition semantics are explicit/idempotent (disable routed jobs, upsert legacy single jobs, downgrade state to v1)
+- [ ] Routed `installCron` return contract includes `profileId` mapping for proactive jobs
+- [ ] Notification policy report v2 schema + fingerprint/change/drift inputs are explicit for routed job maps
+- [ ] Cron discovery is store-scoped and paginated (no fixed list ceiling)
+- [ ] Routing-off disable pass explicitly requires full paginated scan independent of state-file completeness
+- [ ] Deterministic ordering rules are explicit (profile map/order stability)
+- [ ] v1/v2 read semantics are explicit across status + policy ops
+- [ ] `notificationPolicy` output contracts remain stable
+- [ ] `status` routing fields correctly present/omitted
+- [ ] Backward compatibility without routing config verified
+- [ ] Full tests pass
 
 ---
 
 ### Notes / Discussion
 
-- [Owner / 2026-03-05T01:32:08Z] Requested: close WP-007 and start WP-008 draft.
-- [Codex / 2026-03-05T01:32:08Z] WP-008 drafted for review; awaiting Claude review + owner approval before implementation.
-- [Claude Code / 2026-03-05T01:40:00Z] Re-review verdict: No-Go pending packet clarifications (contract precision, shared-helper boundary, non-destructive rollback plan, deterministic drift/report algorithm).
-- [Codex / 2026-03-05T01:48:36Z] Packet patched to resolve No-Go blockers: explicit success/failure schema, concrete binding contracts, required helper extraction boundary, deterministic `changed`/drift algorithms, non-destructive rollback guidance, and explicit status-field optionality.
-- [Owner / 2026-03-05T01:57:08Z] Re-review complete with technical Go; final approval granted. WP-008 status set to `approved`.
-- [Codex / 2026-03-05T02:13:34Z] Implementation complete; status moved to `review-requested`. Added `shopify.notificationPolicy` (`dryRun|apply|report` with confirm guard), extracted shared config->install args helper in `src/notification-policy-ops.ts` and wired both `shopify.installCron` wrapper and policy tool to it, added deterministic plan fingerprint/change/drift/report state logic, exposed optional `notifications.lastPolicyApplyAt`/`lastPolicyApplyChanged` in `shopify.status`, documented Step 6d operator flow in `SKILL.md`, and added/updated tests. `npm test` passes (12 files, 103 tests).
-- [Codex / 2026-03-05T02:24:09Z] Addressed WP-008 follow-up review nits: (1) `shopify.status` now conditionally adds `notifications.lastPolicyApplyAt/lastPolicyApplyChanged` only when report exists, (2) removed `planFingerprint` from `shopify.notificationPolicy` success `details` to match packet contract, and (3) added tool-level apply/report success-shape tests in `index.test.ts`. Re-ran full suite: `npm test` passes (12 files, 105 tests).
-- [Owner / 2026-03-05T02:27:46Z] Final approval granted.
-- [Codex / 2026-03-05T02:27:46Z] Packet closed and archived as `.handoff/archive/WP-008-done.md`.
+- [Owner / 2026-03-05T02:45:44Z] Requested to proceed to WP-009 planning.
+- [Codex / 2026-03-05T02:45:44Z] Drafted WP-009 as cron-aligned routing + quiet-hours phase with explicit deferral of alerts quiet-hours suppression to keep architecture stable and implementation deterministic.
+- [Reviewer / 2026-03-05T02:45:44Z] No-Go review: blocked on cron state migration/idempotency, report schema/versioning, routing activation semantics, deterministic route defaults, and cron discovery scalability assumptions.
+- [Codex / 2026-03-05T02:45:44Z] Patched WP-009 draft to resolve blockers: added explicit cron-state v2 schema + migration behavior, report v2 + routed fingerprint/change/drift rules, routing activation semantics with `delivery.to` + `installCron` arg behavior, required topic-route keys/defaults, and store-scoped paginated cron discovery requirements.
+- [Reviewer / 2026-03-05T02:45:44Z] Follow-up No-Go: blocked on routing-off transition semantics and routed `installCron` return mapping contract (`kind,profileId`), with non-blocking requests for ordering/read/pagination tighten-ups.
+- [Codex / 2026-03-05T02:45:44Z] Patched WP-009 draft again: added explicit routing-off idempotent transition + v1 state downgrade rule, required routed `installCron` `details.jobs[]` mapping contract with `profileId`, explicit deterministic ordering rules, v1/v2 read semantics across status/policy ops, and early-stop guidance for paginated discovery.
+- [Reviewer / 2026-03-05T02:45:44Z] Final No-Go note: routing-off must explicitly disable all routed jobs via full paginated prefix scan even when state is missing/incomplete; early-stop must be forbidden for routing-off cleanup.
+- [Codex / 2026-03-05T02:45:44Z] Patched final blocker: routing-off cleanup now explicitly requires full paginated prefix scan independent of state maps and forbids early-stop; early-stop now scoped to routing-on target resolution only.
+- [Reviewer / 2026-03-05T03:28:14Z] Re-review verdict: Go (implementation-ready). Routing-off full-scan cleanup and early-stop scoping are now explicit and deterministic.
+- [Owner / 2026-03-05T03:28:14Z] Final approval granted; WP-009 status moved to `approved`.
+- [Codex / 2026-03-05T03:46:46Z] Implementation completed for WP-009 and moved to `review-requested`. Added routing + quiet-hours policy resolution, routed cron install/state v2 + routing-off full-scan cleanup, routed notificationPolicy apply/report v2 persistence, status routing observability fields, config schema/uiHints, and SKILL.md docs. Validation: `npm test` passing (12 files, 117 tests).
+- [Codex / 2026-03-05T04:33:16Z] Live deployment validation completed on this Linux OpenClaw instance: (1) baseline report OK with no routing, (2) temporary routing config applied with backup, gateway restarted, `shopify.notificationPolicy` dryRun/apply/report returned routed profile/topic details and quiet-hours adjustment warning, `cron-state.json` + `notification-policy-last-apply.json` moved to v2 with routed maps, `shopify.status` exposed routing summary fields, (3) routing removed and reapplied, apply/report returned legacy bindings, state/report downgraded to v1, status routing fields omitted, (4) original `~/.openclaw/openclaw.json` restored from backup and gateway restarted; post-restore `shopify.ping` OK and report shows expected `config_changed_since_last_apply` drift hint.

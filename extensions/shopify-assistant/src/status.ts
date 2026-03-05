@@ -45,7 +45,7 @@ type ShopifyAssistantConfig = {
   notifications?: NotificationsConfig;
 };
 
-type CronInstallState = {
+type CronInstallStateV1 = {
   version: 1;
   jobs: {
     refresh?: string;
@@ -54,6 +54,18 @@ type CronInstallState = {
   };
   updatedAt?: string;
 };
+
+type CronInstallStateV2 = {
+  version: 2;
+  jobs: {
+    refresh?: string;
+    dailyBriefByProfile?: Record<string, string>;
+    alertsByProfile?: Record<string, string>;
+  };
+  updatedAt?: string;
+};
+
+type CronInstallState = CronInstallStateV1 | CronInstallStateV2;
 
 type StatusDetails = {
   ok: boolean;
@@ -89,6 +101,9 @@ type StatusDetails = {
     webhookSignalsTruncated?: boolean;
     lastPolicyApplyAt?: string;
     lastPolicyApplyChanged?: boolean;
+    routingProfiles?: string[];
+    topicRoutes?: { briefDaily: string[]; alertsEvaluate: string[] };
+    quietHoursAdjustedProfiles?: string[];
   };
   error?: string;
 };
@@ -265,8 +280,56 @@ async function readCronInstallState(layoutBaseDir: string): Promise<{ state: Cro
     }));
     if (read.exists) {
       const s = read.value;
-      if (s && typeof s === "object" && s.version === 1 && s.jobs && typeof s.jobs === "object") {
-        return { state: s, exists: true };
+      if (s && typeof s === "object" && s.jobs && typeof s.jobs === "object") {
+        if (s.version === 1) {
+          return {
+            state: {
+              version: 1,
+              jobs: {
+                refresh: typeof s.jobs.refresh === "string" ? s.jobs.refresh : undefined,
+                dailyBrief: typeof s.jobs.dailyBrief === "string" ? s.jobs.dailyBrief : undefined,
+                alerts: typeof s.jobs.alerts === "string" ? s.jobs.alerts : undefined,
+              },
+              updatedAt: typeof s.updatedAt === "string" ? s.updatedAt : undefined,
+            },
+            exists: true,
+          };
+        }
+        if (s.version === 2) {
+          const jobs = s.jobs as Record<string, unknown>;
+          const dailyBriefByProfileRaw =
+            jobs.dailyBriefByProfile && typeof jobs.dailyBriefByProfile === "object"
+              ? (jobs.dailyBriefByProfile as Record<string, unknown>)
+              : {};
+          const alertsByProfileRaw =
+            jobs.alertsByProfile && typeof jobs.alertsByProfile === "object"
+              ? (jobs.alertsByProfile as Record<string, unknown>)
+              : {};
+          const dailyBriefByProfile: Record<string, string> = {};
+          const alertsByProfile: Record<string, string> = {};
+          for (const [profileId, jobId] of Object.entries(dailyBriefByProfileRaw)) {
+            if (typeof jobId === "string" && jobId.trim()) {
+              dailyBriefByProfile[profileId] = jobId;
+            }
+          }
+          for (const [profileId, jobId] of Object.entries(alertsByProfileRaw)) {
+            if (typeof jobId === "string" && jobId.trim()) {
+              alertsByProfile[profileId] = jobId;
+            }
+          }
+          return {
+            state: {
+              version: 2,
+              jobs: {
+                refresh: typeof jobs.refresh === "string" ? jobs.refresh : undefined,
+                dailyBriefByProfile,
+                alertsByProfile,
+              },
+              updatedAt: typeof s.updatedAt === "string" ? s.updatedAt : undefined,
+            },
+            exists: true,
+          };
+        }
       }
       return { state: null, exists: true };
     }
@@ -304,9 +367,24 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
   const cronRead = await readCronInstallState(layout.baseDir);
   const cronJobsInstalled: Array<"refresh" | "daily-brief" | "alerts"> = [];
   if (cronRead.exists && cronRead.state) {
-    if (typeof cronRead.state.jobs.refresh === "string" && cronRead.state.jobs.refresh.trim()) cronJobsInstalled.push("refresh");
-    if (typeof cronRead.state.jobs.dailyBrief === "string" && cronRead.state.jobs.dailyBrief.trim()) cronJobsInstalled.push("daily-brief");
-    if (typeof cronRead.state.jobs.alerts === "string" && cronRead.state.jobs.alerts.trim()) cronJobsInstalled.push("alerts");
+    if (typeof cronRead.state.jobs.refresh === "string" && cronRead.state.jobs.refresh.trim()) {
+      cronJobsInstalled.push("refresh");
+    }
+    if (cronRead.state.version === 1) {
+      if (typeof cronRead.state.jobs.dailyBrief === "string" && cronRead.state.jobs.dailyBrief.trim()) {
+        cronJobsInstalled.push("daily-brief");
+      }
+      if (typeof cronRead.state.jobs.alerts === "string" && cronRead.state.jobs.alerts.trim()) {
+        cronJobsInstalled.push("alerts");
+      }
+    } else {
+      if (Object.keys(cronRead.state.jobs.dailyBriefByProfile ?? {}).length > 0) {
+        cronJobsInstalled.push("daily-brief");
+      }
+      if (Object.keys(cronRead.state.jobs.alertsByProfile ?? {}).length > 0) {
+        cronJobsInstalled.push("alerts");
+      }
+    }
   }
   const refreshInstalled = cronJobsInstalled.includes("refresh");
   const dailyBriefInstalled = cronJobsInstalled.includes("daily-brief");
@@ -436,6 +514,16 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
   const alertEnabledText = policy.alertsEvaluate.mode === "cron" ? "Yes" : "No";
   const webhookSignalCount = Object.values(webhookSignals24h).reduce((sum, value) => sum + value, 0);
   const notificationPolicyLine = `Notification Policy: brief/daily=${policy.briefDaily.mode}, alerts/evaluate=${policy.alertsEvaluate.mode}, webhook=track-only`;
+  const routingProfiles = policy.routing?.profiles.map((profile) => profile.id) ?? [];
+  const routingTopicRoutes = policy.routing
+    ? {
+        briefDaily: [...policy.routing.topicRoutes["brief/daily"]],
+        alertsEvaluate: [...policy.routing.topicRoutes["alerts/evaluate"]],
+      }
+    : undefined;
+  const quietHoursAdjustedProfiles = policy.routing
+    ? [...policy.routing.quietHoursAdjustedProfiles]
+    : [];
 
   const text = [
     header,
@@ -448,6 +536,15 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     alertsLine,
     cronLine,
     notificationPolicyLine,
+    ...(routingProfiles.length > 0 ? [`Routing Profiles: ${routingProfiles.join(", ")}`] : []),
+    ...(routingTopicRoutes
+      ? [
+          `Routing Topics: brief/daily -> [${routingTopicRoutes.briefDaily.join(", ")}], alerts/evaluate -> [${routingTopicRoutes.alertsEvaluate.join(", ")}]`,
+        ]
+      : []),
+    ...(quietHoursAdjustedProfiles.length > 0
+      ? [`Quiet-Hours Adjusted Profiles: ${quietHoursAdjustedProfiles.join(", ")}`]
+      : []),
     ...(lastPolicyApplyAt
       ? [
           `Last Notification Policy Apply: ${formatUtcTimestamp(lastPolicyApplyAt)} (changed=${
@@ -514,6 +611,9 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
       webhookSignalsTruncated: webhookSignalsTruncated ? true : undefined,
       ...(lastPolicyApplyAt ? { lastPolicyApplyAt } : {}),
       ...(lastPolicyApplyAt ? { lastPolicyApplyChanged } : {}),
+      ...(routingProfiles.length > 0 ? { routingProfiles } : {}),
+      ...(routingTopicRoutes ? { topicRoutes: routingTopicRoutes } : {}),
+      ...(quietHoursAdjustedProfiles.length > 0 ? { quietHoursAdjustedProfiles } : {}),
     },
   };
 

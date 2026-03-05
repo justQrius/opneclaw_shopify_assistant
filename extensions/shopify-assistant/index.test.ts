@@ -532,6 +532,44 @@ describe("shopify-assistant plugin", () => {
       );
     });
 
+    it("installCron wrapper rejects explicit chatId/channel when routing is enabled", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const pluginConfig = makeBaseConfig({
+        notifications: {
+          routing: {
+            profiles: [
+              { id: "ops-day", channel: "telegram", to: "12345" },
+              { id: "owner", channel: "telegram", to: "67890" },
+            ],
+            topicRoutes: {
+              "brief/daily": ["ops-day", "owner"],
+              "alerts/evaluate": ["ops-day"],
+            },
+          },
+        },
+      });
+      const mockApi = makeMockApi({
+        pluginConfig,
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      plugin.register(mockApi);
+      const installTool = registeredTools.find((t) => t.name === "shopify.installCron");
+      expect(installTool).toBeDefined();
+      if (!installTool) return;
+
+      const result = (await installTool.execute("test-call-id", {
+        chatId: "manual-chat",
+      })) as { details?: { ok?: boolean; error?: string } };
+
+      expect(result.details?.ok).toBe(false);
+      expect(result.details?.error).toContain("notifications.routing is enabled");
+      expect(installCronExecuteMock).not.toHaveBeenCalled();
+    });
+
     it("notificationPolicy defaults to dryRun and warns when confirm=true is provided", async () => {
       const plugin = await loadPlugin();
       const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
@@ -709,6 +747,132 @@ describe("shopify-assistant plugin", () => {
         );
         expect(reportResult.details?.driftHints).toEqual(expect.any(Array));
         expect("planFingerprint" in (reportResult.details ?? {})).toBe(false);
+      } finally {
+        await rm(stateDir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    });
+
+    it("notificationPolicy apply with routing returns routed bindings and persists v2 report", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const stateDir = `/tmp/shopify-notification-policy-routing-${Date.now()}`;
+      const { readFile, rm } = await import("node:fs/promises");
+
+      const mockApi = makeMockApi({
+        pluginConfig: makeBaseConfig({
+          notifications: {
+            topics: {
+              "brief/daily": { mode: "cron", atLocalTime: "06:30" },
+              "alerts/evaluate": { mode: "cron", everyMinutes: 30 },
+            },
+            routing: {
+              profiles: [
+                {
+                  id: "ops-day",
+                  channel: "telegram",
+                  to: "12345",
+                  quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+                },
+                { id: "owner", channel: "telegram", to: "67890" },
+              ],
+              topicRoutes: {
+                "brief/daily": ["ops-day", "owner"],
+                "alerts/evaluate": ["ops-day"],
+              },
+            },
+          },
+        }),
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      installCronExecuteMock.mockResolvedValueOnce({
+        content: [{ type: "text", text: "cron installed" }],
+        details: {
+          ok: true,
+          jobs: [
+            { kind: "refresh", id: "job-refresh", name: "shopify-assistant:test.myshopify.com:refresh" },
+            {
+              kind: "dailyBrief",
+              profileId: "ops-day",
+              id: "job-brief-ops",
+              name: "shopify-assistant:test.myshopify.com:daily-brief:ops-day",
+            },
+            {
+              kind: "dailyBrief",
+              profileId: "owner",
+              id: "job-brief-owner",
+              name: "shopify-assistant:test.myshopify.com:daily-brief:owner",
+            },
+            {
+              kind: "alerts",
+              profileId: "ops-day",
+              id: "job-alerts-ops",
+              name: "shopify-assistant:test.myshopify.com:alerts:ops-day",
+            },
+          ],
+        },
+      });
+
+      try {
+        plugin.register(mockApi);
+        const policyTool = registeredTools.find((t) => t.name === "shopify.notificationPolicy");
+        expect(policyTool).toBeDefined();
+        if (!policyTool) return;
+
+        const result = (await policyTool.execute("test-call-id", {
+          action: "apply",
+          confirm: true,
+          stateDir,
+        })) as { details?: Record<string, unknown> };
+
+        expect(result.details?.ok).toBe(true);
+        expect(result.details?.action).toBe("apply");
+        expect(result.details?.routing).toEqual(
+          expect.objectContaining({
+            profiles: ["ops-day", "owner"],
+            topicRoutes: {
+              briefDaily: ["ops-day", "owner"],
+              alertsEvaluate: ["ops-day"],
+            },
+          }),
+        );
+        expect(result.details?.warnings).toEqual(
+          expect.arrayContaining([expect.stringContaining('daily brief for profile "ops-day" adjusted')]),
+        );
+        expect(result.details?.appliedCronBindings).toEqual(
+          expect.objectContaining({
+            refresh: expect.objectContaining({ jobId: "job-refresh" }),
+            dailyBriefByProfile: expect.objectContaining({
+              "ops-day": expect.objectContaining({ jobId: "job-brief-ops" }),
+              owner: expect.objectContaining({ jobId: "job-brief-owner" }),
+            }),
+            alertsByProfile: expect.objectContaining({
+              "ops-day": expect.objectContaining({ jobId: "job-alerts-ops" }),
+            }),
+          }),
+        );
+
+        const reportPath = `${stateDir}/shopify-assistant/test.myshopify.com/notification-policy-last-apply.json`;
+        const report = JSON.parse(await readFile(reportPath, "utf8")) as {
+          version: number;
+          bindings?: { dailyBriefByProfile?: unknown; alertsByProfile?: unknown };
+          jobIds?: { dailyBriefByProfile?: unknown; alertsByProfile?: unknown };
+        };
+        expect(report.version).toBe(2);
+        expect(report.bindings?.dailyBriefByProfile).toEqual(
+          expect.objectContaining({
+            "ops-day": expect.any(Object),
+            owner: expect.any(Object),
+          }),
+        );
+        expect(report.jobIds?.dailyBriefByProfile).toEqual(
+          expect.objectContaining({
+            "ops-day": "job-brief-ops",
+            owner: "job-brief-owner",
+          }),
+        );
       } finally {
         await rm(stateDir, { recursive: true, force: true }).catch(() => undefined);
       }

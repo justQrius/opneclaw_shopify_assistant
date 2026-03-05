@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  adjustDailyBriefForQuietHours,
   mapShopifyTopicToPolicyTopic,
   resolveEffectiveNotificationPolicy,
   webhookModeForTopic,
@@ -96,5 +97,95 @@ describe("notification policy", () => {
       "webhook/app/uninstalled",
     );
     expect(mapShopifyTopicToPolicyTopic("something/new")).toBe("webhook/unknown");
+  });
+
+  it("resolves routing profiles and route maps with deterministic ordering", () => {
+    const result = resolveEffectiveNotificationPolicy(
+      {
+        timezone: "America/New_York",
+        notifications: {
+          topics: {
+            "brief/daily": { atLocalTime: "06:30" },
+          },
+          routing: {
+            profiles: [
+              { id: "ops-b", to: "200", timezone: "America/Los_Angeles" },
+              {
+                id: "ops-a",
+                to: "100",
+                quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+              },
+            ],
+            topicRoutes: {
+              "brief/daily": ["ops-b", "ops-a"],
+              "alerts/evaluate": ["ops-a"],
+            },
+          },
+        },
+      },
+      { legacyAlertsEnabled: true },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.policy.routing?.profiles.map((p) => p.id)).toEqual(["ops-a", "ops-b"]);
+    expect(result.policy.routing?.topicRoutes["brief/daily"]).toEqual(["ops-b", "ops-a"]);
+    expect(result.policy.routing?.dailyBriefTimingByProfile["ops-a"]).toMatchObject({
+      baseAtLocalTime: "06:30",
+      effectiveAtLocalTime: "07:00",
+      adjustedForQuietHours: true,
+    });
+    expect(result.policy.routing?.quietHoursAdjustedProfiles).toEqual(["ops-a"]);
+  });
+
+  it("rejects routing config when topicRoutes keys are missing", () => {
+    const result = resolveEffectiveNotificationPolicy({
+      timezone: "America/New_York",
+      notifications: {
+        routing: {
+          profiles: [{ id: "ops", to: "100" }],
+          topicRoutes: { "brief/daily": ["ops"] },
+        },
+      },
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain("notifications.routing.topicRoutes.alerts/evaluate is required");
+  });
+
+  it("rejects duplicate ids in a route list", () => {
+    const result = resolveEffectiveNotificationPolicy({
+      timezone: "America/New_York",
+      notifications: {
+        routing: {
+          profiles: [{ id: "ops", to: "100" }],
+          topicRoutes: {
+            "brief/daily": ["ops", "ops"],
+            "alerts/evaluate": ["ops"],
+          },
+        },
+      },
+    });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain("contains duplicate profile id");
+  });
+
+  it("adjusts quiet-hour schedules only when inside the quiet window", () => {
+    expect(
+      adjustDailyBriefForQuietHours({
+        baseAtLocalTime: "06:00",
+        quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+      }),
+    ).toEqual({ effectiveAtLocalTime: "07:00", adjustedForQuietHours: true });
+
+    expect(
+      adjustDailyBriefForQuietHours({
+        baseAtLocalTime: "10:00",
+        quietHours: { startLocalTime: "22:00", endLocalTime: "07:00" },
+      }),
+    ).toEqual({ effectiveAtLocalTime: "10:00", adjustedForQuietHours: false });
   });
 });

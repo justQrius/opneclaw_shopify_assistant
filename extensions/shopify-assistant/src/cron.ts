@@ -227,7 +227,7 @@ async function callGatewayDirect<T = unknown>(
   });
 }
 
-type CronInstallState = {
+type CronInstallStateV1 = {
   version: 1;
   jobs: {
     refresh?: string;
@@ -235,6 +235,38 @@ type CronInstallState = {
     alerts?: string;
   };
   updatedAt?: string;
+};
+
+type CronInstallStateV2 = {
+  version: 2;
+  jobs: {
+    refresh?: string;
+    dailyBriefByProfile: Record<string, string>;
+    alertsByProfile: Record<string, string>;
+  };
+  updatedAt?: string;
+};
+
+type CronInstallState = CronInstallStateV1 | CronInstallStateV2;
+
+export type InstallCronRoutingProfile = {
+  id: string;
+  channel?: string;
+  to: string;
+  timezone: string;
+  dailyBriefAtLocalTime: string;
+  dailyBriefEnabled: boolean;
+  alertsEnabled: boolean;
+  alertsEveryMinutes: number;
+  quietHoursAdjusted?: boolean;
+};
+
+export type InstallCronRoutingConfig = {
+  profiles: InstallCronRoutingProfile[];
+  topicRoutes: {
+    briefDaily: string[];
+    alertsEvaluate: string[];
+  };
 };
 
 export type InstallCronArgs = {
@@ -262,6 +294,8 @@ export type InstallCronArgs = {
   alertsEnabled?: boolean;
   /** Optional policy cadence for alerts cron in minutes. Default: 60. */
   alertsEveryMinutes?: number;
+  /** Optional routed delivery plan. When set, daily brief and alerts fan out per profile. */
+  routing?: InstallCronRoutingConfig;
 
   /** Optional gateway overrides (usually not needed for local gateway). */
   gatewayUrl?: string;
@@ -274,7 +308,12 @@ type InstallCronDetails =
       ok: true;
       storeKey: string;
       statePath: string;
-      jobs: Array<{ kind: "refresh" | "dailyBrief" | "alerts"; id: string; name: string }>;
+      jobs: Array<{
+        kind: "refresh" | "dailyBrief" | "alerts";
+        id: string;
+        name: string;
+        profileId?: string;
+      }>;
     }
   | {
       ok: false;
@@ -287,6 +326,12 @@ function buildJobNames(storeKey: string) {
     refresh: `${prefix}:refresh`,
     dailyBrief: `${prefix}:daily-brief`,
     alerts: `${prefix}:alerts`,
+    dailyBriefForProfile(profileId: string) {
+      return `${prefix}:daily-brief:${profileId}`;
+    },
+    alertsForProfile(profileId: string) {
+      return `${prefix}:alerts:${profileId}`;
+    },
   } as const;
 }
 
@@ -362,30 +407,285 @@ export function buildJobs(params: {
   return { refresh, dailyBrief, alerts } as const;
 }
 
-type JobKind = keyof CronInstallState["jobs"];
+type InstalledJob = {
+  kind: "refresh" | "dailyBrief" | "alerts";
+  id: string;
+  name: string;
+  profileId?: string;
+};
 
-async function findExistingJobIdsByName(params: {
+function parseCronState(value: unknown): CronInstallState | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (raw.version === 1) {
+    const jobs = raw.jobs as Record<string, unknown> | undefined;
+    if (!jobs || typeof jobs !== "object") return null;
+    return {
+      version: 1,
+      jobs: {
+        refresh: typeof jobs.refresh === "string" ? jobs.refresh : undefined,
+        dailyBrief: typeof jobs.dailyBrief === "string" ? jobs.dailyBrief : undefined,
+        alerts: typeof jobs.alerts === "string" ? jobs.alerts : undefined,
+      },
+      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : undefined,
+    };
+  }
+  if (raw.version === 2) {
+    const jobs = raw.jobs as Record<string, unknown> | undefined;
+    if (!jobs || typeof jobs !== "object") return null;
+    const dailyBriefByProfileRaw =
+      jobs.dailyBriefByProfile && typeof jobs.dailyBriefByProfile === "object"
+        ? (jobs.dailyBriefByProfile as Record<string, unknown>)
+        : {};
+    const alertsByProfileRaw =
+      jobs.alertsByProfile && typeof jobs.alertsByProfile === "object"
+        ? (jobs.alertsByProfile as Record<string, unknown>)
+        : {};
+    const dailyBriefByProfile: Record<string, string> = {};
+    const alertsByProfile: Record<string, string> = {};
+    for (const [profileId, jobId] of Object.entries(dailyBriefByProfileRaw)) {
+      if (typeof jobId === "string" && jobId.trim()) {
+        dailyBriefByProfile[profileId] = jobId;
+      }
+    }
+    for (const [profileId, jobId] of Object.entries(alertsByProfileRaw)) {
+      if (typeof jobId === "string" && jobId.trim()) {
+        alertsByProfile[profileId] = jobId;
+      }
+    }
+    return {
+      version: 2,
+      jobs: {
+        refresh: typeof jobs.refresh === "string" ? jobs.refresh : undefined,
+        dailyBriefByProfile,
+        alertsByProfile,
+      },
+      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : undefined,
+    };
+  }
+  return null;
+}
+
+function sortedRecord(input: Record<string, string>): Record<string, string> {
+  const entries = Object.entries(input).sort(([a], [b]) => a.localeCompare(b));
+  return Object.fromEntries(entries);
+}
+
+async function listCronJobsByPrefix(params: {
   callGatewayTool: CallGatewayTool;
   gateway: GatewayCallOptions;
-  names: { refresh: string; dailyBrief: string; alerts: string };
-}): Promise<Partial<Record<JobKind, string>>> {
-  const query = "shopify-assistant:";
-  const page = await params.callGatewayTool<CronListPageResult>("cron.list", params.gateway, {
-    includeDisabled: true,
-    query,
-    limit: 200,
-    offset: 0,
-    sortBy: "name",
-    sortDir: "asc",
+  queryPrefix: string;
+  requiredNames?: Set<string>;
+  allowEarlyStop?: boolean;
+}): Promise<Map<string, CronJob>> {
+  const byName = new Map<string, CronJob>();
+  let offset = 0;
+  const limit = 200;
+
+  while (true) {
+    const page = await params.callGatewayTool<CronListPageResult>("cron.list", params.gateway, {
+      includeDisabled: true,
+      query: params.queryPrefix,
+      limit,
+      offset,
+      sortBy: "name",
+      sortDir: "asc",
+    });
+
+    for (const job of page.jobs ?? []) {
+      if (job?.name) {
+        byName.set(job.name, job);
+      }
+    }
+
+    if (
+      params.allowEarlyStop &&
+      params.requiredNames &&
+      params.requiredNames.size > 0
+    ) {
+      let foundAll = true;
+      for (const name of params.requiredNames) {
+        if (!byName.has(name)) {
+          foundAll = false;
+          break;
+        }
+      }
+      if (foundAll) {
+        break;
+      }
+    }
+
+    if (!page.hasMore) {
+      break;
+    }
+    if (typeof page.nextOffset === "number") {
+      offset = page.nextOffset;
+    } else {
+      offset += limit;
+    }
+  }
+
+  return byName;
+}
+
+function parseRoutingConfig(
+  routing: InstallCronRoutingConfig | undefined,
+): { ok: true; value: InstallCronRoutingConfig } | { ok: false; error: string } {
+  if (!routing) {
+    return { ok: false, error: "routing config is missing" };
+  }
+  if (!Array.isArray(routing.profiles) || routing.profiles.length === 0) {
+    return { ok: false, error: "routing.profiles must be a non-empty array" };
+  }
+  if (!routing.topicRoutes || typeof routing.topicRoutes !== "object") {
+    return { ok: false, error: "routing.topicRoutes is required" };
+  }
+  if (!Array.isArray(routing.topicRoutes.briefDaily) || routing.topicRoutes.briefDaily.length === 0) {
+    return { ok: false, error: "routing.topicRoutes.briefDaily must be a non-empty array" };
+  }
+  if (!Array.isArray(routing.topicRoutes.alertsEvaluate) || routing.topicRoutes.alertsEvaluate.length === 0) {
+    return { ok: false, error: "routing.topicRoutes.alertsEvaluate must be a non-empty array" };
+  }
+  const ids = new Set<string>();
+  for (const profile of routing.profiles) {
+    if (!profile || typeof profile !== "object") {
+      return { ok: false, error: "routing.profiles entries must be objects" };
+    }
+    const id = typeof profile.id === "string" ? profile.id.trim() : "";
+    if (!id) {
+      return { ok: false, error: "routing.profiles[].id is required" };
+    }
+    if (ids.has(id)) {
+      return { ok: false, error: `routing.profiles duplicate id: ${id}` };
+    }
+    ids.add(id);
+
+    if (typeof profile.to !== "string" || !profile.to.trim()) {
+      return { ok: false, error: `routing profile ${id} requires non-empty to` };
+    }
+    if (!isValidTimezone(profile.timezone)) {
+      return { ok: false, error: `routing profile ${id} has invalid timezone` };
+    }
+    if (!parseLocalTimeHHMM(profile.dailyBriefAtLocalTime)) {
+      return { ok: false, error: `routing profile ${id} has invalid dailyBriefAtLocalTime` };
+    }
+    if (
+      !Number.isFinite(profile.alertsEveryMinutes) ||
+      Math.floor(profile.alertsEveryMinutes) !== profile.alertsEveryMinutes ||
+      profile.alertsEveryMinutes < MIN_ALERTS_EVERY_MINUTES ||
+      profile.alertsEveryMinutes > MAX_ALERTS_EVERY_MINUTES
+    ) {
+      return {
+        ok: false,
+        error: `routing profile ${id} alertsEveryMinutes must be ${MIN_ALERTS_EVERY_MINUTES}-${MAX_ALERTS_EVERY_MINUTES}`,
+      };
+    }
+  }
+  for (const key of routing.topicRoutes.briefDaily) {
+    if (!ids.has(key)) {
+      return { ok: false, error: `routing.topicRoutes.briefDaily references unknown profile: ${key}` };
+    }
+  }
+  for (const key of routing.topicRoutes.alertsEvaluate) {
+    if (!ids.has(key)) {
+      return { ok: false, error: `routing.topicRoutes.alertsEvaluate references unknown profile: ${key}` };
+    }
+  }
+  return { ok: true, value: routing };
+}
+
+function buildRoutedJobs(params: {
+  storeKey: string;
+  refreshEveryHours: number;
+  refreshDelivery: { channel?: string; to: string };
+  routing: InstallCronRoutingConfig;
+}): {
+  refresh: CronJobCreate;
+  dailyBrief: Array<{ profileId: string; create: CronJobCreate }>;
+  alerts: Array<{ profileId: string; create: CronJobCreate }>;
+} {
+  const names = buildJobNames(params.storeKey);
+  const sessionTarget: CronSessionTarget = "isolated";
+  const wakeMode: CronWakeMode = "next-heartbeat";
+
+  const refresh: CronJobCreate = {
+    name: names.refresh,
+    description: `Shopify assistant: refresh snapshots for ${params.storeKey}.`,
+    enabled: true,
+    schedule: { kind: "every", everyMs: params.refreshEveryHours * 60 * 60 * 1000 },
+    sessionTarget,
+    wakeMode,
+    payload: {
+      kind: "agentTurn",
+      message:
+        "Refresh Shopify snapshots now. Do not include PII. If a sync tool exists, run it with triggeredBy=cron.",
+    },
+    delivery: {
+      mode: "announce",
+      channel: params.refreshDelivery.channel,
+      to: params.refreshDelivery.to,
+    },
+  };
+
+  const profileById = new Map(
+    params.routing.profiles.map((profile) => [profile.id, profile] as const),
+  );
+  const dailyBrief = params.routing.topicRoutes.briefDaily.map((profileId) => {
+    const profile = profileById.get(profileId) as InstallCronRoutingProfile;
+    const localTime = parseLocalTimeHHMM(profile.dailyBriefAtLocalTime) as { hh: number; mm: number };
+    return {
+      profileId,
+      create: {
+        name: names.dailyBriefForProfile(profileId),
+        description: `Shopify assistant: daily brief for ${params.storeKey} (${profileId}).`,
+        enabled: profile.dailyBriefEnabled,
+        schedule: {
+          kind: "cron",
+          expr: `${localTime.mm} ${localTime.hh} * * *`,
+          tz: profile.timezone,
+        },
+        sessionTarget,
+        wakeMode,
+        payload: {
+          kind: "agentTurn",
+          message:
+            "Generate the daily brief from existing snapshots and post it. Do not implement new logic; call existing tools if available.",
+        },
+        delivery: {
+          mode: "announce",
+          channel: profile.channel,
+          to: profile.to,
+        },
+      },
+    };
   });
 
-  const ids: Partial<Record<JobKind, string>> = {};
-  for (const job of page.jobs ?? []) {
-    if (job?.name === params.names.refresh) ids.refresh = job.id;
-    if (job?.name === params.names.dailyBrief) ids.dailyBrief = job.id;
-    if (job?.name === params.names.alerts) ids.alerts = job.id;
-  }
-  return ids;
+  const alerts = params.routing.topicRoutes.alertsEvaluate.map((profileId) => {
+    const profile = profileById.get(profileId) as InstallCronRoutingProfile;
+    return {
+      profileId,
+      create: {
+        name: names.alertsForProfile(profileId),
+        description: `Shopify assistant: evaluate alerts for ${params.storeKey} (${profileId}).`,
+        enabled: profile.alertsEnabled,
+        schedule: { kind: "every", everyMs: profile.alertsEveryMinutes * 60 * 1000 },
+        sessionTarget,
+        wakeMode,
+        payload: {
+          kind: "agentTurn",
+          message:
+            "Evaluate configured alerts (e.g., low stock) using existing snapshots and announce only actionable items. Do not implement new alert logic.",
+        },
+        delivery: {
+          mode: "announce",
+          channel: profile.channel,
+          to: profile.to,
+        },
+      },
+    };
+  });
+
+  return { refresh, dailyBrief, alerts };
 }
 
 async function upsertCronJob(params: {
@@ -425,6 +725,39 @@ async function upsertCronJob(params: {
   return await params.callGatewayTool<CronJob>("cron.add", params.gateway, params.create);
 }
 
+async function disableCronJobById(params: {
+  callGatewayTool: CallGatewayTool;
+  gateway: GatewayCallOptions;
+  jobId?: string;
+}): Promise<void> {
+  if (!params.jobId) return;
+  try {
+    await params.callGatewayTool<CronJob>("cron.update", params.gateway, {
+      id: params.jobId,
+      patch: { enabled: false },
+    });
+  } catch {
+    // ignore if job was removed
+  }
+}
+
+function sortedInstalledJobs(jobs: InstalledJob[]): InstalledJob[] {
+  return [...jobs].sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind.localeCompare(b.kind);
+    return (a.profileId ?? "").localeCompare(b.profileId ?? "");
+  });
+}
+
+function isRoutedDailyBriefJobName(storeKey: string, name: string): boolean {
+  const prefix = `shopify-assistant:${storeKey}:daily-brief:`;
+  return name.startsWith(prefix);
+}
+
+function isRoutedAlertsJobName(storeKey: string, name: string): boolean {
+  const prefix = `shopify-assistant:${storeKey}:alerts:`;
+  return name.startsWith(prefix);
+}
+
 export const installCronTool = {
   name: "shopify.installCron",
   label: "Install Shopify Assistant Cron Jobs",
@@ -446,6 +779,11 @@ export const installCronTool = {
         type: "number",
         minimum: MIN_ALERTS_EVERY_MINUTES,
         maximum: MAX_ALERTS_EVERY_MINUTES,
+      },
+      routing: {
+        type: "object",
+        description:
+          "Optional routed delivery plan with per-profile dailyBrief/alerts fanout.",
       },
       gatewayUrl: { type: "string" },
       gatewayToken: { type: "string" },
@@ -537,57 +875,176 @@ export const installCronTool = {
 
       const callGatewayTool = callGatewayDirect;
       const names = buildJobNames(storeKey);
-      const jobs = buildJobs({
-        storeKey,
-        chatId,
-        channel,
-        refreshEveryHours,
-        dailyBriefAtLocalTime,
-        dailyBriefEnabled,
-        alertsEnabled,
-        alertsEveryMinutes,
-        timezone,
-      });
 
       const result = await withLock(statePath, async () => {
-        const priorRead = await readJsonFile<CronInstallState | null>(statePath, null).catch(() => ({
+        const priorRead = await readJsonFile<unknown>(statePath, null).catch(() => ({
           value: null as CronInstallState | null,
           exists: false,
         }));
-        const prior: CronInstallState =
-          priorRead.value && priorRead.value.version === 1
-            ? priorRead.value
-            : { version: 1, jobs: {} };
+        const prior = parseCronState(priorRead.value);
+        const routingParsed = parseRoutingConfig(args.routing);
 
-        const discovered = await findExistingJobIdsByName({ callGatewayTool, gateway, names }).catch(
-          () => ({} as Partial<Record<JobKind, string>>),
-        );
-        const effectiveIds = {
-          refresh: prior.jobs.refresh ?? discovered.refresh,
-          dailyBrief: prior.jobs.dailyBrief ?? discovered.dailyBrief,
-          alerts: prior.jobs.alerts ?? discovered.alerts,
-        };
+        if (routingParsed.ok) {
+          const routing = routingParsed.value;
+          const routedJobs = buildRoutedJobs({
+            storeKey,
+            refreshEveryHours,
+            refreshDelivery: { channel, to: chatId },
+            routing,
+          });
+
+          const requiredNames = new Set<string>([
+            names.refresh,
+            names.dailyBrief,
+            names.alerts,
+            ...routedJobs.dailyBrief.map((entry) => entry.create.name),
+            ...routedJobs.alerts.map((entry) => entry.create.name),
+          ]);
+          const discovered = await listCronJobsByPrefix({
+            callGatewayTool,
+            gateway,
+            queryPrefix: `shopify-assistant:${storeKey}:`,
+            requiredNames,
+            allowEarlyStop: true,
+          });
+
+          const priorRefresh =
+            prior?.jobs.refresh ??
+            (prior?.version === 1 ? prior.jobs.refresh : undefined);
+          const refreshJob = await upsertCronJob({
+            callGatewayTool,
+            gateway,
+            existingJobId: priorRefresh ?? discovered.get(names.refresh)?.id,
+            create: routedJobs.refresh,
+          });
+
+          const dailyBriefByProfile: Record<string, string> = {};
+          const alertsByProfile: Record<string, string> = {};
+          const installedJobs: InstalledJob[] = [
+            { kind: "refresh", id: refreshJob.id, name: refreshJob.name },
+          ];
+
+          const priorDailyByProfile =
+            prior?.version === 2 ? prior.jobs.dailyBriefByProfile : {};
+          for (const route of routedJobs.dailyBrief) {
+            const job = await upsertCronJob({
+              callGatewayTool,
+              gateway,
+              existingJobId:
+                priorDailyByProfile[route.profileId] ??
+                discovered.get(route.create.name)?.id,
+              create: route.create,
+            });
+            dailyBriefByProfile[route.profileId] = job.id;
+            installedJobs.push({
+              kind: "dailyBrief",
+              id: job.id,
+              name: job.name,
+              profileId: route.profileId,
+            });
+          }
+
+          const priorAlertsByProfile =
+            prior?.version === 2 ? prior.jobs.alertsByProfile : {};
+          for (const route of routedJobs.alerts) {
+            const job = await upsertCronJob({
+              callGatewayTool,
+              gateway,
+              existingJobId:
+                priorAlertsByProfile[route.profileId] ??
+                discovered.get(route.create.name)?.id,
+              create: route.create,
+            });
+            alertsByProfile[route.profileId] = job.id;
+            installedJobs.push({
+              kind: "alerts",
+              id: job.id,
+              name: job.name,
+              profileId: route.profileId,
+            });
+          }
+
+          // First routed apply migration: disable legacy single dailyBrief/alerts jobs.
+          await disableCronJobById({
+            callGatewayTool,
+            gateway,
+            jobId: discovered.get(names.dailyBrief)?.id ?? (prior?.version === 1 ? prior.jobs.dailyBrief : undefined),
+          });
+          await disableCronJobById({
+            callGatewayTool,
+            gateway,
+            jobId: discovered.get(names.alerts)?.id ?? (prior?.version === 1 ? prior.jobs.alerts : undefined),
+          });
+
+          const nextState: CronInstallStateV2 = {
+            version: 2,
+            jobs: {
+              refresh: refreshJob.id,
+              dailyBriefByProfile: sortedRecord(dailyBriefByProfile),
+              alertsByProfile: sortedRecord(alertsByProfile),
+            },
+            updatedAt: new Date().toISOString(),
+          };
+          await writeJsonFile(statePath, nextState);
+
+          return {
+            statePath,
+            jobs: sortedInstalledJobs(installedJobs),
+          };
+        }
+
+        const jobs = buildJobs({
+          storeKey,
+          chatId,
+          channel,
+          refreshEveryHours,
+          dailyBriefAtLocalTime,
+          dailyBriefEnabled,
+          alertsEnabled,
+          alertsEveryMinutes,
+          timezone,
+        });
+
+        // Routing-off cleanup: full paginated scan, no early stop.
+        const discovered = await listCronJobsByPrefix({
+          callGatewayTool,
+          gateway,
+          queryPrefix: `shopify-assistant:${storeKey}:`,
+          allowEarlyStop: false,
+        });
+
+        for (const [name, job] of discovered.entries()) {
+          if (isRoutedDailyBriefJobName(storeKey, name) || isRoutedAlertsJobName(storeKey, name)) {
+            await disableCronJobById({ callGatewayTool, gateway, jobId: job.id });
+          }
+        }
 
         const refreshJob = await upsertCronJob({
           callGatewayTool,
           gateway,
-          existingJobId: effectiveIds.refresh,
+          existingJobId:
+            (prior?.version === 1 ? prior.jobs.refresh : prior?.jobs.refresh) ??
+            discovered.get(names.refresh)?.id,
           create: jobs.refresh,
         });
         const dailyBriefJob = await upsertCronJob({
           callGatewayTool,
           gateway,
-          existingJobId: effectiveIds.dailyBrief,
+          existingJobId:
+            (prior?.version === 1 ? prior.jobs.dailyBrief : undefined) ??
+            discovered.get(names.dailyBrief)?.id,
           create: jobs.dailyBrief,
         });
         const alertsJob = await upsertCronJob({
           callGatewayTool,
           gateway,
-          existingJobId: effectiveIds.alerts,
+          existingJobId:
+            (prior?.version === 1 ? prior.jobs.alerts : undefined) ??
+            discovered.get(names.alerts)?.id,
           create: jobs.alerts,
         });
 
-        const nextState: CronInstallState = {
+        const nextState: CronInstallStateV1 = {
           version: 1,
           jobs: {
             refresh: refreshJob.id,
@@ -600,11 +1057,11 @@ export const installCronTool = {
 
         return {
           statePath,
-          jobs: [
-            { kind: "refresh" as const, id: refreshJob.id, name: refreshJob.name },
-            { kind: "dailyBrief" as const, id: dailyBriefJob.id, name: dailyBriefJob.name },
-            { kind: "alerts" as const, id: alertsJob.id, name: alertsJob.name },
-          ],
+          jobs: sortedInstalledJobs([
+            { kind: "refresh", id: refreshJob.id, name: refreshJob.name },
+            { kind: "dailyBrief", id: dailyBriefJob.id, name: dailyBriefJob.name },
+            { kind: "alerts", id: alertsJob.id, name: alertsJob.name },
+          ]),
         };
       });
 
@@ -616,7 +1073,11 @@ export const installCronTool = {
       };
       const text =
         "Installed cron jobs:\n" +
-        result.jobs.map((j) => `- ${j.kind}: ${j.id} (${j.name})`).join("\n");
+        result.jobs
+          .map((j) =>
+            `- ${j.kind}${j.profileId ? `:${j.profileId}` : ""}: ${j.id} (${j.name})`,
+          )
+          .join("\n");
       return { content: [{ type: "text" as const, text }], details };
     } catch (err) {
       const details: InstallCronDetails = { ok: false, error: toSafeErrorMessage(err) };
