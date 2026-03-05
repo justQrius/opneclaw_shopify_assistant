@@ -158,6 +158,17 @@ export function mapShopifyTopicToPolicyTopic(rawTopic: string): WebhookPolicyTop
   }
 }
 
+export function normalizePolicyTopic(rawPolicyTopic: string): WebhookPolicyTopic {
+  const normalized = (typeof rawPolicyTopic === "string" ? rawPolicyTopic : "")
+    .trim()
+    .toLowerCase();
+  if (normalized === "webhook/orders/create") return "webhook/orders/create";
+  if (normalized === "webhook/orders/updated") return "webhook/orders/updated";
+  if (normalized === "webhook/products/update") return "webhook/products/update";
+  if (normalized === "webhook/app/uninstalled") return "webhook/app/uninstalled";
+  return "webhook/unknown";
+}
+
 export function policyTopicToWebhookSubtopic(policyTopic: string): WebhookSubtopicKey {
   if (policyTopic === "webhook/orders/create") return "orders/create";
   if (policyTopic === "webhook/orders/updated") return "orders/updated";

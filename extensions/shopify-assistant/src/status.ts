@@ -14,6 +14,7 @@ import { resolveSecretRef } from "./secrets.js";
 import { readAuditEvents } from "./audit.js";
 import {
   mapShopifyTopicToPolicyTopic,
+  normalizePolicyTopic,
   resolveEffectiveNotificationPolicy,
   webhookModeForTopic,
   type EffectiveNotificationPolicy,
@@ -371,7 +372,7 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
         : ({} as Record<string, unknown>);
     const policyTopic =
       typeof eventData.policyTopic === "string" && eventData.policyTopic.trim()
-        ? eventData.policyTopic.trim().toLowerCase()
+        ? normalizePolicyTopic(eventData.policyTopic)
         : mapShopifyTopicToPolicyTopic(
             typeof eventData.topic === "string" ? eventData.topic : "",
           );

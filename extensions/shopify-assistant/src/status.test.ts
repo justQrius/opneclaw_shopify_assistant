@@ -172,4 +172,36 @@ describe("status notifications contract", () => {
     expect(details.notifications?.webhookSignalsTruncated).toBe(true);
     expect(details.notifications?.webhookSignals24h["webhook/orders/create"]).toBe(5000);
   });
+
+  it("re-normalizes arbitrary policyTopic values to canonical keys", async () => {
+    readAuditEventsMock.mockResolvedValue([
+      {
+        ts: "2026-03-04T12:00:00.000Z",
+        kind: "webhook",
+        ok: true,
+        data: { topic: "products/update", policyTopic: "webhook/Products/Update", processed: true },
+      },
+      {
+        ts: "2026-03-04T12:01:00.000Z",
+        kind: "webhook",
+        ok: true,
+        data: { topic: "random/topic", policyTopic: "webhook/orders/paid", processed: true },
+      },
+    ]);
+
+    const response = await status(
+      { stateDir: "/tmp/test-state" },
+      { pluginConfig: baseConfig() },
+    );
+    const details = response.details as {
+      notifications?: { webhookSignals24h: Record<string, number>; webhookLastSeenAt: Record<string, string> };
+    };
+
+    expect(details.notifications?.webhookSignals24h["webhook/products/update"]).toBe(1);
+    expect(details.notifications?.webhookSignals24h["webhook/orders/paid"]).toBeUndefined();
+    expect(details.notifications?.webhookSignals24h["webhook/unknown"]).toBe(1);
+    expect(details.notifications?.webhookLastSeenAt["webhook/unknown"]).toBe(
+      "2026-03-04T12:01:00.000Z",
+    );
+  });
 });
