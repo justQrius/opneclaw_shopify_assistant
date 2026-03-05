@@ -20,6 +20,7 @@ import {
   type EffectiveNotificationPolicy,
   type NotificationsConfig,
 } from "./notification-policy.js";
+import { readNotificationPolicyLastApplyReport } from "./notification-policy-ops.js";
 import type { InventoryWatchSnapshot, SnapshotMeta, SnapshotsContainer } from "./snapshots.js";
 import { ensureStorageLayout, readJsonFile, resolveStateDir } from "./storage.js";
 
@@ -86,6 +87,8 @@ type StatusDetails = {
     webhookSignals24h: Record<string, number>;
     webhookLastSeenAt: Record<string, string>;
     webhookSignalsTruncated?: boolean;
+    lastPolicyApplyAt?: string;
+    lastPolicyApplyChanged?: boolean;
   };
   error?: string;
 };
@@ -391,6 +394,13 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     }
   }
   const webhookSignalsTruncated = webhookEvents.length >= WEBHOOK_SIGNALS_LIMIT;
+  const lastPolicyRead = await readNotificationPolicyLastApplyReport(storeKey, stateDir).catch(() => ({
+    path: "",
+    exists: false,
+    report: null,
+  }));
+  const lastPolicyApplyAt = lastPolicyRead.report?.appliedAt;
+  const lastPolicyApplyChanged = lastPolicyRead.report?.changed;
 
   const header = `Shopify Assistant Status — ${parsed.storeDomain}`;
 
@@ -438,6 +448,13 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     alertsLine,
     cronLine,
     notificationPolicyLine,
+    ...(lastPolicyApplyAt
+      ? [
+          `Last Notification Policy Apply: ${formatUtcTimestamp(lastPolicyApplyAt)} (changed=${
+            lastPolicyApplyChanged ? "yes" : "no"
+          })`,
+        ]
+      : []),
     `Webhook Signals (24h, processed): ${webhookSignalCount}${webhookSignalsTruncated ? " (truncated)" : ""}`,
     "",
     "Daily Brief Settings:",
@@ -495,6 +512,8 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
       webhookSignals24h,
       webhookLastSeenAt,
       webhookSignalsTruncated: webhookSignalsTruncated ? true : undefined,
+      ...(lastPolicyApplyAt ? { lastPolicyApplyAt } : {}),
+      ...(lastPolicyApplyAt ? { lastPolicyApplyChanged } : {}),
     },
   };
 

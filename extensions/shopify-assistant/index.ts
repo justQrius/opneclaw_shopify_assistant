@@ -3,6 +3,18 @@ import { evaluateAlertsTool } from "./src/alerts.js";
 import { dailyBriefTool } from "./src/brief.js";
 import { installCronTool, type InstallCronArgs } from "./src/cron.js";
 import {
+  computeNotificationPolicyApplyChanged,
+  computeNotificationPolicyDriftHints,
+  createNotificationPolicyPlan,
+  extractAppliedCronBindings,
+  readNotificationPolicyLastApplyReport,
+  resolveInstallCronArgsFromConfig,
+  writeNotificationPolicyLastApplyReport,
+  type NotificationPolicyDriftHint,
+  type NotificationPolicyMode,
+  type NotificationPolicyPlannedCronBindings,
+} from "./src/notification-policy-ops.js";
+import {
   resolveEffectiveNotificationPolicy,
   type NotificationsConfig,
 } from "./src/notification-policy.js";
@@ -41,6 +53,57 @@ type SetupWebhooksDetails =
       planned?: number;
       failed?: number;
       results?: SetupWebhookTopicResult[];
+    };
+
+type NotificationPolicyAction = "dryRun" | "apply" | "report";
+
+type NotificationPolicyResolvedTarget = {
+  storeKey: string;
+  chatId: string;
+  channel?: string;
+  timezone: string;
+};
+
+type NotificationPolicySuccessDetailsBase = {
+  ok: true;
+  action: NotificationPolicyAction;
+  dispatchPrimitive: "cron-announce";
+  effectivePolicy: Record<string, NotificationPolicyMode>;
+  resolvedTarget: NotificationPolicyResolvedTarget;
+  plannedCronBindings: NotificationPolicyPlannedCronBindings;
+  warnings: string[];
+};
+
+type NotificationPolicyDetails =
+  | (NotificationPolicySuccessDetailsBase & {
+      action: "dryRun";
+    })
+  | (NotificationPolicySuccessDetailsBase & {
+      action: "apply";
+      appliedAt: string;
+      appliedCronBindings: {
+        refresh: { jobId: string; name: string; enabled: true; everyHours: number };
+        dailyBrief: {
+          jobId: string;
+          name: string;
+          enabled: boolean;
+          atLocalTime: string;
+          timezone: string;
+        };
+        alerts: { jobId: string; name: string; enabled: boolean; everyMinutes: number };
+      };
+      changed: boolean;
+    })
+  | (NotificationPolicySuccessDetailsBase & {
+      action: "report";
+      lastApply?: { appliedAt: string; changed: boolean };
+      driftHints: NotificationPolicyDriftHint[];
+    })
+  | {
+      ok: false;
+      action: string;
+      error: string;
+      warnings?: string[];
     };
 
 export interface ShopifyConfig {
@@ -155,6 +218,19 @@ function stopWebhookSyncPoller(): void {
   if (!webhookSyncPoller) return;
   clearInterval(webhookSyncPoller);
   webhookSyncPoller = null;
+}
+
+function formatPlannedBindingLine(
+  kind: "refresh" | "dailyBrief" | "alerts",
+  bindings: NotificationPolicyPlannedCronBindings
+): string {
+  if (kind === "refresh") {
+    return `- refresh: enabled=${bindings.refresh.enabled}, everyHours=${bindings.refresh.everyHours}, installed=${bindings.refresh.installed}${bindings.refresh.existingJobId ? ` (${bindings.refresh.existingJobId})` : ""}`;
+  }
+  if (kind === "dailyBrief") {
+    return `- dailyBrief: enabled=${bindings.dailyBrief.enabled}, atLocalTime=${bindings.dailyBrief.atLocalTime}, timezone=${bindings.dailyBrief.timezone}, installed=${bindings.dailyBrief.installed}${bindings.dailyBrief.existingJobId ? ` (${bindings.dailyBrief.existingJobId})` : ""}`;
+  }
+  return `- alerts: enabled=${bindings.alerts.enabled}, everyMinutes=${bindings.alerts.everyMinutes}, installed=${bindings.alerts.installed}${bindings.alerts.existingJobId ? ` (${bindings.alerts.existingJobId})` : ""}`;
 }
 
 const plugin = {
@@ -508,55 +584,260 @@ const plugin = {
             details: { ok: false, error: policyResult.error },
           };
         }
-        const policy = policyResult.policy;
+        const mergedArgs = resolveInstallCronArgsFromConfig(args, config, policyResult.policy);
+        return installCronTool.execute(toolCallId, mergedArgs);
+      },
+    });
+    api.registerTool({
+      name: "shopify.notificationPolicy",
+      label: "Shopify Notification Policy",
+      description:
+        "Dry-run, apply, or report notification policy rollout using the cron-announce dispatch primitive.",
+      parameters: {
+        type: "object",
+        properties: {
+          action: {
+            type: "string",
+            enum: ["dryRun", "apply", "report"],
+            description: "Operation mode. Defaults to dryRun.",
+          },
+          confirm: {
+            type: "boolean",
+            description: "Required when action=apply. Ignored for dryRun/report.",
+          },
+          stateDir: {
+            type: "string",
+            description: "Optional override for OPENCLAW_STATE_DIR / ~/.openclaw.",
+          },
+        },
+      },
+      async execute(toolCallId: string, rawArgs: unknown) {
+        const args =
+          rawArgs && typeof rawArgs === "object"
+            ? (rawArgs as { action?: unknown; confirm?: unknown; stateDir?: unknown })
+            : {};
+        const actionRaw = typeof args.action === "string" ? args.action.trim() : "";
+        const action = (actionRaw || "dryRun") as NotificationPolicyAction | string;
+        const confirm = args.confirm === true;
+        const stateDir = typeof args.stateDir === "string" && args.stateDir.trim() ? args.stateDir.trim() : undefined;
+        const warnings: string[] = [];
 
-        const resolvedStoreKey =
-          typeof args.storeKey === "string" && args.storeKey.trim()
-            ? args.storeKey.trim().toLowerCase()
-            : config.storeDomain.toLowerCase();
-        const resolvedChatId =
-          typeof args.chatId === "string" && args.chatId.trim()
-            ? args.chatId.trim()
-            : config.delivery.to.trim();
-        const resolvedChannel =
-          typeof args.channel === "string" && args.channel.trim()
-            ? args.channel.trim()
-            : typeof config.delivery.channel === "string" && config.delivery.channel.trim()
-              ? config.delivery.channel.trim()
-              : undefined;
-
-        const mergedArgs: InstallCronArgs = {
-          ...args,
-          storeKey: resolvedStoreKey,
-          chatId: resolvedChatId,
-          channel: resolvedChannel,
-          refreshEveryHours:
-            typeof args.refreshEveryHours === "number"
-              ? args.refreshEveryHours
-              : config.refresh?.everyHours,
-          dailyBriefAtLocalTime:
-            typeof args.dailyBriefAtLocalTime === "string" && args.dailyBriefAtLocalTime.trim()
-              ? args.dailyBriefAtLocalTime.trim()
-              : policy.briefDaily.atLocalTime,
-          timezone:
-            typeof args.timezone === "string" && args.timezone.trim()
-              ? args.timezone.trim()
-              : config.timezone,
-          dailyBriefEnabled:
-            typeof args.dailyBriefEnabled === "boolean"
-              ? args.dailyBriefEnabled
-              : policy.briefDaily.mode === "cron",
-          alertsEnabled:
-            typeof args.alertsEnabled === "boolean"
-              ? args.alertsEnabled
-              : policy.alertsEvaluate.mode === "cron",
-          alertsEveryMinutes:
-            typeof args.alertsEveryMinutes === "number"
-              ? args.alertsEveryMinutes
-              : policy.alertsEvaluate.everyMinutes,
+        const fail = (error: string) => {
+          const details: NotificationPolicyDetails = {
+            ok: false,
+            action,
+            error,
+            warnings: warnings.length > 0 ? warnings : undefined,
+          };
+          return {
+            content: [{ type: "text" as const, text: `Notification policy ${action} failed: ${error}` }],
+            details,
+          };
         };
 
-        return installCronTool.execute(toolCallId, mergedArgs);
+        if (action !== "dryRun" && action !== "apply" && action !== "report") {
+          return fail('action must be one of "dryRun", "apply", or "report"');
+        }
+        if (confirm && action !== "apply") {
+          warnings.push('confirm=true was ignored because action is not "apply"');
+        }
+        if (action === "apply" && !confirm) {
+          return fail('apply requires confirm=true. Re-run with {"action":"apply","confirm":true}.');
+        }
+
+        const rawConfig = api.pluginConfig as unknown;
+        const validation = validateConfig(rawConfig);
+        if (!validation.ok) {
+          return fail(`Config error: ${validation.error}`);
+        }
+        const config = rawConfig as ShopifyConfig;
+        const policyResult = resolveEffectiveNotificationPolicy(config, {
+          defaultBriefAtLocalTime: config.brief?.atLocalTime,
+          legacyAlertsEnabled:
+            typeof config.alerts?.enabled === "boolean" ? config.alerts.enabled : true,
+        });
+        if (!policyResult.ok) {
+          return fail(`Notification policy error: ${policyResult.error}`);
+        }
+
+        try {
+          const planResult = await createNotificationPolicyPlan({
+            config: {
+              storeDomain: config.storeDomain,
+              delivery: config.delivery,
+              timezone: config.timezone,
+              refresh: config.refresh,
+            },
+            policy: policyResult.policy,
+            installArgs: stateDir ? { stateDir } : {},
+          });
+          if (!planResult.ok) {
+            return fail(planResult.error);
+          }
+          const plan = planResult.plan;
+
+          const baseDetails: NotificationPolicySuccessDetailsBase = {
+            ok: true,
+            action,
+            dispatchPrimitive: plan.dispatchPrimitive,
+            effectivePolicy: plan.effectivePolicy,
+            resolvedTarget: plan.resolvedTarget,
+            plannedCronBindings: plan.plannedCronBindings,
+            warnings,
+          };
+          const plannedLines = [
+            "Planned cron bindings:",
+            formatPlannedBindingLine("refresh", plan.plannedCronBindings),
+            formatPlannedBindingLine("dailyBrief", plan.plannedCronBindings),
+            formatPlannedBindingLine("alerts", plan.plannedCronBindings),
+          ];
+
+          if (action === "dryRun") {
+            const details: NotificationPolicyDetails = {
+              ...baseDetails,
+              action,
+            };
+            const lines = [
+              "Notification policy dry-run",
+              `Store: ${plan.resolvedTarget.storeKey}`,
+              `Dispatch primitive: ${plan.dispatchPrimitive}`,
+              `Plan fingerprint: ${plan.planFingerprint}`,
+              ...plannedLines,
+            ];
+            if (warnings.length > 0) {
+              lines.push(`Warnings: ${warnings.join("; ")}`);
+            }
+            return {
+              content: [{ type: "text" as const, text: lines.join("\n") }],
+              details,
+            };
+          }
+
+          if (action === "report") {
+            const lastApplyRead = await readNotificationPolicyLastApplyReport(
+              plan.resolvedTarget.storeKey,
+              plan.stateDir
+            );
+            const driftHints = computeNotificationPolicyDriftHints({
+              lastApply: lastApplyRead.report,
+              currentPlanFingerprint: plan.planFingerprint,
+              currentCronJobIds: plan.currentCronJobIds,
+              cronStateMissing: plan.cronStateMissing,
+            });
+            const details: NotificationPolicyDetails = {
+              ...baseDetails,
+              action,
+              lastApply: lastApplyRead.report
+                ? {
+                    appliedAt: lastApplyRead.report.appliedAt,
+                    changed: lastApplyRead.report.changed,
+                  }
+                : undefined,
+              driftHints,
+            };
+            const lines = [
+              "Notification policy report",
+              `Store: ${plan.resolvedTarget.storeKey}`,
+              `Plan fingerprint: ${plan.planFingerprint}`,
+              ...plannedLines,
+              `Last apply: ${
+                lastApplyRead.report
+                  ? `${lastApplyRead.report.appliedAt} (changed=${lastApplyRead.report.changed})`
+                  : "none"
+              }`,
+              `Drift hints: ${driftHints.length > 0 ? driftHints.join(", ") : "none"}`,
+            ];
+            if (warnings.length > 0) {
+              lines.push(`Warnings: ${warnings.join("; ")}`);
+            }
+            return {
+              content: [{ type: "text" as const, text: lines.join("\n") }],
+              details,
+            };
+          }
+
+          const installResult = await installCronTool.execute(toolCallId, plan.installArgs);
+          const installDetails =
+            installResult && typeof installResult === "object"
+              ? (installResult as { details?: unknown }).details
+              : null;
+          const installOk =
+            installDetails && typeof installDetails === "object"
+              ? (installDetails as { ok?: unknown }).ok === true
+              : false;
+          if (!installOk) {
+            const installError =
+              installDetails && typeof installDetails === "object"
+                ? (installDetails as { error?: unknown }).error
+                : undefined;
+            return fail(
+              typeof installError === "string" && installError.trim()
+                ? installError
+                : "Install cron failed"
+            );
+          }
+
+          const applied = extractAppliedCronBindings({
+            installDetails,
+            canonicalBindings: plan.canonicalBindings,
+          });
+          if (!applied.ok) {
+            return fail(applied.error);
+          }
+
+          const priorReportRead = await readNotificationPolicyLastApplyReport(
+            plan.resolvedTarget.storeKey,
+            plan.stateDir
+          );
+          const changed = computeNotificationPolicyApplyChanged({
+            previous: priorReportRead.report,
+            planFingerprint: plan.planFingerprint,
+            appliedJobIds: applied.jobIds,
+          });
+          const appliedAt = new Date().toISOString();
+
+          await writeNotificationPolicyLastApplyReport({
+            stateDir: plan.stateDir,
+            report: {
+              version: 1,
+              appliedAt,
+              storeKey: plan.resolvedTarget.storeKey,
+              planFingerprint: plan.planFingerprint,
+              bindings: plan.canonicalBindings,
+              jobIds: applied.jobIds,
+              changed,
+              warnings: [...warnings],
+            },
+          });
+
+          const details: NotificationPolicyDetails = {
+            ...baseDetails,
+            action,
+            appliedAt,
+            appliedCronBindings: applied.appliedCronBindings,
+            changed,
+          };
+          const lines = [
+            "Notification policy applied",
+            `Store: ${plan.resolvedTarget.storeKey}`,
+            `Applied at: ${appliedAt}`,
+            `Changed: ${changed}`,
+            `Plan fingerprint: ${plan.planFingerprint}`,
+            "Applied cron bindings:",
+            `- refresh: ${applied.appliedCronBindings.refresh.jobId} (${applied.appliedCronBindings.refresh.name})`,
+            `- dailyBrief: ${applied.appliedCronBindings.dailyBrief.jobId} (${applied.appliedCronBindings.dailyBrief.name})`,
+            `- alerts: ${applied.appliedCronBindings.alerts.jobId} (${applied.appliedCronBindings.alerts.name})`,
+          ];
+          if (warnings.length > 0) {
+            lines.push(`Warnings: ${warnings.join("; ")}`);
+          }
+          return {
+            content: [{ type: "text" as const, text: lines.join("\n") }],
+            details,
+          };
+        } catch (err) {
+          return fail(toSafeErrorMessage(err));
+        }
       },
     });
     api.registerTool({

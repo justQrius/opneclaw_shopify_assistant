@@ -217,6 +217,28 @@ Notes:
 - Webhook topics are **track-only** in this phase (`track` or `off`) and do not trigger direct outbound notifications.
 - `shopify.installCron` can be called without explicit `storeKey/chatId`; it derives defaults from plugin config and this policy.
 
+### Step 6d: Notification Policy Operator Flow (Dry-Run / Apply / Report)
+
+Use `shopify.notificationPolicy` to safely preview and roll out policy changes.
+
+1. Dry-run first (default action):
+   - Ask the agent: `"Run notification policy dry run"`
+   - This returns effective policy, resolved target, and planned cron bindings.
+   - No cron writes are performed.
+2. Apply with explicit confirmation:
+   - Ask the agent: `"Apply notification policy with confirm true"`
+   - Equivalent tool args: `{"action":"apply","confirm":true}`
+   - This applies via the same cron installer path as `shopify.installCron`.
+3. Report current rollout state:
+   - Ask the agent: `"Show notification policy report"`
+   - Equivalent tool args: `{"action":"report"}`
+   - Returns last apply metadata and drift hints (`no_prior_apply`, `config_changed_since_last_apply`, `cron_state_missing`, `cron_job_ids_changed`).
+
+Safety notes:
+- `apply` fails unless `confirm` is exactly `true`.
+- `confirm: true` on `dryRun`/`report` is ignored with a warning.
+- Last-apply metadata is stored as `notification-policy-last-apply.json` under the plugin state directory.
+
 ### Step 6b: Enable Near-Real-Time Webhooks (Optional)
 
 Webhook mode lets Shopify push events to the gateway within seconds, instead of waiting up to `refresh.everyHours` for the next scheduled sync.

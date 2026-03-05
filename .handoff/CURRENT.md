@@ -2,7 +2,7 @@
 
 ## WP-008 — Notification Policy Operator Flow (Dry-Run, Apply, Report)
 
-**Status:** draft
+**Status:** done
 **Gate:** G2 (operator UX + user-facing behavior)
 **Drafted:** 2026-03-05T01:32:08Z
 **Author:** Codex (planner role by owner request)
@@ -65,24 +65,46 @@ Behavior:
 3. `report`
    - Read last-apply report metadata.
    - Return concise report + current drift hints against effective config.
+   - `confirm: true` on `dryRun` or `report` is ignored and surfaced as a warning (non-fatal).
+
+#### Change 1a — Shared helper boundary (explicit)
+
+To avoid config-merge drift between tools:
+
+1. Extract config->`InstallCronArgs` resolution into one shared helper (single source of truth).
+2. Both paths must call that same helper:
+   - `shopify.installCron` wrapper in `index.ts`
+   - `shopify.notificationPolicy` (`dryRun` and `apply`)
+3. Packet does **not** permit duplicated merge logic in two call sites.
 
 #### Change 2 — Define deterministic response contract
 
-Tool `details` payload must include:
-- `ok: boolean`
+Failure shape (all actions):
+- `{ ok: false, action, error: string, warnings?: string[] }`
+
+Success shape (`details`):
+- `ok: true`
 - `action: "dryRun" | "apply" | "report"`
 - `dispatchPrimitive: "cron-announce"`
 - `effectivePolicy` (canonical map)
-- `resolvedTarget: { storeKey, chatId, channel?, timezone }`
-- `plannedCronBindings: { refresh, dailyBrief, alerts }`
-- `appliedCronBindings?` (for apply)
+- `resolvedTarget: { storeKey, chatId, channel?: string, timezone: string }`
+- `plannedCronBindings`
+  - `refresh: { enabled: true, everyHours: number, installed: boolean, existingJobId?: string }`
+  - `dailyBrief: { enabled: boolean, atLocalTime: string, timezone: string, installed: boolean, existingJobId?: string }`
+  - `alerts: { enabled: boolean, everyMinutes: number, installed: boolean, existingJobId?: string }`
 - `warnings: string[]`
-- `errors?: string[]`
 
-For `apply`, include:
-- installed/updated job IDs by kind
-- `changed: boolean`
+`apply` success must additionally include:
 - `appliedAt` (ISO-8601 UTC)
+- `appliedCronBindings`
+  - `refresh: { jobId: string, name: string, enabled: true, everyHours: number }`
+  - `dailyBrief: { jobId: string, name: string, enabled: boolean, atLocalTime: string, timezone: string }`
+  - `alerts: { jobId: string, name: string, enabled: boolean, everyMinutes: number }`
+- `changed: boolean` (see Change 4 algorithm)
+
+`report` success must additionally include:
+- `lastApply?: { appliedAt: string, changed: boolean }`
+- `driftHints: Array<"no_prior_apply" | "config_changed_since_last_apply" | "cron_state_missing" | "cron_job_ids_changed">`
 
 #### Change 3 — Add safe apply guardrails
 
@@ -90,6 +112,7 @@ For `apply`, include:
 2. Default action is `dryRun`.
 3. No secrets/tokens in output.
 4. If config invalid, return actionable validation error and no writes.
+5. Unknown `action` values fail with `{ ok:false, error:\"...\" }`.
 
 #### Change 4 — Persist bounded last-apply report
 
@@ -100,7 +123,7 @@ Payload (bounded, no secrets):
 - `version`
 - `appliedAt`
 - `storeKey`
-- `effectivePolicyDigest` (or stable serialized map)
+- `planFingerprint` (sha256 of canonical JSON; see algorithm below)
 - `bindings` (refresh/dailyBrief/alerts summary)
 - `jobIds` (by kind)
 - `changed`
@@ -110,6 +133,25 @@ Write requirements:
 - Use existing lock + atomic JSON patterns (`withLock`, `writeJsonFile`).
 - Keep file bounded and overwrite-in-place (no unbounded history growth).
 
+`changed`/drift algorithm (deterministic):
+1. Build canonical plan object:
+   - `effectivePolicy`
+   - resolved target: `storeKey`, `chatId`, `channel`, `timezone`
+   - planned bindings: refresh/dailyBrief/alerts enablement + cadence/time
+2. Canonicalize by sorted-key JSON serialization and compute sha256 -> `planFingerprint`.
+3. On `apply`:
+   - Load prior report if present.
+   - `changed = true` when:
+     - no prior report, or
+     - prior `planFingerprint` differs, or
+     - prior `jobIds` differ from newly applied IDs.
+   - Else `changed = false`.
+4. On `report` drift hints:
+   - `no_prior_apply` when report missing.
+   - `config_changed_since_last_apply` when current `planFingerprint` != stored.
+   - `cron_state_missing` when `cron-state.json` missing or unreadable.
+   - `cron_job_ids_changed` when `cron-state.json` IDs differ from stored `jobIds`.
+
 #### Change 5 — Status integration (minimal)
 
 Extend `shopify.status` notifications section with optional:
@@ -117,6 +159,7 @@ Extend `shopify.status` notifications section with optional:
 - `lastPolicyApplyChanged`
 
 Source is `notification-policy-last-apply.json` when present.
+If report file absent, both fields are omitted (not null placeholders).
 
 #### Change 6 — Documentation + tests
 
@@ -150,6 +193,7 @@ Source is `notification-policy-last-apply.json` when present.
 | `extensions/shopify-assistant/index.ts` | Register `shopify.notificationPolicy` and wire action handling |
 | `extensions/shopify-assistant/src/notification-policy.ts` | Add plan/normalization helpers as needed |
 | `extensions/shopify-assistant/src/cron.ts` | Expose reusable apply path if needed by policy tool |
+| `extensions/shopify-assistant/src/notification-policy-ops.ts` | **NEW** shared helper(s) for config->args resolution, plan fingerprinting, and report I/O |
 | `extensions/shopify-assistant/src/status.ts` | Add `lastPolicyApply*` fields in notifications details |
 | `extensions/shopify-assistant/src/storage.ts` | Reuse lock/atomic helpers (no behavioral drift) |
 | `extensions/shopify-assistant/openclaw.plugin.json` | Optional schema/help updates if tool-facing config hints are needed |
@@ -166,20 +210,23 @@ Source is `notification-policy-last-apply.json` when present.
 1. `shopify.notificationPolicy` exists and defaults to `dryRun`.
 2. `dryRun` returns deterministic plan details without writes.
 3. `apply` requires `confirm: true` and applies policy via cron path.
-4. `report` returns bounded last-apply metadata when present.
+4. `report` returns bounded last-apply metadata and deterministic drift hints.
+5. `confirm: true` on non-apply actions is ignored with warning (no failure).
 
 **Safety**
-5. Invalid config blocks apply and reports actionable errors.
-6. No secret/token values appear in content/details.
-7. Report metadata writes are lock-safe and atomic.
+6. Invalid config blocks apply and reports actionable errors.
+7. Tool failures use consistent `{ ok:false, error:string }` details shape.
+8. No secret/token values appear in content/details.
+9. Report metadata writes are lock-safe and atomic.
 
 **Observability**
-8. `shopify.status` exposes `lastPolicyApplyAt` / `lastPolicyApplyChanged` when report exists.
-9. Existing `notifications` status contract remains intact.
+10. `shopify.status` exposes `lastPolicyApplyAt` / `lastPolicyApplyChanged` when report exists.
+11. `shopify.status` omits those fields when no report exists.
+12. Existing `notifications` status contract remains intact.
 
 **Regression**
-10. Existing tools (`installCron`, `status`, `setupWebhooks`, etc.) continue to work.
-11. Full test suite passes.
+13. Existing tools (`installCron`, `status`, `setupWebhooks`, etc.) continue to work.
+14. Full test suite passes.
 
 ---
 
@@ -201,15 +248,12 @@ PRE_WP008_HEAD=$(git rev-parse HEAD)
 echo "Pre-WP008 HEAD: $PRE_WP008_HEAD"
 ```
 
-If rollback is needed:
+If rollback is needed after merge:
 ```bash
-if [ -n "$(git status --porcelain)" ]; then
-  echo "Dirty worktree — stash or commit first" >&2
-else
-  git reset --hard "$PRE_WP008_HEAD"
-  rm -rf /tmp/tsx-1000
-  systemctl --user restart openclaw-gateway
-fi
+# Non-destructive rollback path
+git revert <WP008_COMMIT_SHA>
+rm -rf /tmp/tsx-1000
+systemctl --user restart openclaw-gateway
 ```
 
 State rollback notes:
@@ -220,13 +264,16 @@ State rollback notes:
 
 ### Review Checklist
 
-- [ ] Tool contract (`dryRun|apply|report`) is explicit and testable
-- [ ] `apply` guard (`confirm: true`) enforced
-- [ ] Output contract deterministic and redaction-safe
-- [ ] Last-apply report file bounded + lock-safe
-- [ ] `shopify.status` last-apply fields implemented and tested
-- [ ] Existing cron/policy behavior unchanged
-- [ ] Full tests pass
+- [x] Tool contract (`dryRun|apply|report`) is explicit and testable
+- [x] `apply` guard (`confirm: true`) enforced
+- [x] Output contract deterministic and redaction-safe
+- [x] Failure shape consistent (`{ ok:false, error:string }`)
+- [x] Shared helper extracted and used by both `installCron` wrapper and `notificationPolicy` tool
+- [x] Last-apply report file bounded + lock-safe
+- [x] `changed` + drift hint algorithm implemented exactly as specified
+- [x] `shopify.status` last-apply fields implemented and tested
+- [x] Existing cron/policy behavior unchanged
+- [x] Full tests pass
 
 ---
 
@@ -234,3 +281,10 @@ State rollback notes:
 
 - [Owner / 2026-03-05T01:32:08Z] Requested: close WP-007 and start WP-008 draft.
 - [Codex / 2026-03-05T01:32:08Z] WP-008 drafted for review; awaiting Claude review + owner approval before implementation.
+- [Claude Code / 2026-03-05T01:40:00Z] Re-review verdict: No-Go pending packet clarifications (contract precision, shared-helper boundary, non-destructive rollback plan, deterministic drift/report algorithm).
+- [Codex / 2026-03-05T01:48:36Z] Packet patched to resolve No-Go blockers: explicit success/failure schema, concrete binding contracts, required helper extraction boundary, deterministic `changed`/drift algorithms, non-destructive rollback guidance, and explicit status-field optionality.
+- [Owner / 2026-03-05T01:57:08Z] Re-review complete with technical Go; final approval granted. WP-008 status set to `approved`.
+- [Codex / 2026-03-05T02:13:34Z] Implementation complete; status moved to `review-requested`. Added `shopify.notificationPolicy` (`dryRun|apply|report` with confirm guard), extracted shared config->install args helper in `src/notification-policy-ops.ts` and wired both `shopify.installCron` wrapper and policy tool to it, added deterministic plan fingerprint/change/drift/report state logic, exposed optional `notifications.lastPolicyApplyAt`/`lastPolicyApplyChanged` in `shopify.status`, documented Step 6d operator flow in `SKILL.md`, and added/updated tests. `npm test` passes (12 files, 103 tests).
+- [Codex / 2026-03-05T02:24:09Z] Addressed WP-008 follow-up review nits: (1) `shopify.status` now conditionally adds `notifications.lastPolicyApplyAt/lastPolicyApplyChanged` only when report exists, (2) removed `planFingerprint` from `shopify.notificationPolicy` success `details` to match packet contract, and (3) added tool-level apply/report success-shape tests in `index.test.ts`. Re-ran full suite: `npm test` passes (12 files, 105 tests).
+- [Owner / 2026-03-05T02:27:46Z] Final approval granted.
+- [Codex / 2026-03-05T02:27:46Z] Packet closed and archived as `.handoff/archive/WP-008-done.md`.

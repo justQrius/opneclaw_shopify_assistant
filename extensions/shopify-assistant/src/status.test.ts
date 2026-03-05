@@ -6,6 +6,7 @@ const resolveStateDirMock = vi.hoisted(() => vi.fn(() => "/mock-state"));
 const resolveSecretRefMock = vi.hoisted(() => vi.fn());
 const createShopifyClientMock = vi.hoisted(() => vi.fn());
 const readAuditEventsMock = vi.hoisted(() => vi.fn());
+const readNotificationPolicyLastApplyReportMock = vi.hoisted(() => vi.fn());
 
 vi.mock("./storage.js", () => ({
   ensureStorageLayout: ensureStorageLayoutMock,
@@ -24,6 +25,10 @@ vi.mock("./client.js", () => ({
 
 vi.mock("./audit.js", () => ({
   readAuditEvents: readAuditEventsMock,
+}));
+
+vi.mock("./notification-policy-ops.js", () => ({
+  readNotificationPolicyLastApplyReport: readNotificationPolicyLastApplyReportMock,
 }));
 
 import { status } from "./status.js";
@@ -86,6 +91,11 @@ describe("status notifications contract", () => {
       request: vi.fn().mockResolvedValue({ data: { shop: { id: "gid://shopify/Shop/1" } } }),
       close: vi.fn().mockResolvedValue(undefined),
     });
+    readNotificationPolicyLastApplyReportMock.mockResolvedValue({
+      path: "/mock-state/shopify-assistant/test.myshopify.com/notification-policy-last-apply.json",
+      exists: false,
+      report: null,
+    });
   });
 
   it("includes notification policy, cron bindings, and webhook signal aggregates", async () => {
@@ -136,6 +146,8 @@ describe("status notifications contract", () => {
         webhookSignals24h: Record<string, number>;
         webhookLastSeenAt: Record<string, string>;
         webhookSignalsTruncated?: boolean;
+        lastPolicyApplyAt?: string;
+        lastPolicyApplyChanged?: boolean;
       };
     };
 
@@ -149,6 +161,8 @@ describe("status notifications contract", () => {
       "2026-03-04T12:05:00.000Z",
     );
     expect(details.notifications?.webhookSignalsTruncated).toBeUndefined();
+    expect(details.notifications?.lastPolicyApplyAt).toBeUndefined();
+    expect(details.notifications?.lastPolicyApplyChanged).toBeUndefined();
   });
 
   it("marks webhook signals as truncated when audit query hits limit", async () => {
@@ -203,5 +217,38 @@ describe("status notifications contract", () => {
     expect(details.notifications?.webhookLastSeenAt["webhook/unknown"]).toBe(
       "2026-03-04T12:01:00.000Z",
     );
+  });
+
+  it("includes last policy apply metadata when report exists", async () => {
+    readAuditEventsMock.mockResolvedValue([]);
+    readNotificationPolicyLastApplyReportMock.mockResolvedValue({
+      path: "/mock-state/shopify-assistant/test.myshopify.com/notification-policy-last-apply.json",
+      exists: true,
+      report: {
+        version: 1,
+        appliedAt: "2026-03-05T01:23:45.000Z",
+        storeKey: "test.myshopify.com",
+        planFingerprint: "abc",
+        bindings: {
+          refresh: { enabled: true, everyHours: 6 },
+          dailyBrief: { enabled: true, atLocalTime: "09:00", timezone: "America/New_York" },
+          alerts: { enabled: true, everyMinutes: 60 },
+        },
+        jobIds: { refresh: "r1", dailyBrief: "d1", alerts: "a1" },
+        changed: false,
+        warnings: [],
+      },
+    });
+
+    const response = await status(
+      { stateDir: "/tmp/test-state" },
+      { pluginConfig: baseConfig() },
+    );
+    const details = response.details as {
+      notifications?: { lastPolicyApplyAt?: string; lastPolicyApplyChanged?: boolean };
+    };
+
+    expect(details.notifications?.lastPolicyApplyAt).toBe("2026-03-05T01:23:45.000Z");
+    expect(details.notifications?.lastPolicyApplyChanged).toBe(false);
   });
 });

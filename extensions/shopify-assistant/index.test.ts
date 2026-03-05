@@ -31,6 +31,14 @@ vi.mock("./src/sync-debounced.js", () => ({ executeScheduledSync: executeSchedul
 vi.mock("./src/webhook-setup.js", () => ({ setupWebhookSubscriptions: setupWebhookSubscriptionsMock }));
 vi.mock("./src/utils.js", () => ({
   toSafeErrorMessage: vi.fn((e: unknown) => String(e)),
+  isValidTimezone: (value: string) => {
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: value }).format();
+      return true;
+    } catch {
+      return false;
+    }
+  },
   parseLocalTimeHHMM: (value: string) => {
     const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value).trim());
     if (!m) return null;
@@ -149,6 +157,19 @@ describe("shopify-assistant plugin", () => {
 
       const setupTool = registeredTools.find((t) => t.name === "shopify.setupWebhooks");
       expect(setupTool).toBeDefined();
+    });
+
+    it("should register shopify.notificationPolicy tool", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string }> = [];
+      const mockApi = makeMockApi({
+        registerTool: vi.fn((tool: { name: string }) => registeredTools.push(tool)),
+      });
+
+      plugin.register(mockApi);
+
+      const policyTool = registeredTools.find((t) => t.name === "shopify.notificationPolicy");
+      expect(policyTool).toBeDefined();
     });
 
     it("should register and delegate webhook HTTP handler", async () => {
@@ -509,6 +530,188 @@ describe("shopify-assistant plugin", () => {
           alertsEveryMinutes: 120,
         }),
       );
+    });
+
+    it("notificationPolicy defaults to dryRun and warns when confirm=true is provided", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const mockApi = makeMockApi({
+        pluginConfig: makeBaseConfig(),
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      plugin.register(mockApi);
+      const policyTool = registeredTools.find((t) => t.name === "shopify.notificationPolicy");
+      expect(policyTool).toBeDefined();
+      if (!policyTool) return;
+
+      const result = (await policyTool.execute("test-call-id", {
+        confirm: true,
+        stateDir: "/tmp/shopify-notification-policy-dryrun",
+      })) as {
+        details?: {
+          ok?: boolean;
+          action?: string;
+          dispatchPrimitive?: string;
+          warnings?: string[];
+        };
+      };
+
+      expect(result.details?.ok).toBe(true);
+      expect(result.details?.action).toBe("dryRun");
+      expect(result.details?.dispatchPrimitive).toBe("cron-announce");
+      expect(result.details?.warnings).toContain(
+        'confirm=true was ignored because action is not "apply"'
+      );
+    });
+
+    it("notificationPolicy apply requires confirm=true", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const mockApi = makeMockApi({
+        pluginConfig: makeBaseConfig(),
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      plugin.register(mockApi);
+      const policyTool = registeredTools.find((t) => t.name === "shopify.notificationPolicy");
+      expect(policyTool).toBeDefined();
+      if (!policyTool) return;
+
+      const result = (await policyTool.execute("test-call-id", {
+        action: "apply",
+        stateDir: "/tmp/shopify-notification-policy-apply",
+      })) as {
+        details?: { ok?: boolean; action?: string; error?: string };
+      };
+
+      expect(result.details?.ok).toBe(false);
+      expect(result.details?.action).toBe("apply");
+      expect(result.details?.error).toContain("confirm=true");
+    });
+
+    it("notificationPolicy apply succeeds with confirm and returns apply details shape", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const stateDir = `/tmp/shopify-notification-policy-apply-success-${Date.now()}`;
+      const { rm } = await import("node:fs/promises");
+
+      const mockApi = makeMockApi({
+        pluginConfig: makeBaseConfig(),
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      installCronExecuteMock.mockResolvedValueOnce({
+        content: [{ type: "text", text: "cron installed" }],
+        details: {
+          ok: true,
+          jobs: [
+            { kind: "refresh", id: "job-refresh", name: "shopify-assistant:test.myshopify.com:refresh" },
+            { kind: "dailyBrief", id: "job-brief", name: "shopify-assistant:test.myshopify.com:daily-brief" },
+            { kind: "alerts", id: "job-alerts", name: "shopify-assistant:test.myshopify.com:alerts" },
+          ],
+        },
+      });
+
+      try {
+        plugin.register(mockApi);
+        const policyTool = registeredTools.find((t) => t.name === "shopify.notificationPolicy");
+        expect(policyTool).toBeDefined();
+        if (!policyTool) return;
+
+        const result = (await policyTool.execute("test-call-id", {
+          action: "apply",
+          confirm: true,
+          stateDir,
+        })) as {
+          details?: Record<string, unknown>;
+        };
+
+        expect(result.details?.ok).toBe(true);
+        expect(result.details?.action).toBe("apply");
+        expect(result.details?.dispatchPrimitive).toBe("cron-announce");
+        expect(result.details?.appliedAt).toEqual(expect.any(String));
+        expect(result.details?.changed).toEqual(expect.any(Boolean));
+        expect(result.details?.appliedCronBindings).toEqual(
+          expect.objectContaining({
+            refresh: expect.objectContaining({ jobId: "job-refresh" }),
+            dailyBrief: expect.objectContaining({ jobId: "job-brief" }),
+            alerts: expect.objectContaining({ jobId: "job-alerts" }),
+          }),
+        );
+        expect("planFingerprint" in (result.details ?? {})).toBe(false);
+      } finally {
+        await rm(stateDir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    });
+
+    it("notificationPolicy report returns lastApply and drift hints without planFingerprint field", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string; execute: (...args: unknown[]) => Promise<unknown> }> = [];
+      const stateDir = `/tmp/shopify-notification-policy-report-${Date.now()}`;
+      const { rm } = await import("node:fs/promises");
+
+      const mockApi = makeMockApi({
+        pluginConfig: makeBaseConfig(),
+        registerTool: vi.fn((tool: { name: string; execute: (...args: unknown[]) => Promise<unknown> }) =>
+          registeredTools.push(tool),
+        ),
+      });
+
+      installCronExecuteMock.mockResolvedValueOnce({
+        content: [{ type: "text", text: "cron installed" }],
+        details: {
+          ok: true,
+          jobs: [
+            { kind: "refresh", id: "job-refresh", name: "shopify-assistant:test.myshopify.com:refresh" },
+            { kind: "dailyBrief", id: "job-brief", name: "shopify-assistant:test.myshopify.com:daily-brief" },
+            { kind: "alerts", id: "job-alerts", name: "shopify-assistant:test.myshopify.com:alerts" },
+          ],
+        },
+      });
+
+      try {
+        plugin.register(mockApi);
+        const policyTool = registeredTools.find((t) => t.name === "shopify.notificationPolicy");
+        expect(policyTool).toBeDefined();
+        if (!policyTool) return;
+
+        const applyResult = (await policyTool.execute("test-call-id", {
+          action: "apply",
+          confirm: true,
+          stateDir,
+        })) as {
+          details?: Record<string, unknown>;
+        };
+        expect(applyResult.details?.ok).toBe(true);
+
+        const reportResult = (await policyTool.execute("test-call-id", {
+          action: "report",
+          stateDir,
+        })) as {
+          details?: Record<string, unknown>;
+        };
+
+        expect(reportResult.details?.ok).toBe(true);
+        expect(reportResult.details?.action).toBe("report");
+        expect(reportResult.details?.dispatchPrimitive).toBe("cron-announce");
+        expect(reportResult.details?.lastApply).toEqual(
+          expect.objectContaining({
+            appliedAt: expect.any(String),
+            changed: expect.any(Boolean),
+          }),
+        );
+        expect(reportResult.details?.driftHints).toEqual(expect.any(Array));
+        expect("planFingerprint" in (reportResult.details ?? {})).toBe(false);
+      } finally {
+        await rm(stateDir, { recursive: true, force: true }).catch(() => undefined);
+      }
     });
   });
 
