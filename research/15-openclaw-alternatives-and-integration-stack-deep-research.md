@@ -148,6 +148,55 @@ If choosing now for strategic robustness:
 
 ---
 
+## 8. Project-Specific Implications of Open-Core / Source-Available Licensing
+
+This section captures concrete implications for this repository's product direction
+(multi-tenant Shopify assistant, per-tenant runtime, and external integration
+workflows), beyond generic tooling advice.
+
+### Why this matters here
+
+- This project is likely to package agent behavior + integrations as a commercial
+  hosted product over time.
+- Some popular integration tools are not permissive OSS and can impose restrictions
+  on redistribution, competing SaaS usage, or enterprise deployment terms.
+
+### Practical implications for this project
+
+1. **Business model risk**
+   - You can ship quickly on a source-available/open-core tool and later discover
+     that your planned packaging/pricing model conflicts with license terms.
+
+2. **Procurement and legal friction**
+   - Enterprise customers may require clean OSS provenance or specific contractual
+     terms; mixed-license dependencies can slow or block procurement.
+
+3. **Migration cost / lock-in pressure**
+   - If core policy/workflow logic is implemented inside a platform with restrictive
+     terms, replacing that platform later becomes expensive and risky.
+
+4. **Terms-change exposure**
+   - License and commercial terms can evolve; this can alter cost/compliance posture
+     without code changes in this repository.
+
+### Platform-specific caution level (as of this research cycle)
+
+- **Higher contractual/lock-in sensitivity**: `n8n-io/n8n`, `PipedreamHQ/pipedream`,
+  `zapier/zapier-platform`.
+- **Mixed-model/open-core sensitivity**: `activepieces/activepieces`,
+  `windmill-labs/windmill`, `mastra-ai/mastra`.
+
+### Guardrails for this codebase
+
+- Keep business policy and tenant state in repository-controlled code/contracts.
+- Treat third-party integration platforms as replaceable adapters, not source of
+  truth for core product behavior.
+- Maintain exportability and migration paths for workflows and credentials metadata.
+- Add a license/procurement review gate before production-critical dependency
+  decisions.
+
+---
+
 ## References
 
 - [OpenAI Agents SDK (official repo)](https://github.com/openai/openai-agents-python)
@@ -175,6 +224,6 @@ If choosing now for strategic robustness:
 
 ---
 
-*Document Version: 1.0*
+*Document Version: 1.1*
 *Last Updated: 2026-03-05*
 *Research Sources: Official GitHub repositories, official documentation pages, parallel librarian/explore/oracle research tasks in this session*
