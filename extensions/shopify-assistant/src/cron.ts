@@ -98,6 +98,9 @@ async function callGatewayDirect<T = unknown>(
   opts: GatewayCallOptions,
   params?: unknown,
 ): Promise<T> {
+  const PROTOCOL_VERSION = 3;
+  const GATEWAY_CLIENT_ID = "gateway-client";
+  const GATEWAY_CLIENT_MODE = "backend";
   const port = process.env.OPENCLAW_GATEWAY_PORT ?? "18789";
   const token = opts.gatewayToken ?? process.env.OPENCLAW_GATEWAY_TOKEN;
   const url = opts.gatewayUrl ?? `ws://127.0.0.1:${port}`;
@@ -175,13 +178,14 @@ async function callGatewayDirect<T = unknown>(
         void (async () => {
           try {
             await sendReq("connect", {
-              minProtocol: 1,
-              maxProtocol: 99,
+              minProtocol: PROTOCOL_VERSION,
+              maxProtocol: PROTOCOL_VERSION,
               client: {
-                id: "shopify-assistant-plugin",
+                // Must match gateway's allowlisted client-id schema.
+                id: GATEWAY_CLIENT_ID,
                 version: "dev",
                 platform: process.platform,
-                mode: "backend",
+                mode: GATEWAY_CLIENT_MODE,
               },
               caps: [],
               auth: token ? { token } : undefined,
