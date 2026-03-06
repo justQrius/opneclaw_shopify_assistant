@@ -9,6 +9,8 @@
 - Owner:
 - Driver agent:
 - Reviewer agent:
+- Parallel support agent:
+- Support scope:
 - Research/design support:
 - Created:
 - Updated:

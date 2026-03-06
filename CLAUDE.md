@@ -245,23 +245,37 @@ journalctl --user -u openclaw-gateway -n 200
 Git commit bodies are the ground truth. This file distills lessons that remain
 relevant for future sessions.
 
-## Collaboration Process: Claude Code + Codex + Owner
+## Collaboration Process: Claude Code + Codex + OpenCode + Owner
 
-This project uses a three-party workflow. Read this section before doing any work.
+This project uses a four-party workflow. Read this section before doing any work.
 
 ### Roles
 
 | Role | Agent | Responsibilities |
 |---|---|---|
 | **Planner / Reviewer** | Claude Code (you) | Research, architecture, work packet drafting, code review, security review |
-| **Implementor / Reviewer** | Codex (reads AGENTS.md) | Implementation, testing, reviewing Claude Code's proposals for feasibility and edge cases |
+| **Implementor / Integrator** | Codex (reads AGENTS.md) | Main implementation path, testing, integration, reviewing packet feasibility and edge cases |
+| **Parallel Execution / Investigation** | OpenCode | Parallel spikes, isolated subproblems, scaffolding, adjunct tests/evals, external repo and docs investigation |
 | **Approver** | Owner (human) | Final approval, tiebreaker, priority decisions |
+
+OpenCode note:
+
+- OpenCode may use its own internal agent system and specialist roles
+- those internal subagents are local to OpenCode's execution model
+- at the repo level, OpenCode still occupies one explicit workflow slot
+- repo ownership, handoff, and approval rules are defined here, not inside OpenCode
 
 ### The Rule: Consensus Before Work
 
-**No implementation begins until all three parties agree on the work packet.**
-Claude Code proposes, Codex reviews the proposal, Owner approves. If any party
-has objections, they are resolved before work starts.
+**No implementation begins until the packet has explicit owner approval and the
+repo-level roles are clear.** The default flow is:
+
+- Claude Code drafts the packet
+- Codex reviews feasibility and main-path implementation risk
+- OpenCode is assigned only if parallel support is useful
+- Owner approves scope and priority
+
+If any party has objections, they are resolved before work starts.
 
 ### Shared Workspace: `.handoff/`
 
@@ -280,13 +294,14 @@ has objections, they are resolved before work starts.
 
 ```
 1. Claude Code drafts a work packet → writes to CURRENT.md (status: draft)
-2. Owner relays to Codex (or Codex reads CURRENT.md directly)
-3. Codex reviews → adds notes/objections to CURRENT.md
-4. Iterate until consensus → status moves to: approved
-5. Codex implements → status: in-progress
-6. Codex finishes → status: review-requested
-7. Claude Code reviews the diff → approves or requests changes
-8. Owner gives final approval → status: done, moved to archive/
+2. Codex reviews feasibility and main-path risk → adds notes to CURRENT.md
+3. OpenCode is assigned if parallel support is useful → scope is made explicit in CURRENT.md
+4. Owner approves scope and priority → status moves to: approved
+5. One agent owns the main code path → status: in-progress
+6. Parallel support work stays isolated from the main code path unless handed off explicitly
+7. Main implementation completes → status: review-requested
+8. Claude Code reviews the diff; OpenCode may provide adjunct review if useful
+9. Owner gives final approval → status: done, moved to archive/
 ```
 
 ### Work Packet Format
@@ -295,6 +310,14 @@ Every work packet in CURRENT.md should use `.handoff/templates/work-packet.md`
 and include the problem, vision link, hypothesis, thin-slice scope,
 affected areas, references, acceptance criteria, tests/evals, deployment impact,
 rollback plan, and notes/discussion.
+
+Every packet should also make the repo-level roles explicit:
+
+- one driver for the main code path
+- one reviewer
+- optional OpenCode support lane for isolated parallel work
+
+Only one agent should own the main code path at a time.
 
 ### Decision Log
 
@@ -316,3 +339,5 @@ agent revisits decided topics without Owner direction.
 8. **Timestamp all notes** in UTC ISO-8601 format (e.g., `2026-03-03T18:45:00Z`).
 9. **Use the shared engineering system** in `docs/engineering/` for doctrine,
    source policy, definition of ready/done, review, and release discipline.
+10. **Treat OpenCode as a repo-level support lane unless the packet explicitly**
+    **assigns it the main implementation role.**

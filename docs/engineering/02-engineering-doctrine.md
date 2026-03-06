@@ -29,9 +29,19 @@ Default working pattern:
 
 - one agent drives implementation
 - one agent reviews critically
-- one agent fills research or design gaps when needed
+- one optional support lane fills research, spikes, or isolated subproblems when needed
 
 Roles can rotate, but only one agent should own the main code path at a time.
+
+Current repo-level default:
+
+- Claude Code: planner / reviewer
+- Codex: main implementor / integrator
+- OpenCode: parallel execution / investigation lane
+
+OpenCode may use its own internal subagents or orchestration model. That does
+not change repo-level ownership. For packet tracking, OpenCode is still one
+repo-level participant.
 
 ### 4. Use skills when the task benefits from repeatable specialized behavior
 
