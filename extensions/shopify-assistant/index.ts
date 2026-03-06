@@ -24,7 +24,7 @@ import { resolveSecretRef } from "./src/secrets.js";
 import { statusTool } from "./src/status.js";
 import { executeScheduledSync } from "./src/sync-debounced.js";
 import { syncNowTool } from "./src/sync.js";
-import { toSafeErrorMessage } from "./src/utils.js";
+import { normalizeStoreDomain, toSafeErrorMessage } from "./src/utils.js";
 import { handleShopifyWebhookRequest, type ShopifyWebhookHandlerDeps } from "./src/webhook.js";
 import {
   setupWebhookSubscriptions,
@@ -129,11 +129,14 @@ export function validateConfig(
   const c = config as ShopifyConfig;
 
   // Validate storeDomain
-  if (!c.storeDomain) {
+  if (typeof c.storeDomain !== "string" || c.storeDomain.trim() === "") {
     return { ok: false, error: "storeDomain is required" };
   }
-  if (!c.storeDomain.endsWith(".myshopify.com")) {
-    return { ok: false, error: "storeDomain must end with .myshopify.com" };
+  if (!normalizeStoreDomain(c.storeDomain)) {
+    return {
+      ok: false,
+      error: "storeDomain must be a valid Shopify hostname (for example, your-store.myshopify.com)",
+    };
   }
 
   // Validate timezone
@@ -153,6 +156,13 @@ export function validateConfig(
   const token = c.adminApiToken as Record<string, unknown>;
   if (typeof token.source !== "string" || !token.source.trim()) {
     return { ok: false, error: "adminApiToken.source is required" };
+  }
+  if (token.source === "exec" && process.env.OPENCLAW_ALLOW_SECRET_EXEC !== "1") {
+    return {
+      ok: false,
+      error:
+        'adminApiToken.source "exec" is disabled by default. Set OPENCLAW_ALLOW_SECRET_EXEC=1 to enable it.',
+    };
   }
   if (typeof token.id !== "string" || !token.id.trim()) {
     return { ok: false, error: "adminApiToken.id is required" };
@@ -190,6 +200,13 @@ export function validateConfig(
     const secret = c.webhooks.secret as Record<string, unknown>;
     if (typeof secret.source !== "string" || !secret.source.trim()) {
       return { ok: false, error: "webhooks.secret.source is required" };
+    }
+    if (secret.source === "exec" && process.env.OPENCLAW_ALLOW_SECRET_EXEC !== "1") {
+      return {
+        ok: false,
+        error:
+          'webhooks.secret.source "exec" is disabled by default. Set OPENCLAW_ALLOW_SECRET_EXEC=1 to enable it.',
+      };
     }
     if (typeof secret.id !== "string" || !secret.id.trim()) {
       return { ok: false, error: "webhooks.secret.id is required" };
@@ -335,9 +352,7 @@ const plugin = {
       },
     });
 
-    const pollerStoreKeyRaw =
-      typeof pluginConfig.storeDomain === "string" ? pluginConfig.storeDomain.trim().toLowerCase() : "";
-    const pollerStoreKey = pollerStoreKeyRaw.endsWith(".myshopify.com") ? pollerStoreKeyRaw : "";
+    const pollerStoreKey = normalizeStoreDomain(pluginConfig.storeDomain) ?? "";
     if (pluginConfig.webhooks?.enabled === true && pollerStoreKey) {
       webhookSyncPoller = setInterval(async () => {
         try {
@@ -402,13 +417,25 @@ const plugin = {
         }
 
         const config = rawConfig as ShopifyConfig;
+        const storeDomain = normalizeStoreDomain(config.storeDomain);
+        if (!storeDomain) {
+          const details: TestConnectionDetails = {
+            ok: false,
+            apiVersion,
+            error: "Invalid storeDomain format",
+          };
+          return {
+            content: [{ type: "text" as const, text: "Config error: Invalid storeDomain format" }],
+            details,
+          };
+        }
 
         let token: string | undefined;
         try {
           ({ value: token } = await resolveSecretRef(config.adminApiToken));
 
           const response = await fetch(
-            `https://${config.storeDomain}/admin/api/${apiVersion}/graphql.json`,
+            `https://${storeDomain}/admin/api/${apiVersion}/graphql.json`,
             {
               method: "POST",
               headers: {

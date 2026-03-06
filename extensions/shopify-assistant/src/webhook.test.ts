@@ -232,6 +232,31 @@ describe("webhook handler", () => {
     expect(scheduleDebouncedSyncMock).not.toHaveBeenCalled();
   });
 
+  it("returns 401 when x-shopify-shop-domain does not match configured storeDomain", async () => {
+    const rawBody = '{"id":1}';
+    readRequestBodyWithLimitMock.mockResolvedValue(rawBody);
+    const signature = crypto
+      .createHmac("sha256", "top-secret")
+      .update(Buffer.from(rawBody, "utf8"))
+      .digest("base64");
+    const req = makeReq({
+      headers: {
+        "x-shopify-topic": "orders/create",
+        "x-shopify-shop-domain": "other-store.myshopify.com",
+        "x-shopify-hmac-sha256": signature,
+      },
+    });
+    const res = makeRes();
+
+    const handled = await handleShopifyWebhookRequest(req, res, makeDeps());
+
+    expect(handled).toBe(true);
+    expect(res.statusCode).toBe(401);
+    expect(res.end).toHaveBeenCalledWith("Unexpected Shopify shop domain");
+    expect(scheduleDebouncedSyncMock).not.toHaveBeenCalled();
+    expect(handleUninstallMock).not.toHaveBeenCalled();
+  });
+
   it("returns 200 without scheduling sync on replay", async () => {
     const rawBody = '{"id":1}';
     readRequestBodyWithLimitMock.mockResolvedValue(rawBody);
@@ -317,6 +342,25 @@ describe("webhook handler", () => {
     expect(res.statusCode).toBe(413);
     expect(res.end).toHaveBeenCalledWith("Payload Too Large");
     expect(resolveSecretRefMock).not.toHaveBeenCalled();
+  });
+
+  it("returns generic body error text when request body read fails", async () => {
+    const req = makeReq({
+      headers: {
+        "x-shopify-topic": "orders/create",
+        "x-shopify-shop-domain": "test.myshopify.com",
+        "x-shopify-hmac-sha256": "sig",
+      },
+    });
+    const res = makeRes();
+    readRequestBodyWithLimitMock.mockRejectedValue(new Error("socket hang up: internal parser detail"));
+    isRequestBodyLimitErrorMock.mockReturnValue(false);
+
+    const handled = await handleShopifyWebhookRequest(req, res, makeDeps());
+
+    expect(handled).toBe(true);
+    expect(res.statusCode).toBe(400);
+    expect(res.end).toHaveBeenCalledWith("Invalid webhook request body");
   });
 
   it("returns false when request path does not match webhook path", async () => {

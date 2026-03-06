@@ -15,6 +15,7 @@ import { handleUninstall } from "./uninstall.js";
 import { ensureStorageLayout } from "./storage.js";
 import { generateReplayKey, isReplay, markReplay } from "./webhook-replay.js";
 import { mapShopifyTopicToPolicyTopic } from "./notification-policy.js";
+import { normalizeStoreDomain } from "./utils.js";
 
 const WEBHOOK_MAX_BYTES = 1_048_576;
 const WEBHOOK_TIMEOUT_MS = 4_000;
@@ -108,9 +109,19 @@ export async function handleShopifyWebhookRequest(
   const config = deps.config;
   const logger = deps.logger;
   const webhooks = config.webhooks;
+  const configuredStoreDomain = normalizeStoreDomain(config.storeDomain);
 
   if (webhooks?.enabled !== true) {
     return false;
+  }
+
+  if (!configuredStoreDomain) {
+    logger?.error?.("[shopify-assistant] Invalid configured storeDomain for webhook handling", {
+      storeDomain: config.storeDomain,
+    });
+    res.statusCode = 500;
+    res.end("Webhook handler misconfigured");
+    return true;
   }
 
   const webhookPath = normalizeWebhookPath(webhooks.path ?? DEFAULT_WEBHOOK_PATH);
@@ -151,8 +162,9 @@ export async function handleShopifyWebhookRequest(
       res.end(requestBodyErrorToText(error.code));
       return true;
     }
+    logger?.warn?.("[shopify-assistant] Failed to read webhook request body", error);
     res.statusCode = 400;
-    res.end(error instanceof Error ? error.message : String(error));
+    res.end("Invalid webhook request body");
     return true;
   }
 
@@ -177,8 +189,20 @@ export async function handleShopifyWebhookRequest(
     return true;
   }
 
-  const storeKey = config.storeDomain.toLowerCase();
-  const replayKey = generateReplayKey(topic, shopDomain, rawBody);
+  const normalizedShopDomain = shopDomain.trim().toLowerCase();
+  if (normalizedShopDomain !== configuredStoreDomain) {
+    logger?.warn?.("[shopify-assistant] Rejected webhook for unexpected shop domain", {
+      receivedShopDomain: normalizedShopDomain,
+      expectedStoreDomain: configuredStoreDomain,
+      topic,
+    });
+    res.statusCode = 401;
+    res.end("Unexpected Shopify shop domain");
+    return true;
+  }
+
+  const storeKey = configuredStoreDomain;
+  const replayKey = generateReplayKey(topic, normalizedShopDomain, rawBody);
 
   let replayDetected = false;
   try {
@@ -192,10 +216,10 @@ export async function handleShopifyWebhookRequest(
     res.end("ok");
     const policyTopic = mapShopifyTopicToPolicyTopic(topic);
     void writeWebhookIngestAudit({
-      storeDomain: config.storeDomain,
+      storeDomain: configuredStoreDomain,
       topic,
       policyTopic,
-      shopDomain,
+      shopDomain: normalizedShopDomain,
       processed: false,
       ok: true,
     }).catch((error) => {
@@ -222,10 +246,10 @@ export async function handleShopifyWebhookRequest(
   }
 
   void writeWebhookIngestAudit({
-    storeDomain: config.storeDomain,
+    storeDomain: configuredStoreDomain,
     topic,
     policyTopic,
-    shopDomain,
+    shopDomain: normalizedShopDomain,
     processed: true,
     ok: true,
   }).catch((error) => {

@@ -31,6 +31,11 @@ vi.mock("./src/sync-debounced.js", () => ({ executeScheduledSync: executeSchedul
 vi.mock("./src/webhook-setup.js", () => ({ setupWebhookSubscriptions: setupWebhookSubscriptionsMock }));
 vi.mock("./src/utils.js", () => ({
   toSafeErrorMessage: vi.fn((e: unknown) => String(e)),
+  normalizeStoreDomain: (value: unknown) => {
+    if (typeof value !== "string") return null;
+    const normalized = value.trim().toLowerCase();
+    return /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(normalized) ? normalized : null;
+  },
   isValidTimezone: (value: string) => {
     try {
       Intl.DateTimeFormat(undefined, { timeZone: value }).format();
@@ -942,7 +947,24 @@ describe("shopify-assistant plugin", () => {
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
-        expect(result.error).toContain(".myshopify.com");
+        expect(result.error).toContain("valid Shopify hostname");
+      }
+    });
+
+    it("should reject malformed storeDomain with path characters", async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const result = validateConfig({
+        storeDomain: "attacker/path.myshopify.com",
+        adminApiToken: { source: "env", provider: "default", id: "TEST" },
+        delivery: { to: "123" },
+        timezone: "America/New_York",
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("valid Shopify hostname");
       }
     });
 
@@ -1091,6 +1113,51 @@ describe("shopify-assistant plugin", () => {
       expect(result.ok).toBe(true);
     });
 
+    it('should reject adminApiToken.source "exec" when OPENCLAW_ALLOW_SECRET_EXEC is not enabled', async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const prior = process.env.OPENCLAW_ALLOW_SECRET_EXEC;
+      delete process.env.OPENCLAW_ALLOW_SECRET_EXEC;
+      try {
+        const result = validateConfig({
+          storeDomain: "test.myshopify.com",
+          adminApiToken: { source: "exec", provider: "default", id: "echo token" },
+          delivery: { to: "123" },
+          timezone: "America/New_York",
+        });
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error).toContain("OPENCLAW_ALLOW_SECRET_EXEC");
+        }
+      } finally {
+        if (prior === undefined) delete process.env.OPENCLAW_ALLOW_SECRET_EXEC;
+        else process.env.OPENCLAW_ALLOW_SECRET_EXEC = prior;
+      }
+    });
+
+    it('should accept adminApiToken.source "exec" when OPENCLAW_ALLOW_SECRET_EXEC=1', async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const prior = process.env.OPENCLAW_ALLOW_SECRET_EXEC;
+      process.env.OPENCLAW_ALLOW_SECRET_EXEC = "1";
+      try {
+        const result = validateConfig({
+          storeDomain: "test.myshopify.com",
+          adminApiToken: { source: "exec", provider: "default", id: "echo token" },
+          delivery: { to: "123" },
+          timezone: "America/New_York",
+        });
+
+        expect(result.ok).toBe(true);
+      } finally {
+        if (prior === undefined) delete process.env.OPENCLAW_ALLOW_SECRET_EXEC;
+        else process.env.OPENCLAW_ALLOW_SECRET_EXEC = prior;
+      }
+    });
+
     it("should reject webhooks enabled without secret", async () => {
       const module = await import("./index.js");
       const { validateConfig } = module;
@@ -1176,6 +1243,31 @@ describe("shopify-assistant plugin", () => {
       });
 
       expect(result.ok).toBe(true);
+    });
+
+    it('should reject webhooks.secret.source "exec" when OPENCLAW_ALLOW_SECRET_EXEC is not enabled', async () => {
+      const module = await import("./index.js");
+      const { validateConfig } = module;
+
+      const prior = process.env.OPENCLAW_ALLOW_SECRET_EXEC;
+      delete process.env.OPENCLAW_ALLOW_SECRET_EXEC;
+      try {
+        const result = validateConfig({
+          storeDomain: "test.myshopify.com",
+          adminApiToken: { source: "env", provider: "default", id: "TEST" },
+          delivery: { to: "123" },
+          timezone: "America/New_York",
+          webhooks: { enabled: true, secret: { source: "exec", id: "echo secret" } },
+        });
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error).toContain("OPENCLAW_ALLOW_SECRET_EXEC");
+        }
+      } finally {
+        if (prior === undefined) delete process.env.OPENCLAW_ALLOW_SECRET_EXEC;
+        else process.env.OPENCLAW_ALLOW_SECRET_EXEC = prior;
+      }
     });
 
     it("should accept webhooks disabled without secret", async () => {

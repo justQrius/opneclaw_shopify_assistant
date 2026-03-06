@@ -10,6 +10,7 @@
       },
       "storeDomain": {
         "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$",
         "description": "Your Shopify store domain (e.g., example.myshopify.com)"
       },
       "adminApiVersion": {

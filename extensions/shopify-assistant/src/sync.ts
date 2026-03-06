@@ -21,6 +21,7 @@ import { ensureStorageLayout, readJsonFile, withLock, writeJsonFile } from "./st
 import {
   formatDateInTimeZone,
   isMetaStale,
+  normalizeStoreDomain,
   isValidTimezone,
   toSafeErrorMessage,
 } from "./utils.js";
@@ -81,11 +82,16 @@ function parseConfig(
   }
 
   const c = raw as Partial<ShopifyAssistantConfig>;
-  if (!c.storeDomain || typeof c.storeDomain !== "string") {
+  if (typeof c.storeDomain !== "string" || c.storeDomain.trim() === "") {
     return { ok: false, error: "storeDomain is required", apiVersion };
   }
-  if (!c.storeDomain.endsWith(".myshopify.com")) {
-    return { ok: false, error: "storeDomain must end with .myshopify.com", apiVersion };
+  const normalizedStoreDomain = normalizeStoreDomain(c.storeDomain);
+  if (!normalizedStoreDomain) {
+    return {
+      ok: false,
+      error: "storeDomain must be a valid Shopify hostname (for example, your-store.myshopify.com)",
+      apiVersion,
+    };
   }
   if (!c.timezone || typeof c.timezone !== "string") {
     return { ok: false, error: "timezone is required", apiVersion };
@@ -109,7 +115,7 @@ function parseConfig(
     apiVersion,
     refreshEveryHours,
     config: {
-      storeDomain: c.storeDomain,
+      storeDomain: normalizedStoreDomain,
       adminApiVersion: apiVersion,
       adminApiToken: c.adminApiToken,
       timezone: c.timezone,

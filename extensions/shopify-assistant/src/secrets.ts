@@ -15,6 +15,7 @@ declare module "openclaw/plugin-sdk" {
 }
 
 const exec = promisify(execCb);
+const ALLOW_SECRET_EXEC_ENV = "OPENCLAW_ALLOW_SECRET_EXEC";
 
 /**
  * Resolved secret value with metadata
@@ -129,6 +130,12 @@ export async function resolveSecretRef(
     }
 
     case "exec": {
+      if (env[ALLOW_SECRET_EXEC_ENV] !== "1") {
+        throw new SecretResolutionError(
+          `Secret source "exec" is disabled by default. Set ${ALLOW_SECRET_EXEC_ENV}=1 to enable it.`,
+          ref
+        );
+      }
       try {
         const { stdout, stderr } = await exec(id, {
           timeout: 10_000,

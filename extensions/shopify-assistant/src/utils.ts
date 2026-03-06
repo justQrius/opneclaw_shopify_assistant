@@ -1,6 +1,15 @@
 import { sanitizeError } from "./audit.js";
 import type { DailyKpiSnapshot, InventoryWatchSnapshot, SnapshotMeta } from "./snapshots.js";
 
+const STORE_DOMAIN_PATTERN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
+
+export function normalizeStoreDomain(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return null;
+  return STORE_DOMAIN_PATTERN.test(normalized) ? normalized : null;
+}
+
 export function isValidTimezone(timezone: string): boolean {
   try {
     Intl.DateTimeFormat(undefined, { timeZone: timezone }).format();

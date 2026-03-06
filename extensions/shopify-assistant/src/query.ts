@@ -17,6 +17,7 @@ import {
   formatMoney,
   formatVariantName,
   isMetaStale,
+  normalizeStoreDomain,
   isValidTimezone,
   pickKpiForDate,
   safeArray,
@@ -69,11 +70,15 @@ function parseConfig(raw: unknown):
   }
 
   const c = raw as Partial<ShopifyAssistantConfig>;
-  if (!c.storeDomain || typeof c.storeDomain !== "string") {
+  if (typeof c.storeDomain !== "string" || c.storeDomain.trim() === "") {
     return { ok: false, error: "storeDomain is required" };
   }
-  if (!c.storeDomain.endsWith(".myshopify.com")) {
-    return { ok: false, error: "storeDomain must end with .myshopify.com" };
+  const normalizedStoreDomain = normalizeStoreDomain(c.storeDomain);
+  if (!normalizedStoreDomain) {
+    return {
+      ok: false,
+      error: "storeDomain must be a valid Shopify hostname (for example, your-store.myshopify.com)",
+    };
   }
   if (!c.timezone || typeof c.timezone !== "string") {
     return { ok: false, error: "timezone is required" };
@@ -98,7 +103,7 @@ function parseConfig(raw: unknown):
 
   return {
     ok: true,
-    storeDomain: c.storeDomain,
+    storeDomain: normalizedStoreDomain,
     timezone: c.timezone,
     refreshEveryHours,
     lowStockThreshold,
