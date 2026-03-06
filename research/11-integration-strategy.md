@@ -30,6 +30,11 @@ Three reasons this matters:
 
 Ranked from most preferred to least:
 
+This hierarchy is intentionally aligned with the newer platform doctrine:
+direct APIs and official MCP are preferred on the core trust path; CLI, shell,
+and browser automation remain valid agent-native mechanisms but should sit behind
+adapters, brokers, or isolated execution tiers rather than becoming raw agent authority.
+
 ### A. Official Vendor MCP Servers via mcporter
 
 OpenClaw includes `mcporter` — a full MCP client CLI that connects to any MCP

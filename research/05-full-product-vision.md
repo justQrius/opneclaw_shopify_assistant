@@ -1,5 +1,14 @@
 # Full Product Vision: AI Personal Assistant for Shopify Store Owners
 
+Consolidation note:
+This remains the canonical product-vision document. Where implementation or
+runtime assumptions here differ from newer platform documents, the newer
+canonical doctrine and architecture set outrank those assumptions:
+[20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md),
+[22](./22-reference-architecture-for-a-private-personal-assistant-platform.md),
+[23](./23-technology-decision-scorecard-for-an-agent-native-platform.md), and
+[27](./27-research-consolidation-and-canonical-map.md).
+
 *Built on OpenClaw. The Shopify plugin was experiment one. This is the full picture.*
 
 ---
@@ -15,6 +24,30 @@ partner would** — knows the store inside out, handles the routine, flags the i
 and is always reachable on whatever channel the owner already uses.
 
 This is not a chatbot. It's not a reporting tool. It's an always-on AI business partner.
+
+### The Product Feeling We Want
+
+At the product surface, this should feel like magic:
+
+- it already knows the owner's business
+- it notices what matters before they ask
+- it coordinates tools and specialists intelligently
+- it feels proactive, adaptive, and alive
+
+Under the hood, it should still be engineered conservatively where trust matters:
+
+- approvals remain explicit
+- retries and scheduling are durable
+- side effects are controlled
+- billing, lifecycle, and deletion are deterministic
+- audit and recovery paths always exist
+
+This is the design rule for the whole platform:
+
+> **Agentic at the product surface. Deterministic at the trust boundary.**
+
+That is how the assistant can feel magical without becoming flaky, unsafe, or
+operationally fragile.
 
 ---
 

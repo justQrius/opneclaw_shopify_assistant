@@ -5,6 +5,45 @@ Shopify AI Assistant product and its broader multi-vertical platform direction.
 Documents are numbered to reflect the logical reading order — from market
 discovery through to production deployment.
 
+Canonical reading note:
+- The current source-of-truth platform set is anchored by [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md), [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md), and [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md).
+- Shopify-first OpenClaw-era docs remain useful, but should be read as bridge-stage or vertical-specific context where they differ from the newer platform docs.
+- Consolidated hierarchy and precedence are defined in [27](./27-research-consolidation-and-canonical-map.md).
+
+---
+
+## Canonical Map
+
+### Core Source Of Truth
+
+- [05 — Full Product Vision](./05-full-product-vision.md)
+- [20 — Vision-First Technical Doctrine for a Private Personal Assistant Platform](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md)
+- [22 — Reference Architecture for a Private Personal Assistant Platform](./22-reference-architecture-for-a-private-personal-assistant-platform.md)
+- [23 — Technology Decision Scorecard for an Agent-Native Platform](./23-technology-decision-scorecard-for-an-agent-native-platform.md)
+
+### Canonical Supporting Set
+
+- [19](./19-vision-to-platform-requirements-for-production-agentic-ai.md)
+- [21](./21-agent-native-stack-map-for-production-grade-personal-assistants.md)
+- [24](./24-current-agentic-ai-market-direction-and-product-implications.md)
+- [25](./25-model-capability-commoditization-and-product-survival.md)
+- [26](./26-research-resource-stack-and-freshness-policy.md)
+- [27](./27-research-consolidation-and-canonical-map.md)
+
+### Shopify-First / Bridge-Stage Set
+
+- [06](./06-deployment-strategy.md)
+- [07](./07-technical-architecture.md)
+- [08](./08-production-deployment.md)
+- [09](./09-security-and-access.md)
+- [10](./10-shopify-app-requirements.md)
+- [11](./11-integration-strategy.md)
+- [13](./13-memory-architecture.md)
+- [14](./14-infrastructure.md)
+- [16](./16-runtime-selection-for-production.md)
+- [17](./17-integration-layer-selection-for-production.md)
+- [18](./18-production-architecture-and-migration-path.md)
+
 ---
 
 ## Phase 1 — Market Research: Why This?
@@ -191,6 +230,83 @@ available licensing models, and a recommended layered architecture pattern.
 
 ---
 
+## Phase 11 — Production Agentic Platform Requirements
+
+### [19 — Vision to Platform Requirements for Production Agentic AI](./19-vision-to-platform-requirements-for-production-agentic-ai.md)
+*Read after the vision docs if the goal is a reusable cross-vertical platform.*
+
+Translates the product vision into platform primitives required for production-
+grade agentic systems: control plane, durable workflows, policy/approval engine,
+integration broker, identity/channel graph, memory separation, observability,
+evals, model routing, and cross-vertical boundaries. Separates the invariant
+product vision from replaceable runtime choices.
+
+### [20 — Vision-First Technical Doctrine for a Private Personal Assistant Platform](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md)
+*Read when making framework, tooling, infra, or engineering-practice decisions.*
+
+Defines the stable technical doctrine that should survive ecosystem churn:
+privacy, security, reliability, policy outside prompts, deterministic ownership
+of side effects, tool hierarchy by trust boundary, infrastructure doctrine,
+engineering doctrine, and a selection framework for rapidly changing agent-native
+technology.
+
+### [21 — Agent-Native Stack Map for Production-Grade Personal Assistants](./21-agent-native-stack-map-for-production-grade-personal-assistants.md)
+*Read when choosing agentic patterns, agent-native tools, infra layers, and engineering practices.*
+
+Maps current agent-native patterns and infrastructure to the product architecture:
+pattern ladder, tool hierarchy, runtime/orchestration split, sandbox strategy,
+memory layers, observability/evals, infrastructure layers, and what should or
+should not sit on the core trust boundary.
+
+### [22 — Reference Architecture for a Private Personal Assistant Platform](./22-reference-architecture-for-a-private-personal-assistant-platform.md)
+*Read when translating the doctrine into an implementation-ready platform design.*
+
+Provides the layered reference architecture for the platform: experience layer,
+assistant runtime, policy/tool broker, domain packages, execution tier, workflow
+engine, control plane, data/memory split, observability/evals, and the current
+recommended technology baseline.
+
+### [23 — Technology Decision Scorecard for an Agent-Native Platform](./23-technology-decision-scorecard-for-an-agent-native-platform.md)
+*Read when evaluating runtimes, MCP, infra, sandboxes, memory systems, or developer tooling.*
+
+Defines the reusable decision framework: hard gates, weighted scoring, boundary
+placement, category-specific guidance, and a standard template for evaluating
+fast-moving agent-native technology against the product vision.
+
+### [24 — Current Agentic AI Market Direction and Product Implications](./24-current-agentic-ai-market-direction-and-product-implications.md)
+*Read when updating platform strategy against current vendor direction and product adoption patterns.*
+
+Extends the earlier platform work with current market signals from Anthropic,
+OpenAI, Google, Manus, and similar products. Explains why action-taking,
+artifact-centric, background-capable systems are gaining adoption, what parts of
+that direction look durable, and what it implies for protocol support,
+execution infrastructure, observability, and product positioning.
+
+### [25 — Model Capability Commoditization and Product Survival](./25-model-capability-commoditization-and-product-survival.md)
+*Read when deciding what product layers are durable versus likely to be absorbed by frontier models and first-party platforms.*
+
+Analyzes which assistant features are increasingly being commoditized by model
+platforms themselves, what kinds of products are most replaceable, which layers
+remain durable, and how to design the product so model improvement strengthens
+it instead of erasing it.
+
+### [26 — Research Resource Stack and Freshness Policy](./26-research-resource-stack-and-freshness-policy.md)
+*Read when deciding what sources to trust, how to stay current, and whether the research process has enough range across vendors, standards, benchmarks, academia, and practitioners.*
+
+Defines the default resource stack for this project: vendor sources, neutral
+standards, independent eval and benchmark organizations, academic platforms,
+practitioner voices, and execution tooling. Also includes current coverage gaps
+and a freshness cadence for ongoing research.
+
+### [27 — Research Consolidation and Canonical Map](./27-research-consolidation-and-canonical-map.md)
+*Read when you need to know which documents outrank others, which ones are canonical, and how to navigate the full research set without getting lost in older assumptions.*
+
+Defines the current canonical hierarchy, resolves the main tensions between older
+Shopify-first / OpenClaw-era docs and the newer platform doctrine, and establishes
+document precedence going forward.
+
+---
+
 ## Reading Paths
 
 **"I want the big picture fast"**
@@ -229,6 +345,33 @@ available licensing models, and a recommended layered architecture pattern.
 **"I need to evaluate OpenClaw alternatives and integration platforms?"**
 → Read [15](./15-openclaw-alternatives-and-integration-stack-deep-research.md) (ranked options, lock-in and licensing tradeoffs)
 
+**"I need to understand what the vision actually implies for a reusable production agent platform?"**
+→ Read [05](./05-full-product-vision.md) → [12](./12-execution-gates-beta-learning-ai-agents.md) → [19](./19-vision-to-platform-requirements-for-production-agentic-ai.md)
+
+**"I need to choose tools, architecture, infra, or engineering practices without getting pulled around by ecosystem hype?"**
+→ Read [05](./05-full-product-vision.md) → [19](./19-vision-to-platform-requirements-for-production-agentic-ai.md) → [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md)
+
+**"I need a concrete map of agentic patterns, tools, infrastructure, and development practices for this product?"**
+→ Read [19](./19-vision-to-platform-requirements-for-production-agentic-ai.md) → [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md) → [21](./21-agent-native-stack-map-for-production-grade-personal-assistants.md)
+
+**"I need the implementation-ready platform architecture?"**
+→ Read [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md) → [21](./21-agent-native-stack-map-for-production-grade-personal-assistants.md) → [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md)
+
+**"I need a repeatable way to evaluate new agent-native tools, runtimes, or infra?"**
+→ Read [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md) → [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md) → [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md)
+
+**"I need to understand where the broader agentic AI market is heading and how that should influence our platform?"**
+→ Read [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md) → [21](./21-agent-native-stack-map-for-production-grade-personal-assistants.md) → [24](./24-current-agentic-ai-market-direction-and-product-implications.md)
+
+**"I need to understand what model progress is likely to commoditize, and how to design the product so it survives or benefits from that?"**
+→ Read [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md) → [24](./24-current-agentic-ai-market-direction-and-product-implications.md) → [25](./25-model-capability-commoditization-and-product-survival.md)
+
+**"I need to improve the research process itself: source quality, coverage, and freshness."**
+→ Read [24](./24-current-agentic-ai-market-direction-and-product-implications.md) → [25](./25-model-capability-commoditization-and-product-survival.md) → [26](./26-research-resource-stack-and-freshness-policy.md)
+
+**"I need to understand which docs are canonical, which are supporting, and how to navigate the whole research set coherently."**
+→ Read [27](./27-research-consolidation-and-canonical-map.md) then [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md) → [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md) → [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md)
+
 ---
 
 ## Document Status
@@ -250,5 +393,14 @@ available licensing models, and a recommended layered architecture pattern.
 | 13 | Memory Architecture: OpenClaw Options & External Alternatives | Analysis complete |
 | 14 | Infrastructure: Cloud Platform Evaluation & Deployment Strategy | Analysis complete |
 | 15 | OpenClaw Alternatives and Integration Stack Deep Research | Analysis complete |
+| 19 | Vision to Platform Requirements for Production Agentic AI | Analysis complete |
+| 20 | Vision-First Technical Doctrine for a Private Personal Assistant Platform | Analysis complete |
+| 21 | Agent-Native Stack Map for Production-Grade Personal Assistants | Analysis complete |
+| 22 | Reference Architecture for a Private Personal Assistant Platform | Analysis complete |
+| 23 | Technology Decision Scorecard for an Agent-Native Platform | Analysis complete |
+| 24 | Current Agentic AI Market Direction and Product Implications | Analysis complete |
+| 25 | Model Capability Commoditization and Product Survival | Analysis complete |
+| 26 | Research Resource Stack and Freshness Policy | Analysis complete |
+| 27 | Research Consolidation and Canonical Map | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*

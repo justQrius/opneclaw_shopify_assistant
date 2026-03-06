@@ -30,3 +30,6 @@ Thumbs.db
 # Temp files
 *.tmp
 *.temp
+
+# Local research workspace clones
+tmp/runtime-research/repos/

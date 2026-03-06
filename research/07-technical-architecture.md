@@ -3,6 +3,16 @@
 *How all the technical pieces fit together to deliver a white-labeled personal AI assistant
 to Shopify store owners — from signup to daily use.*
 
+Platform evolution note:
+This document captures the Shopify-first OpenClaw-based architecture and should
+now be read as bridge-stage / vertical-specific context. The broader
+cross-vertical platform direction and current canonical architecture are defined
+in [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md),
+[22](./22-reference-architecture-for-a-private-personal-assistant-platform.md),
+[23](./23-technology-decision-scorecard-for-an-agent-native-platform.md), and
+[27](./27-research-consolidation-and-canonical-map.md). When there is tension,
+the newer canonical platform docs outrank this document.
+
 ---
 
 ## What the Client Experiences

@@ -1,0 +1,81 @@
+# Work Packet Template
+
+## Header
+
+- Packet ID:
+- Title:
+- Status: draft | approved | in-progress | review-requested | done
+- Gate:
+- Owner:
+- Driver agent:
+- Reviewer agent:
+- Research/design support:
+- Created:
+- Updated:
+
+## Problem
+
+What problem are we solving?
+
+## Vision Link
+
+Which product or doctrine goals does this work serve?
+
+## Hypothesis
+
+What do we believe this change will improve?
+
+## Thin-Slice Scope
+
+What is included in this iteration?
+
+## Out Of Scope
+
+What is intentionally deferred?
+
+## Affected Areas
+
+- Files:
+- Systems:
+- Trust boundaries:
+
+## References
+
+### Internal
+
+- Relevant `research/` docs:
+- Relevant `docs/engineering/` docs:
+- Relevant local code:
+
+### External
+
+- Official docs:
+- Reference repos or examples:
+- Other supporting sources:
+
+## Acceptance Criteria
+
+- 
+
+## Tests And Evals
+
+- Tests to add or update:
+- Evals or scenarios to add or run:
+- Manual smoke checks:
+
+## Deployment Impact
+
+- Runtime or infrastructure impact:
+- Config or secret impact:
+- Observability impact:
+
+## Rollback Plan
+
+How do we back this out if needed?
+
+## Notes / Discussion
+
+- `[Claude] 2026-03-06T00:00:00Z ...`
+- `[Codex] 2026-03-06T00:00:00Z ...`
+- `[OpenCode] 2026-03-06T00:00:00Z ...`
+- `[Owner] 2026-03-06T00:00:00Z ...`

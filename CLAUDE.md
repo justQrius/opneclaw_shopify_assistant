@@ -30,12 +30,46 @@ extensions/shopify-assistant/     # The plugin (self-contained, ships to clients
 
 tests/cron.e2e.test.ts            # Monorepo-only E2E test (runs inside OpenClaw source tree)
 research/                         # Product research docs (dev only, not shipped)
+docs/engineering/                 # Shared engineering doctrine and workflow
 .handoff/                         # Cross-agent coordination (work packets, decisions)
 ├── CURRENT.md                    # Active work packet (one at a time)
 ├── BACKLOG.md                    # Prioritized work queue
 ├── DECISIONS.md                  # Append-only decision log
+├── REVIEWS.md                    # Durable review outcomes
+├── RELEASES.md                   # Deployable change log
+├── templates/                    # Shared templates (work packets, etc.)
 └── archive/                      # Completed work packets
 ```
+
+## Engineering Operating System
+
+This repo now uses a three-layer engineering system:
+
+- `research/` answers `why`
+- `docs/engineering/` answers `how`
+- `.handoff/` answers `what now`
+
+Read these shared workflow files before non-trivial work:
+
+1. `docs/engineering/01-product-doctrine.md`
+2. `docs/engineering/02-engineering-doctrine.md`
+3. `docs/engineering/10-development-loop.md`
+
+Canonical research anchors:
+
+- `research/05-full-product-vision.md`
+- `research/20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md`
+- `research/22-reference-architecture-for-a-private-personal-assistant-platform.md`
+- `research/23-technology-decision-scorecard-for-an-agent-native-platform.md`
+- `research/27-research-consolidation-and-canonical-map.md`
+
+Execution rules:
+
+- active work lives in `.handoff/CURRENT.md`
+- use `.handoff/templates/work-packet.md` for packet structure
+- record durable reviews in `.handoff/REVIEWS.md`
+- record meaningful deployable changes in `.handoff/RELEASES.md`
+- record durable architectural choices in `.handoff/DECISIONS.md`
 
 ## Development Workflow
 
@@ -236,6 +270,9 @@ has objections, they are resolved before work starts.
 ├── CURRENT.md      # The one active work packet (only one at a time)
 ├── BACKLOG.md      # Prioritized queue of upcoming work packets
 ├── DECISIONS.md    # Append-only architectural decision log
+├── REVIEWS.md      # Durable review outcomes
+├── RELEASES.md     # Deployable change log
+├── templates/      # Shared templates (work packets, etc.)
 └── archive/        # Completed work packets (moved here when done)
 ```
 
@@ -254,9 +291,10 @@ has objections, they are resolved before work starts.
 
 ### Work Packet Format
 
-Every work packet in CURRENT.md includes: title, gate (G0-G3), hypothesis,
-scope, affected files, acceptance criteria, safety constraints, rollback plan,
-and a review checklist. See `.handoff/CURRENT.md` for the full template.
+Every work packet in CURRENT.md should use `.handoff/templates/work-packet.md`
+and include the problem, vision link, hypothesis, thin-slice scope,
+affected areas, references, acceptance criteria, tests/evals, deployment impact,
+rollback plan, and notes/discussion.
 
 ### Decision Log
 
@@ -276,3 +314,5 @@ agent revisits decided topics without Owner direction.
 6. **Update DECISIONS.md** when a non-trivial architectural choice is made.
 7. **You are responsible for drafting work packets** when CURRENT.md is empty.
 8. **Timestamp all notes** in UTC ISO-8601 format (e.g., `2026-03-03T18:45:00Z`).
+9. **Use the shared engineering system** in `docs/engineering/` for doctrine,
+   source policy, definition of ready/done, review, and release discipline.

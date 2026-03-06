@@ -19,6 +19,12 @@ The infrastructure must support:
 - **Per-tenant env isolation** — Shopify token injected as env var, never shared
 - **Cost efficiency** at multiple scales (5 → 100 → 1,000 tenants)
 
+Additional platform implication:
+
+- **Separate execution tier for risky agent-native work** — sandboxed shell/code
+  execution and browser automation should be treated as isolated infrastructure,
+  not folded directly into the core product trust boundary
+
 This is a more demanding pattern than a typical stateless web app because we need
 the container orchestration API in the happy path of every customer signup.
 
