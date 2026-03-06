@@ -29,3 +29,4 @@ Canonical research anchors:
 - `research/22-reference-architecture-for-a-private-personal-assistant-platform.md`
 - `research/23-technology-decision-scorecard-for-an-agent-native-platform.md`
 - `research/27-research-consolidation-and-canonical-map.md`
+- `research/28-execution-roadmap-and-program-plan.md`

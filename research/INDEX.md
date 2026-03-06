@@ -305,6 +305,13 @@ Defines the current canonical hierarchy, resolves the main tensions between olde
 Shopify-first / OpenClaw-era docs and the newer platform doctrine, and establishes
 document precedence going forward.
 
+### [28 — Execution Roadmap and Program Plan](./28-execution-roadmap-and-program-plan.md)
+*Read when you need the current phase, the next major outcomes, and the sequence that should guide backlog and work-packet selection.*
+
+Defines the missing layer between long-term strategy and day-to-day packets:
+current program state, Now/Next/Later horizons, execution priorities, dependency
+rules, and the recommended next step into production-first execution.
+
 ---
 
 ## Reading Paths
@@ -372,6 +379,9 @@ document precedence going forward.
 **"I need to understand which docs are canonical, which are supporting, and how to navigate the whole research set coherently."**
 → Read [27](./27-research-consolidation-and-canonical-map.md) then [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md) → [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md) → [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md)
 
+**"I need the current roadmap: what phase we are in, what comes next, and how packets should be chosen."**
+→ Read [27](./27-research-consolidation-and-canonical-map.md) → [28](./28-execution-roadmap-and-program-plan.md) → [12](./12-execution-gates-beta-learning-ai-agents.md)
+
 ---
 
 ## Document Status
@@ -402,5 +412,6 @@ document precedence going forward.
 | 25 | Model Capability Commoditization and Product Survival | Analysis complete |
 | 26 | Research Resource Stack and Freshness Policy | Analysis complete |
 | 27 | Research Consolidation and Canonical Map | Analysis complete |
+| 28 | Execution Roadmap and Program Plan | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
