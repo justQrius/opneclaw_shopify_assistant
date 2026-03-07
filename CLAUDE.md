@@ -10,7 +10,7 @@ references should differ.
 extensions/shopify-assistant/     # The plugin (self-contained, ships to clients)
 ├── index.ts                      # Plugin entry point — registers all tools
 ├── openclaw.plugin.json          # JSON schema OpenClaw validates config against
-├── SKILL.md                      # Self-hosted/operator setup guide
+├── SKILL.md                      # Plugin setup and usage guide
 └── src/
     ├── alerts.ts                # Low stock & sales drop alerts
     ├── audit.ts                 # Audit events/helpers
@@ -31,6 +31,7 @@ extensions/shopify-assistant/     # The plugin (self-contained, ships to clients
 tests/cron.e2e.test.ts            # Monorepo-only E2E test (runs inside OpenClaw source tree)
 research/                         # Product research docs (dev only, not shipped)
 docs/engineering/                 # Shared engineering doctrine and workflow
+docs/operations/                  # Bridge-stack deployment and rollback runbooks
 .handoff/                         # Cross-agent coordination (work packets, decisions)
 ├── CURRENT.md                    # Active work packet (one at a time)
 ├── BACKLOG.md                    # Prioritized work queue

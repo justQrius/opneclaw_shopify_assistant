@@ -5,6 +5,11 @@
 Operator smoke-check for the current OpenClaw-based Shopify assistant
 deployment.
 
+Use with:
+
+- `docs/operations/deploy.md`
+- `docs/operations/rollback.md`
+
 Run from the repo root on a host that can reach the OpenClaw gateway:
 
 ```bash
