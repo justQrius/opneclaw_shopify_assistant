@@ -133,6 +133,8 @@ Likely packet themes:
 - production-safe webhook and ingress path
 - logs, traces, and operator checks
 - deployment smoke tests
+- first real cloud bridge host
+- remote operator access model and deployment stack choice
 
 ### Next
 
@@ -211,19 +213,24 @@ Default rule:
 
 ## Immediate Next Step
 
-Draft `WP-011` as the first execution packet after the research/program setup.
+`WP-011` and `WP-012` are complete.
 
-Recommended default for `WP-011`:
+The next immediate step is `WP-013`:
 
-- a deployment and production-baseline slice
+- first real cloud OpenClaw bridge host
 
-That packet should define:
+That packet should explicitly define:
 
-- the narrow production goal
-- the affected systems and files
-- tests, smoke checks, and eval implications
-- deployment impact
-- rollback path
+- cloud provider choice
+- remote access model for Codex, Claude Code, OpenCode, and owner
+- deployment stack shape
+- secret injection model
+- webhook ingress model
+- smoke-check and rollback path on the real host
+
+See also:
+
+- [29 — Hosted Beta Rollout Sequence and Bridge Host Access Model](./29-hosted-beta-rollout-sequence-and-bridge-host-access-model.md)
 
 ## Outcome Standard
 
@@ -250,3 +257,4 @@ Bad signs:
 - [20 — Vision-First Technical Doctrine for a Private Personal Assistant Platform](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md)
 - [22 — Reference Architecture for a Private Personal Assistant Platform](./22-reference-architecture-for-a-private-personal-assistant-platform.md)
 - [27 — Research Consolidation and Canonical Map](./27-research-consolidation-and-canonical-map.md)
+- [29 — Hosted Beta Rollout Sequence and Bridge Host Access Model](./29-hosted-beta-rollout-sequence-and-bridge-host-access-model.md)

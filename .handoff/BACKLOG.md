@@ -37,6 +37,9 @@ Suggested gate:
 Suggested scope:
 
 - select the narrowest acceptable cloud host shape
+- choose the cloud provider explicitly
+- choose the remote access model for Codex, Claude Code, OpenCode, and owner
+- choose the minimal deployment stack for the first bridge host
 - provision one host with the current OpenClaw bridge runtime
 - configure secrets and plugin config on-host
 - execute the deploy/runbook against the real host
@@ -48,6 +51,7 @@ Suggested references:
 - `.handoff/archive/WP-011-done.md`
 - `docs/operations/deploy.md`
 - `docs/operations/rollback.md`
+- `research/29-hosted-beta-rollout-sequence-and-bridge-host-access-model.md`
 - `research/08-production-deployment.md`
 - `research/09-security-and-access.md`
 - `research/12-execution-gates-beta-learning-ai-agents.md`

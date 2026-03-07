@@ -312,6 +312,15 @@ Defines the missing layer between long-term strategy and day-to-day packets:
 current program state, Now/Next/Later horizons, execution priorities, dependency
 rules, and the recommended next step into production-first execution.
 
+### [29 — Hosted Beta Rollout Sequence and Bridge Host Access Model](./29-hosted-beta-rollout-sequence-and-bridge-host-access-model.md)
+*Read when planning the first real cloud host, the hosted beta rollout sequence, or the remote operator access model for coding agents and humans.*
+
+Makes the near-term hosted rollout explicit: first cloud OpenClaw bridge host,
+tenant-isolated hosted template, onboarding/provisioning MVP, managed beta,
+then platform extraction and runtime transition. Also defines the remote access
+requirements for Codex, Claude Code, OpenCode, and the owner, and frames what
+`WP-013` must decide explicitly.
+
 ---
 
 ## Reading Paths
@@ -382,6 +391,9 @@ rules, and the recommended next step into production-first execution.
 **"I need the current roadmap: what phase we are in, what comes next, and how packets should be chosen."**
 → Read [27](./27-research-consolidation-and-canonical-map.md) → [28](./28-execution-roadmap-and-program-plan.md) → [12](./12-execution-gates-beta-learning-ai-agents.md)
 
+**"I need the near-term hosted rollout sequence and what WP-013 must decide about provider, access model, and deployment stack."**
+→ Read [28](./28-execution-roadmap-and-program-plan.md) → [29](./29-hosted-beta-rollout-sequence-and-bridge-host-access-model.md) → [08](./08-production-deployment.md) → [09](./09-security-and-access.md)
+
 ---
 
 ## Document Status
@@ -413,5 +425,6 @@ rules, and the recommended next step into production-first execution.
 | 26 | Research Resource Stack and Freshness Policy | Analysis complete |
 | 27 | Research Consolidation and Canonical Map | Analysis complete |
 | 28 | Execution Roadmap and Program Plan | Analysis complete |
+| 29 | Hosted Beta Rollout Sequence and Bridge Host Access Model | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
