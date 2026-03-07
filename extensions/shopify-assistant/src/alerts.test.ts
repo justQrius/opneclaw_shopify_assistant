@@ -1,3 +1,4 @@
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ensureStorageLayoutMock = vi.hoisted(() => vi.fn());
@@ -50,10 +51,10 @@ function nowMinutes(timezone: string): number {
 describe("evaluateAlerts quiet-hours behavior", () => {
   const files = new Map<string, unknown>();
   const storeKey = "test.myshopify.com";
-  const baseDir = `/tmp/state/shopify-assistant/${storeKey}`;
-  const snapshotsDir = `${baseDir}/snapshots`;
-  const latestPath = `${snapshotsDir}/latest.json`;
-  const queuePath = `${baseDir}/alerts-quiet-queue.json`;
+  const baseDir = path.join("/tmp/state", "shopify-assistant", storeKey);
+  const snapshotsDir = path.join(baseDir, "snapshots");
+  const latestPath = path.join(snapshotsDir, "latest.json");
+  const queuePath = path.join(baseDir, "alerts-quiet-queue.json");
 
   beforeEach(() => {
     files.clear();
@@ -62,7 +63,7 @@ describe("evaluateAlerts quiet-hours behavior", () => {
     ensureStorageLayoutMock.mockResolvedValue({
       baseDir,
       snapshotsDir,
-      auditDir: `${baseDir}/audit`,
+      auditDir: path.join(baseDir, "audit"),
     });
     readJsonFileMock.mockImplementation(async (filePath: string, fallback: unknown) => {
       if (files.has(filePath)) {
@@ -152,12 +153,13 @@ describe("evaluateAlerts quiet-hours behavior", () => {
   });
 
   it("flushes queued entries outside quiet hours for defer_flush mode", async () => {
+    const now = new Date();
     files.set(queuePath, {
       version: 1,
       profiles: {
         "ops-day": {
-          firstQueuedAt: "2026-03-05T01:00:00.000Z",
-          lastQueuedAt: "2026-03-05T01:05:00.000Z",
+          firstQueuedAt: new Date(now.getTime() - 10 * 60 * 1000).toISOString(),
+          lastQueuedAt: new Date(now.getTime() - 5 * 60 * 1000).toISOString(),
           suppressedCount: 2,
           rules: ["low_stock"],
           sampleMessages: ["Low stock"],

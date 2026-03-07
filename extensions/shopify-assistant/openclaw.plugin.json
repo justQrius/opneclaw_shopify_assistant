@@ -294,7 +294,7 @@
     "adminApiToken": {
       "label": "Admin API Token",
       "sensitive": true,
-      "help": "Shopify Admin API access token (from custom app). Use SecretRef format: { source: 'env', provider: 'default', id: 'SHOPIFY_TOKEN' }"
+      "help": "Shopify Admin API access token (shpat_...) from your custom app. Use SecretRef format: { source: 'env', provider: 'default', id: 'SHOPIFY_TOKEN' }"
     },
     "webhooks.enabled": {
       "label": "Enable Shopify Webhooks",
@@ -304,7 +304,7 @@
     "webhooks.secret": {
       "label": "Shopify Webhook Secret",
       "sensitive": true,
-      "help": "SecretRef used to verify X-Shopify-Hmac-Sha256 signatures",
+      "help": "SecretRef used to verify X-Shopify-Hmac-Sha256 signatures. For Shopify, this must resolve to your app client secret (shpss_...), not an Admin API token.",
       "advanced": true
     },
     "webhooks.path": {

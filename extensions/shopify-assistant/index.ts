@@ -103,6 +103,12 @@ type NotificationPolicyDetails =
       warnings?: string[];
     };
 
+type PluginStartupService = {
+  name: string;
+  start: () => Promise<void> | void;
+  stop?: () => Promise<void> | void;
+};
+
 export interface ShopifyConfig {
   enabled?: boolean;
   storeDomain: string;
@@ -225,6 +231,50 @@ export function validateConfig(
   return { ok: true };
 }
 
+function validateResolvedWebhookSecret(secret: string): { ok: true } | { ok: false; error: string } {
+  if (typeof secret !== "string" || secret.trim() === "") {
+    return { ok: false, error: "webhooks.secret resolved to an empty value" };
+  }
+  if (!secret.trim().startsWith("shpss_")) {
+    return {
+      ok: false,
+      error:
+        "webhooks.secret must resolve to the Shopify app client secret (shpss_...), not an Admin API token or random secret",
+    };
+  }
+  return { ok: true };
+}
+
+export async function runDeploymentPreflight(
+  config: unknown,
+  options?: {
+    env?: NodeJS.ProcessEnv;
+    logger?: { info?: (message: string) => void };
+    resolveSecret?: typeof resolveSecretRef;
+  }
+): Promise<void> {
+  const validation = validateConfig(config);
+  if (!validation.ok) {
+    throw new Error(validation.error);
+  }
+
+  const c = config as ShopifyConfig;
+  const env = options?.env ?? process.env;
+  const resolveSecret = options?.resolveSecret ?? resolveSecretRef;
+
+  await resolveSecret(c.adminApiToken, env);
+
+  if (c.webhooks?.enabled === true && c.webhooks.secret) {
+    const { value: webhookSecret } = await resolveSecret(c.webhooks.secret, env);
+    const webhookSecretValidation = validateResolvedWebhookSecret(webhookSecret);
+    if (!webhookSecretValidation.ok) {
+      throw new Error(webhookSecretValidation.error);
+    }
+  }
+
+  options?.logger?.info?.("[shopify-assistant] Deployment preflight passed");
+}
+
 const WEBHOOK_SYNC_POLL_INTERVAL_MS = 2 * 60 * 1000;
 let webhookSyncPoller: ReturnType<typeof setInterval> | null = null;
 
@@ -330,6 +380,37 @@ const plugin = {
   register(api: OpenClawPluginApi) {
     stopWebhookSyncPoller();
 
+    const startupValidation = validateConfig(api.pluginConfig as unknown);
+    if (!startupValidation.ok) {
+      throw new Error(`[shopify-assistant] Startup config validation failed: ${startupValidation.error}`);
+    }
+
+    const runStartupPreflight = async () => {
+      try {
+        await runDeploymentPreflight(api.pluginConfig as unknown, {
+          logger: {
+            info: (message) => api.logger.info?.(message),
+          },
+        });
+      } catch (error) {
+        const message = toSafeErrorMessage(error);
+        api.logger.error?.(`[shopify-assistant] Deployment preflight failed: ${message}`);
+        throw error instanceof Error ? error : new Error(message);
+      }
+    };
+
+    const serviceApi = api as OpenClawPluginApi & {
+      registerService?: (service: PluginStartupService) => void;
+    };
+    if (typeof serviceApi.registerService === "function") {
+      serviceApi.registerService({
+        name: "shopify-assistant.preflight",
+        start: runStartupPreflight,
+      });
+    } else {
+      api.on?.("gateway_start", runStartupPreflight);
+    }
+
     const pluginConfig = (api.pluginConfig ?? {}) as Partial<ShopifyConfig>;
     const webhookPath =
       typeof pluginConfig.webhooks?.path === "string" && pluginConfig.webhooks.path
@@ -379,7 +460,7 @@ const plugin = {
         type: "object",
         properties: {},
       },
-      async execute() {
+      async execute(_toolCallId: string, _args: unknown) {
         return {
           content: [{ type: "text" as const, text: "pong" }],
           details: { response: "pong" },

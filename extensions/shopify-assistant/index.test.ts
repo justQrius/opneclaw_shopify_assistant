@@ -71,6 +71,7 @@ function makeMockApi(overrides: Record<string, unknown> = {}) {
   return {
     registerTool: vi.fn(),
     registerHttpRoute: vi.fn(),
+    registerService: vi.fn(),
     registerGatewayMethod: vi.fn(),
     on: vi.fn(),
     logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -78,6 +79,7 @@ function makeMockApi(overrides: Record<string, unknown> = {}) {
     runtime: {},
     id: "test",
     name: "Test",
+    pluginConfig: makeBaseConfig(),
     ...overrides,
   } as unknown as OpenClawPluginApi;
 }
@@ -100,6 +102,93 @@ describe("shopify-assistant plugin", () => {
       expect(plugin.id).toBe("shopify-assistant");
       expect(plugin.name).toBe("Shopify Assistant");
       expect(typeof plugin.register).toBe("function");
+    });
+
+    it("throws during registration when startup config is structurally invalid", async () => {
+      const plugin = await loadPlugin();
+      const mockApi = makeMockApi({
+        pluginConfig: {
+          delivery: { to: "123" },
+          timezone: "America/New_York",
+        },
+      });
+
+      expect(() => plugin.register(mockApi)).toThrow(/Startup config validation failed: storeDomain is required/);
+    });
+
+    it("registers a startup preflight service that resolves deployment secrets", async () => {
+      const { resolveSecretRef } = await import("./src/secrets.js");
+      vi.mocked(resolveSecretRef).mockResolvedValue({
+        value: "shpat_secret_token_value",
+        source: "env",
+        provider: "default",
+      });
+
+      const plugin = await loadPlugin();
+      const registeredServices: Array<{ name: string; start: () => Promise<void> | void }> = [];
+      const mockApi = makeMockApi({
+        registerService: vi.fn((service: { name: string; start: () => Promise<void> | void }) =>
+          registeredServices.push(service),
+        ),
+      });
+
+      plugin.register(mockApi);
+
+      expect(registeredServices).toHaveLength(1);
+      expect(registeredServices[0]?.name).toBe("shopify-assistant.preflight");
+
+      await expect(registeredServices[0]?.start()).resolves.toBeUndefined();
+      expect(resolveSecretRef).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "SHOPIFY_ADMIN_TOKEN" }),
+        expect.any(Object),
+      );
+    });
+
+    it("startup preflight fails when adminApiToken cannot be resolved", async () => {
+      const { resolveSecretRef } = await import("./src/secrets.js");
+      vi.mocked(resolveSecretRef).mockRejectedValue(new Error("Environment variable not set: SHOPIFY_ADMIN_TOKEN"));
+
+      const plugin = await loadPlugin();
+      const registeredServices: Array<{ start: () => Promise<void> | void }> = [];
+      const mockApi = makeMockApi({
+        registerService: vi.fn((service: { start: () => Promise<void> | void }) =>
+          registeredServices.push(service),
+        ),
+      });
+
+      plugin.register(mockApi);
+
+      await expect(registeredServices[0]?.start()).rejects.toThrow(/SHOPIFY_ADMIN_TOKEN/);
+    });
+
+    it("startup preflight rejects webhook secrets that are not Shopify client secrets", async () => {
+      const { resolveSecretRef } = await import("./src/secrets.js");
+      vi.mocked(resolveSecretRef)
+        .mockResolvedValueOnce({
+          value: "shpat_secret_token_value",
+          source: "env",
+          provider: "default",
+        })
+        .mockResolvedValueOnce({
+          value: "shpat_wrong_secret_type",
+          source: "env",
+          provider: "default",
+        });
+
+      const plugin = await loadPlugin();
+      const registeredServices: Array<{ start: () => Promise<void> | void }> = [];
+      const mockApi = makeMockApi({
+        pluginConfig: makeBaseConfig({
+          webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
+        }),
+        registerService: vi.fn((service: { start: () => Promise<void> | void }) =>
+          registeredServices.push(service),
+        ),
+      });
+
+      plugin.register(mockApi);
+
+      await expect(registeredServices[0]?.start()).rejects.toThrow(/shpss_/);
     });
 
     it("should register shopify.ping tool", async () => {
@@ -186,10 +275,13 @@ describe("shopify-assistant plugin", () => {
         (req: unknown, res: unknown) => Promise<boolean> | boolean
       > = [];
 
-      const pluginConfig = {
-        storeDomain: "test.myshopify.com",
-        webhooks: { enabled: true, path: "/webhooks/shopify", secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
-      };
+      const pluginConfig = makeBaseConfig({
+        webhooks: {
+          enabled: true,
+          path: "/webhooks/shopify",
+          secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" },
+        },
+      });
       const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn() };
 
       const mockApi = makeMockApi({
@@ -299,7 +391,7 @@ describe("shopify-assistant plugin", () => {
       const mockApi = makeMockApi({ pluginConfig });
 
       try {
-        plugin.register(mockApi);
+        expect(() => plugin.register(mockApi)).toThrow(/storeDomain must be a valid Shopify hostname/);
         expect(setIntervalSpy).not.toHaveBeenCalled();
         expect(executeScheduledSyncMock).not.toHaveBeenCalled();
       } finally {
