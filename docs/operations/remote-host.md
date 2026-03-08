@@ -97,6 +97,8 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
 - Webhook subscriptions created against the real Shopify store
 - A real Shopify-originated order event reached the host and was recorded as
   processed for both `orders/updated` and `orders/create`
+- The same real order event later produced a `snapshot_refresh` / `sync` audit
+  pair and updated the latest snapshot on-host
 - Public HTTPS ingress accepted a correctly signed webhook request and recorded
   it in the remote audit log
 - Bad env-backed webhook secret caused plugin registration failure with explicit
@@ -114,7 +116,7 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
   `read_inventory`, `read_customers`). That still allowed real webhook
   subscription registration and live order-delivery confirmation, but not
   programmatic mutation of store objects for broader event testing.
-- After the confirmed live order webhook, the downstream debounced sync path did
-  not produce a new `snapshot_refresh` audit event or update the latest
-  snapshot. Treat that as a follow-up bug in the post-webhook sync path, not as
-  an ingress failure.
+- Webhook-driven refresh is not immediate in the current bridge shape. The
+  webhook handler schedules a debounced sync with a 2-minute delay, and the host
+  poller also runs every 2 minutes, so end-to-end refresh latency can approach
+  about 4 minutes depending on timing.

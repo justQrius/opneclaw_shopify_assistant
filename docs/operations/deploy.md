@@ -138,3 +138,7 @@ If webhooks are enabled:
 - the current learning host uses Caddy to expose only
   `https://178.128.225.131.sslip.io/webhooks/shopify` and returns `404` for
   other public paths
+- webhook-driven snapshot refresh is debounced rather than immediate; in the
+  current bridge shape the debounce window is 2 minutes and the host poller also
+  runs every 2 minutes, so operators should allow up to roughly 4 minutes for a
+  webhook-triggered snapshot refresh to appear
