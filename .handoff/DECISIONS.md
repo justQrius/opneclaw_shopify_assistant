@@ -86,3 +86,23 @@ private-ops path, but direct SSH is the currently validated fallback for this
 learning environment.
 
 **Participants:** Codex, Owner
+
+### D006 — WP-015 tenant template uses OpenClaw profile + user service on the current host (2026-03-08)
+
+**Decision:** For the current DigitalOcean learning host, the repeatable
+tenant template uses one OpenClaw named profile per tenant, one tenant-specific
+app copy, one tenant-specific user `systemd` service, one loopback port per
+tenant, and one tenant-specific env/config/state path. The owner tenant remains
+on the existing default profile; the disposable `WP-015` test tenant was
+created and removed on this template without migrating the owner tenant.
+
+**Rationale:** The current host could not support the stronger isolation options
+cleanly in this packet: no passwordless `sudo`, no existing Docker/Podman
+runtime, unsupported user-service mount namespacing, and failed rootless
+`unshare --map-root-user` remapping. The chosen profile-plus-service boundary
+was therefore the narrowest repeatable option that still produced distinct
+gateway processes, ports, gateway tokens, env/config paths, and state paths
+without degrading the owner tenant on the small `s-1vcpu-2gb` host. This is a
+bridge-stage hosted template, not the final production isolation model.
+
+**Participants:** Codex, Owner

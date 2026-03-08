@@ -29,12 +29,16 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-014-done.md`) on 2026-03-08T14:10:38Z.**
 
+### WP-015 — Tenant-Isolated Hosted Deployment Template
+
+**Status: completed and archived (`.handoff/archive/WP-015-done.md`) on 2026-03-08T16:20:00Z.**
+
 ## Next Packet
 
 No next packet is drafted yet.
 
 Suggested next focus:
 
-- tenant-isolated hosted deployment template
-- repeatable per-tenant deploy/update/rollback path
-- secret injection and state isolation for customer instances
+- stronger host-level tenant isolation hardening
+- onboarding and provisioning MVP
+- repeatable tenant creation from the validated template

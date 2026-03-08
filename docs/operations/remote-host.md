@@ -51,6 +51,8 @@ same workstation-level SSH path. No per-agent cloud credentials are required.
   `/home/openclaw/.config/systemd/user/openclaw-gateway.service`
 - Log file:
   `/tmp/openclaw-1000/openclaw-2026-03-08.log`
+- Tenant template reference:
+  `docs/operations/tenant-template.md`
 
 ## Public Ingress Model
 
@@ -114,6 +116,9 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
 - Bad env-backed webhook secret caused plugin registration failure with explicit
   log output and made plugin tools unavailable
 - Rollback rehearsal succeeded using an archive snapshot restore
+- A second disposable tenant was deployed on the same host during `WP-015`
+  using its own OpenClaw profile, app copy, gateway token, service unit, and
+  loopback port, then removed again without affecting the owner tenant
 
 ## Important Limitations Found
 
@@ -207,3 +212,16 @@ learning host and the resolution used for each.
   admin error as a problem on the current host.
 - Operational lesson: stale subscriptions from earlier experiments should be
   removed or clearly separated from the active learning-host endpoint.
+
+### 9. Full tenant isolation on the current host is constrained by host privileges
+
+- The host does not provide passwordless `sudo`, root-managed container runtime,
+  supported user-service mount namespacing, or working rootless `unshare`
+  remapping for the `openclaw` account.
+- Resolution: `WP-015` used the lightest repeatable boundary available on this
+  box: one OpenClaw named profile + one app copy + one user `systemd` service +
+  one loopback port per tenant.
+- Operational lesson: this is good enough to validate repeatable per-tenant
+  operations and state/config separation on the learning host, but it is not the
+  final production isolation model. The stronger boundary still needs a later
+  hardening packet.
