@@ -2,180 +2,183 @@
 
 ## Header
 
-- Packet ID: WP-013
-- Title: First Cloud OpenClaw Bridge Host
-- Status: review-requested
-- Gate: G1 production-like environment validation
+- Packet ID: WP-014
+- Title: Telegram Channel Access On Learning Host
+- Status: in-progress
+- Gate: G1 production-like environment validation (continued)
 - Owner: approved
 - Driver agent: Codex
 - Reviewer agent: Claude Code
 - Parallel support agent: OpenCode (if needed for isolated investigation)
-- Support scope: OpenCode may investigate provider CLI automation, ingress configuration, or remote smoke-check execution in parallel if assigned
+- Support scope: OpenCode may investigate Telegram bot API behavior, OpenClaw channel configuration, or delivery-path debugging in parallel if assigned
 - Research/design support: Claude Code
-- Created: 2026-03-07T19:00:00Z
-- Updated: 2026-03-08T03:50:00Z
+- Created: 2026-03-08T05:00:00Z
+- Updated: 2026-03-08T06:35:00Z
 
 ## Problem
 
-The deployment baseline (WP-011) and docs boundary (WP-012) are complete, but
-every deployment so far has been local. There is no real remote environment where
-the bridge stack has been deployed, operated, smoke-checked, or rolled back.
+The learning host (WP-013) runs the bridge stack and can be operated remotely,
+but the assistant has no conversational channel. There is no way for the owner
+to send a message to the assistant and receive a reply through Telegram on the
+remote host.
 
-Without a real cloud host:
+Without a working Telegram channel:
 
-- the deploy/rollback runbooks in `docs/operations/` are unverified against a
-  real remote environment
-- webhook ingress has never been tested through a real public HTTPS path on a
-  remote host
-- the operational failure modes of remote deployment are unknown
-- the team cannot learn what breaks when the bridge stack runs outside the dev
-  machine
-- coding agents (Codex, Claude Code, OpenCode) have no shared remote target to
-  operate against
+- the assistant is tool-only — it can respond to gateway API calls but cannot
+  participate in a two-way conversation with the owner
+- daily briefs, alerts, and proactive messages configured via `delivery` have
+  no channel to reach the owner
+- cron-driven notification policy output has nowhere to go
+- the production learning loop (Phase B per research/28) cannot begin because
+  the assistant is not conversationally reachable
+- the G1 gate cannot be satisfied for the "operator can interact with the
+  deployed assistant" criterion
 
-This blocks G1 gate evidence (research/12) and the production learning loop
-(Phase B per research/28).
+This is the narrowest next step after WP-013: connect the existing delivery
+channel configuration to a real Telegram bot on the learning host.
 
 ## Vision Link
 
-- research/28 Phase A: "establish one repeatable, observable, production-like
-  deployment path" — this packet completes Phase A by executing the path on a
-  real remote host
-- research/29: Stage 1 of the hosted beta rollout sequence — "prove one real
-  remote deploy/operate/recover loop for the current bridge stack"
-- research/29 access model: "the remote deployment must be operable by all three
-  coding agents and by the human operator through the same secure, scriptable
-  access path"
-- research/20 Axiom 3: "Reliability beats novelty" — learn from a real
-  deployment before expanding
-- research/09 Section 5: gateway binds loopback, Tailscale or TLS reverse proxy
-  for remote access, public ingress only for webhooks
-- research/12: G1 gate requires production-like environment evidence
+- research/28 Phase A / Phase B transition: the production baseline must become
+  conversationally reachable before the production learning loop can begin
+- research/29 Stage 1: the learning host must support real operator interaction,
+  not just smoke checks and tool invocations
+- research/20 Axiom 1: "The assistant exists to serve one person" — the Telegram
+  channel is the owner's primary conversational surface with the assistant
+- research/20 Axiom 5: "Deterministic systems own side effects" — delivery
+  channel configuration must be explicit and verifiable
+- research/22 Layer 1 (Experience): the messaging channel is the first
+  experience layer for the deployed assistant
 
 ## Hypothesis
 
-If we provision one real cloud host, deploy the current bridge stack to it, and
-execute the full deploy/verify/rollback loop remotely, we will:
+If we configure the Telegram bot token and delivery channel on the learning
+host, verify two-way message flow (inbound from owner, outbound from
+assistant), and document the operator steps, we will:
 
-1. Validate that the runbooks work end-to-end on a real remote host
-2. Discover operational failure modes that only appear outside the dev machine
-3. Establish a shared remote target that all coding agents can operate
-4. Produce the G1 gate evidence needed to proceed toward beta onboarding
-5. Learn what the remote operational command surface actually needs before
-   building multi-tenant infrastructure
+1. Make the assistant conversationally reachable on the deployed host
+2. Enable the owner to interact with the Shopify assistant through Telegram
+3. Unblock proactive delivery (daily briefs, alerts) to the owner's chat
+4. Produce evidence that the deployed bridge stack supports real two-way
+   communication, not just API-level tool invocations
+5. Learn what breaks in the channel configuration path on a real remote host
 
 ## Thin-Slice Scope
 
-This packet covers one cloud host, one deployment, one verification cycle, and
-one rollback rehearsal. It does not build multi-tenant infrastructure or begin
-the runtime transition.
+This packet covers Telegram channel configuration, secret injection, inbound
+message verification, outbound message verification, and operator documentation
+on the existing WP-013 learning host. No new infrastructure, no new plugin
+features, no multi-channel work.
 
-### 1. Cloud provider selection
+### 1. Telegram bot token injection on the learning host
 
-- Choose the cloud provider for the first bridge host
-- Document the rationale (simplicity, scriptable CLI, webhook-capable ingress,
-  low lock-in for a single learning host)
-- Provision one host with the narrowest acceptable shape (smallest VM/VPS that
-  runs Node.js 22+ and the OpenClaw gateway)
+- Add `TELEGRAM_BOT_TOKEN` to the host's `~/.openclaw/.env`
+- The token is a runtime secret and must not be committed to the repo
+- The token must be injected via the same env-file pattern used for
+  `OPENCLAW_GATEWAY_TOKEN` and `SHOPIFY_ADMIN_TOKEN` (per D005)
 
-### 2. Remote access model
+### 2. OpenClaw gateway configuration for Telegram and conversational replies
 
-- Establish the access path for Codex, Claude Code, OpenCode, and the owner
-- All four operate through one shared operator workstation context: shared SSH
-  config, shared Tailscale session, shared provider CLI authentication where
-  needed. No separate unmanaged cloud credentials per agent.
-- Required properties (per research/29):
-  - scriptable remote execution and file access
-  - scriptable deployment, restart, smoke-check, log inspection, and rollback
-  - credentials managed in a single operator environment
-  - secure private access by default, public ingress only where required
-- Recommended baseline: SSH + Tailscale for private ops, with provider CLI only
-  where it improves automation materially
-- Document the access model explicitly so all agents can use the same path
+- The current learning host `openclaw.json` has gateway, plugins, and tools
+  config only — no channel or model/provider config exists yet
+- This scope item covers all gateway-level config changes needed for
+  two-way Telegram conversation, which may include:
+  - Telegram channel config (bot token reference, polling/webhook mode)
+  - model/provider config needed for conversational replies (LLM API key,
+    model selection)
+  - owner/allowlist config if the gateway supports restricting Telegram
+    access natively
+- The `OLLAMA_CLOUD_API_KEY` secret must be injected into the host env file
+  if the gateway requires an LLM API key for conversational responses
+- The exact config shapes should be determined from OpenClaw documentation
+  or gateway behavior on the host; document whatever config was required
 
-### 3. Deployment stack
+### 3. Plugin delivery configuration
 
-- Choose the minimal deployment stack for the first bridge host:
-  - bare VM + systemd, or VM + Docker Compose, or equivalent
-- Deploy the current bridge stack following `docs/operations/deploy.md`:
-  - clone the repo
-  - install dependencies
-  - configure `~/.openclaw/.env` and `~/.openclaw/openclaw.json`
-  - register the plugin path
-  - start the gateway
-- Clear tsx cache and verify the gateway starts cleanly
+- Update the plugin's `delivery` config on the host to point at the owner's
+  Telegram chat:
+  - `"delivery": { "channel": "telegram", "to": "8370336410" }`
+- This is already the expected config shape per CLAUDE.md and SKILL.md
+- Verify the plugin loads with the delivery config and reports the correct
+  delivery channel in `shopify.status`
 
-### 4. Secrets and config on-host
+### 4. Inbound message verification
 
-- Inject runtime secrets on the remote host:
-  - `OPENCLAW_GATEWAY_TOKEN`
-  - `SHOPIFY_ADMIN_TOKEN` (shpat\_...)
-  - `SHOPIFY_WEBHOOK_SECRET` (shpss\_...) if webhooks are enabled
-- Verify the pre-flight validation (WP-011) catches misconfiguration on the
-  remote host — intentionally misconfigure one secret and confirm startup fails
-  with a clear error
+- The owner sends a message to the Telegram bot (e.g., "What are my top
+  products?")
+- Verify the gateway receives the message, routes it to the agent, and the
+  agent invokes the appropriate Shopify plugin tool
+- Verify the assistant's response is delivered back to the owner's Telegram
+  chat
+- Document any gateway configuration required for Telegram message reception
+  (webhook mode vs polling mode, allowed chat IDs, etc.)
 
-### 5. Webhook ingress on the remote host
+### 5. Outbound message verification
 
-- Establish public HTTPS ingress for `/webhooks/shopify` on the remote host
-- Keep all other gateway access private (loopback + Tailscale/SSH)
-- Verify HMAC verification works against real Shopify webhook delivery
-- Document the ingress model chosen (reverse proxy, Tailscale Funnel, or
-  equivalent)
+- Trigger an outbound message from the assistant to the owner's Telegram chat
+- Use a real proactive path that already exists in the plugin:
+  - invoke `shopify.dailyBrief` via the gateway API (the brief tool uses the
+    configured delivery route to send its output), or
+  - use a gateway/channel-level outbound message mechanism if OpenClaw
+    supports one
+- There is no `shopify.testDelivery` tool in the current codebase; do not
+  assume one exists
+- Verify the message arrives in the owner's Telegram chat
+- Document the outbound delivery path that was actually used
 
-### 6. Remote smoke checks and verification
+### 6. Security constraints
 
-- Execute `scripts/smoke-check.sh` against the remote gateway
-- Verify all checks pass: shopify.ping, shopify.status (connectionOk), cron
-  installation, shopify.testConnection
-- Document any failures or differences from the local dev environment
+- The Telegram bot token must not be committed to the repo or appear in any
+  tracked file
+- The bot must be restricted to the owner's chat ID only — no open access
+- If OpenClaw supports Telegram allowlisting or owner restriction natively,
+  configure it
+- If the gateway does not support native Telegram access restriction,
+  document the narrowest available fallback on the learning host (e.g.,
+  bot token known only to the owner, gateway bound to loopback, no public
+  Telegram webhook endpoint) and record the limitation explicitly
+- This is a private single-tenant learning host; the bot should not accept
+  messages from arbitrary Telegram users
+- Document the access restriction model chosen, including any gaps
 
-### 7. Rollback rehearsal on the remote host
+### 7. Operator documentation
 
-- Execute the rollback procedure from `docs/operations/rollback.md` on the
-  remote host
-- Verify the gateway restarts with the previous revision
-- Run `scripts/smoke-check.sh` after rollback and confirm all checks pass
-- Document the rollback outcome
-
-### 8. Operational command surface documentation
-
-- Document the remote operational commands that worked:
-  - deploy, restart, smoke-check, logs, rollback
-- Note any commands that required adaptation for the remote environment
-- This becomes the baseline remote ops reference for future packets
+- Update `docs/operations/remote-host.md` with:
+  - Telegram channel configuration steps
+  - required secrets (`TELEGRAM_BOT_TOKEN`, `OLLAMA_CLOUD_API_KEY`)
+  - how to verify inbound and outbound message flow
+  - how to rotate or update the Telegram bot token
+- Note any gateway restart or cache clear required after channel config changes
 
 ## Out Of Scope
 
-- Multi-host or multi-tenant provisioning
-- Container orchestration (Kubernetes, ECS, etc.)
-- Control-plane introduction
-- Runtime migration or Shopify core extraction
-- New feature development
-- Onboarding web app or OAuth automation
-- SLO/SLI instrumentation beyond smoke checks
+- Multi-channel support (Discord, WhatsApp, etc.)
+- New plugin features or tools
+- Telegram bot creation (bot already exists)
+- OAuth or onboarding automation
+- Cron job installation (covered by existing `shopify.installCron` tool)
+- Notification policy changes
 - Eval harness or regression suite
-- Permanent infrastructure — this is a learning host, not the final architecture
+- Production Telegram infrastructure (this is a learning-host channel, not
+  the final customer-facing Telegram integration)
 
 ## Affected Areas
 
 - Files:
-  - `docs/operations/deploy.md` (may need minor updates based on remote findings)
-  - `docs/operations/rollback.md` (may need minor updates based on remote findings)
-  - `scripts/smoke-check.sh` (may need minor updates for remote execution)
-  - New: `docs/operations/remote-host.md` or equivalent (remote access and ops
-    documentation)
+  - `docs/operations/remote-host.md` (Telegram channel documentation)
+  - No plugin code changes expected — delivery config is already supported
+  - No product-code changes required by default. Minor ops-doc fixes are in
+    scope if real-host friction reveals them.
 - Systems:
-  - One new DigitalOcean VM/VPS (`openclaw-bridge-wp013`)
-  - OpenClaw gateway on the remote host
-  - Shopify Admin API (token validation from the remote host)
-  - Shopify webhook delivery to the remote host's public ingress
-  - SSH/Tailscale access from the operator workstation
+  - OpenClaw gateway on the learning host (Telegram channel configuration)
+  - Telegram Bot API (message send/receive)
+  - `~/.openclaw/.env` on the learning host (new secrets)
+  - `~/.openclaw/openclaw.json` on the learning host (channel + delivery config)
 - Trust boundaries:
-  - New: remote host with gateway token and Shopify API token
-  - New: public HTTPS ingress for webhook delivery (restricted to
-    `/webhooks/shopify`, HMAC-verified)
-  - Gateway remains loopback-bound; private access via Tailscale/SSH
+  - New: Telegram bot token on the learning host (env-file, strict permissions)
+  - New: Telegram Bot API access from the learning host (outbound HTTPS)
+  - New: inbound Telegram messages routed to the gateway agent
+  - Bot access restricted to owner's chat ID only
   - No new cross-tenant boundaries (single-tenant learning host)
 
 ## References
@@ -183,125 +186,113 @@ the runtime transition.
 ### Internal
 
 - Relevant `research/` docs:
-  - `research/29-hosted-beta-rollout-sequence-and-bridge-host-access-model.md` — rollout sequence, access model, WP-013 decision checklist
-  - `research/28-execution-roadmap-and-program-plan.md` — Phase A completion, immediate next step
-  - `research/08-production-deployment.md` — deployment architecture, SLOs
-  - `research/09-security-and-access.md` — secrets model, trust boundaries, gateway security, hardening checklist
-  - `research/12-execution-gates-beta-learning-ai-agents.md` — G1 gate criteria
-  - `research/18-production-architecture-and-migration-path.md` — bridge runtime context
+  - `research/20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md` — Axiom 1 (serve one person), Axiom 5 (deterministic side effects)
+  - `research/22-reference-architecture-for-a-private-personal-assistant-platform.md` — Layer 1 (Experience), messaging channel as first experience surface
+  - `research/28-execution-roadmap-and-program-plan.md` — Phase A→B transition, production learning loop
+  - `research/29-hosted-beta-rollout-sequence-and-bridge-host-access-model.md` — Stage 1 learning host must support real interaction
 - Relevant `docs/` docs:
-  - `docs/operations/deploy.md` — deployment runbook (to be executed on remote host)
-  - `docs/operations/rollback.md` — rollback procedure (to be rehearsed on remote host)
+  - `docs/operations/remote-host.md` — learning host reference (to be updated)
+  - `docs/operations/deploy.md` — deployment runbook
+  - `docs/operations/rollback.md` — rollback procedure
   - `docs/engineering/10-development-loop.md` — thin-slice development flow
-  - `docs/engineering/11-definition-of-ready.md`
-  - `docs/engineering/12-definition-of-done.md`
 - Relevant local code:
-  - `scripts/smoke-check.sh` — operator smoke-check script (to be run remotely)
-  - `extensions/shopify-assistant/index.ts` — pre-flight validation (to be verified remotely)
+  - `extensions/shopify-assistant/index.ts` — delivery config handling, `shopify.dailyBrief` proactive delivery
+  - `extensions/shopify-assistant/SKILL.md` — delivery channel setup guide
+  - `extensions/shopify-assistant/openclaw.plugin.json` — delivery config schema
 
 ### External
 
 - Official docs:
-  - Cloud provider documentation (provider TBD)
-  - Tailscale documentation (Tailscale Serve, Funnel, SSH)
-  - Shopify webhook delivery documentation
+  - Telegram Bot API documentation
+  - OpenClaw gateway Telegram channel documentation (as available)
 - Reference repos or examples: none required
 - Other supporting sources: none
 
 ## Acceptance Criteria
 
-- [ ] One cloud host is provisioned and accessible via SSH from the operator
-      workstation
-- [ ] The host is classified as an internal staging/learning host (not a
-      customer-facing tenant) and that classification is documented
-- [ ] The cloud provider choice and rationale are documented
-- [ ] The deployment stack choice is documented (bare VM + systemd, Docker
-      Compose, or equivalent — with rationale)
-- [ ] The secrets model is documented (where secrets live, how they are injected,
-      how operators rotate them)
-- [ ] The ingress model is documented (how webhooks are exposed, what remains
-      private, reverse proxy or Funnel or equivalent)
-- [ ] The remote access model is documented and all coding agents can reach the
-      host through the same path
-- [ ] The current bridge stack is deployed to the remote host following
-      `docs/operations/deploy.md`
-- [ ] Pre-flight validation catches intentional misconfiguration on the remote
-      host (startup fails with a clear error)
-- [ ] `scripts/smoke-check.sh` passes on the remote host (shopify.ping,
-      shopify.status, shopify.testConnection)
-- [ ] Webhook ingress is operational: public HTTPS restricted to
-      `/webhooks/shopify`, HMAC verification works against real Shopify delivery
-- [ ] The rollback procedure from `docs/operations/rollback.md` has been
-      executed on the remote host and verified with smoke checks
-- [ ] The remote operational command surface is documented (deploy, restart,
-      smoke-check, logs, rollback)
-- [ ] Any runbook updates needed based on remote findings are applied to
-      `docs/operations/deploy.md` and `docs/operations/rollback.md`
-- [ ] No new OpenClaw-specific coupling is introduced
+- [ ] `TELEGRAM_BOT_TOKEN` is injected into the learning host's
+      `~/.openclaw/.env` with strict file permissions (not committed to repo)
+- [ ] `OLLAMA_CLOUD_API_KEY` is injected into the learning host's
+      `~/.openclaw/.env` (not committed to repo)
+- [ ] The OpenClaw gateway is configured for Telegram channel, model/provider,
+      and any owner/allowlist settings needed for conversational replies
+- [ ] The plugin delivery config points at the owner's Telegram chat ID
+      (`8370336410`)
+- [ ] `shopify.status` reports the correct delivery channel and chat ID
+- [ ] The bot is restricted to the owner's chat ID if the gateway supports
+      it natively; if not, the narrowest available fallback is configured and
+      the limitation is documented
+- [ ] Inbound: the owner sends a message to the bot in Telegram and receives
+      a meaningful assistant response back in Telegram
+- [ ] Outbound: the assistant sends a proactive message to the owner's
+      Telegram chat via an existing path (e.g., `shopify.dailyBrief` through
+      the delivery route, or a gateway-level channel mechanism)
+- [ ] `docs/operations/remote-host.md` is updated with Telegram channel
+      configuration steps, required secrets, and verification instructions
+- [ ] The smoke check (`scripts/smoke-check.sh`) still passes after channel
+      configuration
+- [ ] Gateway restart + tsx cache clear procedure is documented for channel
+      config changes
 
 ## Tests And Evals
 
 - Tests to add or update:
   - No product-code changes required by default — this packet is operational.
-    Minor fixes to ops docs (`docs/operations/`), scripts (`scripts/`), or
-    `scripts/README.md` are in scope if real-host friction reveals them, without
-    requiring a separate packet split.
-  - If `scripts/smoke-check.sh` requires changes for remote execution, update
-    `scripts/README.md` accordingly
+    Minor ops-doc fixes are in scope if real-host friction reveals them.
 - Evals or scenarios to add or run:
   - None for this slice
-- Manual smoke checks (all performed on the real remote host):
-  - Deploy to the remote host following the runbook
-  - Run `scripts/smoke-check.sh` remotely and verify all checks pass
-  - Intentionally misconfigure a secret and verify startup fails with a clear
-    error on the remote host
-  - Trigger a Shopify webhook and verify delivery + HMAC validation on the
-    remote host
-  - Execute the rollback procedure and verify the previous state is restored
-  - Run `scripts/smoke-check.sh` after rollback and verify all checks pass
+- Manual smoke checks (all performed on the real learning host):
+  - Configure Telegram channel and restart the gateway
+  - Run `scripts/smoke-check.sh` and verify all existing checks still pass
+  - Send a message from the owner's Telegram chat to the bot and verify the
+    assistant responds
+  - Trigger an outbound delivery (test message or daily brief) and verify it
+    arrives in the owner's Telegram chat
+  - Verify that a message from an unauthorized Telegram user is rejected or
+    ignored by the bot
 
 ## Deployment Impact
 
 - Runtime or infrastructure impact:
-  - One new cloud VM/VPS is provisioned (monthly cost TBD by provider selection)
-  - The remote host runs the same bridge stack as the local dev environment
-  - No changes to the local development setup
+  - No new infrastructure — uses the existing WP-013 learning host
+  - Gateway may need restart after Telegram channel configuration
+  - Telegram Bot API polling or webhook adds a small persistent connection
+    from the learning host
 - Config or secret impact:
-  - Remote host has its own `~/.openclaw/.env` and `~/.openclaw/openclaw.json`
-  - Remote secrets are the same keys as local (OPENCLAW_GATEWAY_TOKEN,
-    SHOPIFY_ADMIN_TOKEN, optionally SHOPIFY_WEBHOOK_SECRET) but with
-    host-specific values
-  - No config schema changes
+  - New host-only secrets: `TELEGRAM_BOT_TOKEN`, `OLLAMA_CLOUD_API_KEY`
+  - New gateway config: Telegram channel, model/provider, and any
+    owner/allowlist settings in `openclaw.json`
+  - Updated plugin config: `delivery.channel` and `delivery.to`
+  - No config schema changes to `openclaw.plugin.json`
+  - All secrets remain host-only (env-file), never committed to repo
 - Observability impact:
-  - Smoke-check output on the remote host provides operational visibility
-  - `journalctl` or equivalent log access on the remote host
+  - Telegram message send/receive visible in gateway logs
+  - `shopify.status` reports delivery channel status
   - No OTel or structured logging changes
 
 ## Rollback Plan
 
 This packet is operationally reversible:
 
-1. **Cloud host**: Can be deprovisioned (destroyed) at any time. No persistent
-   state needs to survive beyond the learning cycle.
-2. **Code changes**: Any runbook updates are documentation-only and can be
-   reverted.
-3. **Secrets**: Remote host secrets are independent of local secrets. Destroying
-   the host removes the secret exposure surface.
-4. **Ingress**: Public webhook ingress is removed when the host is deprovisioned
-   or Tailscale Funnel is reset.
-5. **Cost**: A single small VM can be stopped or destroyed to eliminate ongoing
-   cost immediately.
+1. **Telegram channel config**: Remove the Telegram channel block from
+   `openclaw.json` on the host, restart the gateway. The assistant reverts to
+   tool-only mode with no conversational channel.
+2. **Secrets**: Remove `TELEGRAM_BOT_TOKEN` and `OLLAMA_CLOUD_API_KEY` from
+   `~/.openclaw/.env` on the host. No repo changes to revert.
+3. **Plugin delivery config**: Remove or reset the `delivery` config in
+   `openclaw.json`. Plugin continues to work without a delivery channel.
+4. **Documentation**: Revert any `docs/operations/remote-host.md` updates.
 
-Worst-case rollback: destroy the cloud host, revert any documentation changes.
+Worst-case rollback: remove Telegram config from `openclaw.json`, remove
+secrets from `.env`, restart gateway. The host returns to its WP-013 baseline.
 
 ## Notes / Discussion
 
-- `[Claude] 2026-03-07T19:00:00Z Drafted WP-013 from BACKLOG.md. This is the first real remote deployment packet — it completes Phase A by executing the deploy/verify/rollback loop on a real cloud host. The six decision points from research/29 (provider, access, stack, secrets, ingress, ops surface) are each explicit scope items. The packet stays thin: one host, one deployment, one verification cycle, one rollback rehearsal. No multi-tenant work, no runtime migration, no control plane. The provider choice is intentionally left to the implementor's feasibility review — the packet defines the selection criteria but does not prescribe the answer. Ready for Codex feasibility review.`
-- `[Codex] 2026-03-07T20:08:00Z Feasibility review: packet is directionally correct and implementable as the first real bridge-host deployment, but I want three clarifications before owner approval. First, the acceptance criteria should explicitly require documented decisions for the deployment stack, secrets model, ingress model, and target environment classification (internal staging/learning host, not first customer tenant); those are in scope now but not all appear in the done definition. Second, "no code changes expected" should be softened to "no product-code changes required by default" so small ops-doc or smoke-check/script fixes discovered on the real host do not force an artificial packet split. Third, the access-model wording should make clear that Codex, Claude Code, OpenCode, and the owner are expected to operate the host through one shared operator workstation context (shared SSH config, shared Tailscale session, shared provider CLI context where needed), not through separate unmanaged cloud credentials per agent. Once those clarifications are folded in, the packet should be approval-ready.`
-- `[Claude] 2026-03-07T20:15:00Z Addressed all three Codex clarifications: (1) acceptance criteria now explicitly require documented decisions for deployment stack, secrets model, ingress model, and environment classification as internal staging/learning host; (2) tests/evals section now says "no product-code changes required by default" with minor ops-doc and script fixes explicitly in scope if real-host friction reveals them; (3) access model scope item now explicitly states all four parties operate through one shared operator workstation context (shared SSH config, shared Tailscale session, shared provider CLI auth) with no separate unmanaged credentials per agent. Packet is ready for Owner approval.`
-- `[Codex] 2026-03-07T20:32:00Z Implementation started. Feasibility discovery from the shared operator workstation context: ssh.exe and tailscale.exe are available locally, and gcloud is installed with GOOGLE_CLOUD_PROJECT=gen-lang-client-0929054452 set in the environment. That makes GCP the narrowest viable first-host candidate under the packet criteria (scriptable CLI, low lock-in for a single VM, straightforward Tailscale private access). Current blocker: gcloud auth refresh fails with invalid_grant, so I cannot provision the new VM until the operator refreshes cloud auth or provides an alternate already-authenticated provider path. No other cloud CLIs or credentials were found in the current workstation context. Pending unblock, the intended stack is one small GCE VM (internal staging/learning host), private ops via Tailscale + SSH, gateway bound to loopback, and public HTTPS ingress only for /webhooks/shopify.`
-- `[Codex] 2026-03-07T20:32:00Z Implementation started. Feasibility discovery from the shared operator workstation context: ssh.exe and tailscale.exe are available locally, and gcloud is installed with GOOGLE_CLOUD_PROJECT=gen-lang-client-0929054452 set in the environment. That makes GCP appear locally reachable, but this note should not be treated as the provider decision. Packet intent requires provider and stack selection from project-fit research first, then workstation auth/provisioning. Current blocker from the local context check remains true: gcloud auth refresh fails with invalid_grant, so the existing GCP context cannot be used without operator re-auth.`
-- `[Codex] 2026-03-07T20:46:00Z Provider/stack/access research update: the decision basis for WP-013 should be project fit, not existing local cloud CLIs. Against the packet criteria and research/29 (simplicity, scriptable operations, private access first, low lock-in, one-host learning deployment), the current shortlist is: (1) DigitalOcean Droplet as the recommended first-host provider, (2) Hetzner Cloud as the low-cost alternative, (3) GCP Compute Engine as the stronger-enterprise but higher-ceremony fallback, while Fly.io/Railway-style platforms are a worse fit for this packet because they add platform opinionation before we have even proven the first raw bridge host. Recommended stack: one Ubuntu VM/VPS, direct process deployment with systemd for the gateway, Tailscale + SSH for private operator access, and a small reverse proxy boundary for public webhook ingress only. Recommended ingress: stable public HTTPS path using a normal reverse proxy/domain boundary for /webhooks/shopify, with Tailscale Funnel acceptable only as a temporary learning fallback if domain setup would otherwise block the packet. Recommended secrets model for this learning host: env-file based injection under a dedicated host user with strict file permissions and documented rotation steps, staying consistent with the current bridge stack while remaining easy to replace later. Implementation is now blocked not by architecture uncertainty, but by the need for an actual authenticated provider path for the chosen provider (for example, a DigitalOcean PAT/doctl session or equivalent).`
-- `[Codex] 2026-03-07T20:56:00Z DigitalOcean path prepared on the shared operator workstation: doctl 1.151.0 is installed and a dedicated SSH keypair for the bridge host was created at %USERPROFILE%\\.ssh\\openclaw_bridge_do_ed25519(.pub). The remaining unblock is DigitalOcean API authentication in this workstation context so I can register the SSH key and provision the learning host.`
-- `[Codex] 2026-03-08T03:50:00Z Implementation complete and ready for Claude review. Proven on the real host: DigitalOcean Ubuntu learning VM provisioned and reachable over shared SSH workstation access; OpenClaw installed under dedicated user \`openclaw\`; gateway running via user systemd unit on loopback; public HTTPS ingress restricted to \`/webhooks/shopify\` via Caddy; remote smoke-check passes; webhook subscriptions were created successfully against the real Shopify store; a correctly signed webhook request sent through the public ingress returned \`200 ok\` and was recorded in the remote audit log; bad env-backed webhook secret now fails plugin registration synchronously with explicit log output and leaves plugin tools unavailable; rollback rehearsal succeeded using a host-side archive snapshot restore and post-rollback smoke-check pass. Required code/doc fixes discovered during host work: OpenClaw \`registerService\` expects \`id\` not \`name\`; \`scripts/smoke-check.sh\` needed a Bash default-argument fix and gateway response-envelope unwrapping; env-backed secret validation needed a synchronous register-path preflight to make host misconfiguration fail at plugin registration time. Important limitation to review explicitly: the current Shopify app token is read-only (\`read_products\`, \`read_orders\`, \`read_inventory\`, \`read_customers\`), so this packet could prove live webhook subscription registration plus public signed ingress + audit processing, but it could not programmatically force a genuine Shopify-originated delivery event without broader app scopes or manual store-side action.` 
-- `[Codex] 2026-03-08T04:21:00Z Post-review live-store confirmation: after the owner created a real test order in \`cleveruseful.myshopify.com\`, the remote audit log recorded both \`orders/updated\` and \`orders/create\` as processed on the learning host. That closes the remaining webhook-ingress question with a genuine Shopify-originated delivery, not just a locally signed ingress proof. Follow-up verification showed the downstream debounced sync path also completed successfully: a later \`snapshot_refresh\` / \`sync\` audit pair was recorded at \`2026-03-08T04:22:13Z\` and the latest snapshot advanced to include the new order. The observed delay is a timing characteristic of the current design, not a bug: the debounce window is 2 minutes and the host poller also runs every 2 minutes, so webhook-driven snapshot refresh can take up to roughly 4 minutes depending on timing.` 
+- `[Claude] 2026-03-08T05:00:00Z Drafted WP-014 from owner direction. This is the narrowest next step after WP-013: connect the existing delivery channel configuration to a real Telegram bot on the learning host. No new plugin features, no code changes expected — purely operational configuration and verification. The packet makes security constraints explicit (bot token not committed, owner-only access, single-tenant learning host). The OLLAMA_CLOUD_API_KEY is included because the gateway likely needs an LLM API key to generate conversational responses. Ready for Codex feasibility review.`
+- `[Codex] 2026-03-08T05:45:00Z Feasibility review: implementable and scope is good, but three clarifications needed before approval. (1) Outbound verification assumes a nonexistent shopify.testDelivery tool — should use shopify.dailyBrief through the delivery route or a gateway-level mechanism instead. (2) Gateway config scope should explicitly include model/provider config and owner/allowlist config, not just the Telegram channel block, because the current host openclaw.json has none of these yet. (3) Owner-only restriction needs a fallback definition: if the gateway does not support native Telegram allowlisting, document the narrowest fallback and record the limitation.`
+- `[Claude] 2026-03-08T06:00:00Z Addressed all three Codex clarifications: (1) outbound verification now explicitly uses existing paths (shopify.dailyBrief through the delivery route, or gateway-level channel mechanism) and notes that shopify.testDelivery does not exist; (2) gateway config scope item now explicitly covers Telegram channel, model/provider config, and owner/allowlist config, acknowledging that the current host openclaw.json has none of these; (3) security constraints now include a fallback definition — if native allowlisting is unavailable, document the narrowest fallback and record the limitation explicitly. Acceptance criteria updated to match all three. Packet is ready for Owner approval.`
+- `[Codex] 2026-03-08T06:20:00Z Owner approved; implementation started. Host env now includes TELEGRAM_BOT_TOKEN and OLLAMA_CLOUD_API_KEY with strict permissions. Host openclaw.json now includes Telegram allowlist config for chat/user 8370336410, explicit Ollama provider config (https://ollama.com, api=ollama, model=gpt-oss:20b), and plugin delivery config channel=telegram/to=8370336410. shopify.status over the live gateway confirms Telegram delivery settings.`
+- `[Codex] 2026-03-08T06:28:00Z Outbound verification is partially complete. Direct Telegram Bot API send from this workstation succeeded to chat 8370336410, and gateway-level outbound via 'openclaw message send --channel telegram --target 8370336410 ...' succeeded on the learning host (message ids 6 and 7). shopify.dailyBrief currently returns deterministic content but did not itself prove channel delivery.`
+- `[Codex] 2026-03-08T06:35:00Z External blocker found for inbound verification: Telegram long polling on the learning host is hitting Bot API 409 getUpdates conflicts, which indicates another live bot instance is using the same token. The extra orphan openclaw-gateway process on the learning host was removed, but conflicts persist, so the remaining poller is external to this host. getWebhookInfo currently shows no webhook configured, so this is not a webhook collision. Next unblock options: stop the other Telegram poller/deployment using this token, rotate to a dedicated bot token for the learning host, or add Telegram webhook mode on this host (requires additional ingress work).`
+- `[Codex] 2026-03-08T06:50:00Z Inbound verification is now complete on the learning host. Host logs show real inbound Telegram messages from chat 8370336410 and successful Telegram replies (for example inbound at 2026-03-08T05:21:07Z with outbound sendMessage success at 2026-03-08T05:21:13Z, plus later inbound/outbound pairs at 05:21:56Z/05:22:19Z, 05:22:33Z/05:22:59Z, and 05:23:30Z/05:23:45Z). The earlier 409 getUpdates conflict was therefore transient and/or caused by another consumer that no longer blocked this host.`
+- `[Codex] 2026-03-08T06:55:00Z Added durable operator documentation for first-host issues encountered during setup in docs/operations/remote-host.md and docs/operations/deploy.md. This includes archive-sync deployment, Windows CRLF script transport failures, real-gateway contract mismatches, strict Ollama provider schema requirements, duplicate gateway processes, transient Telegram polling conflicts, and stale Shopify subscriptions pointing at older endpoints.`

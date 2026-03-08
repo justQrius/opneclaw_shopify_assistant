@@ -142,3 +142,24 @@ If webhooks are enabled:
   current bridge shape the debounce window is 2 minutes and the host poller also
   runs every 2 minutes, so operators should allow up to roughly 4 minutes for a
   webhook-triggered snapshot refresh to appear
+
+## 7. Known first-host issues to check immediately
+
+These were all encountered on the first DigitalOcean learning host and should be
+checked early on future hosts:
+
+- Private repo access may not exist on the host. Be ready to use
+  operator-pushed archive sync instead of `git clone`.
+- Windows-originated scripts can arrive with CRLF and fail as `^M` paths on
+  Linux. Normalize before execution.
+- Plugin startup/service contracts should be validated against the real gateway,
+  not only local mocks.
+- Explicit model provider blocks can have stricter schema requirements than
+  runtime fallback behavior. Validate `openclaw.json` before restart.
+- Verify there is only one live `openclaw-gateway` process after restarts or
+  manual experiments.
+- If Telegram polling is used, one bot token should have one active polling
+  consumer.
+- Shopify admin can still show failures for stale subscriptions pointing at old
+  endpoints. Confirm the callback URL and subscription ID before debugging the
+  current host.
