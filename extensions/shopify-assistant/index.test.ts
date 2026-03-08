@@ -87,6 +87,8 @@ function makeMockApi(overrides: Record<string, unknown> = {}) {
 describe("shopify-assistant plugin", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("SHOPIFY_ADMIN_TOKEN", "shpat_test_admin_token");
+    vi.stubEnv("SHOPIFY_WEBHOOK_SECRET", "shpss_test_webhook_secret");
     executeScheduledSyncMock.mockReset();
     setupWebhookSubscriptionsMock.mockReset();
     installCronExecuteMock.mockReset();
@@ -116,6 +118,21 @@ describe("shopify-assistant plugin", () => {
       expect(() => plugin.register(mockApi)).toThrow(/Startup config validation failed: storeDomain is required/);
     });
 
+    it("throws during registration when an env-backed webhook secret has the wrong secret type", async () => {
+      vi.stubEnv("SHOPIFY_WEBHOOK_SECRET", "shpat_wrong_secret_type");
+
+      const plugin = await loadPlugin();
+      const mockApi = makeMockApi({
+        pluginConfig: makeBaseConfig({
+          webhooks: { enabled: true, secret: { source: "env", id: "SHOPIFY_WEBHOOK_SECRET" } },
+        }),
+      });
+
+      expect(() => plugin.register(mockApi)).toThrow(
+        /Startup deployment preflight failed: webhooks\.secret must resolve to the Shopify app client secret/,
+      );
+    });
+
     it("registers a startup preflight service that resolves deployment secrets", async () => {
       const { resolveSecretRef } = await import("./src/secrets.js");
       vi.mocked(resolveSecretRef).mockResolvedValue({
@@ -125,9 +142,9 @@ describe("shopify-assistant plugin", () => {
       });
 
       const plugin = await loadPlugin();
-      const registeredServices: Array<{ name: string; start: () => Promise<void> | void }> = [];
+      const registeredServices: Array<{ id: string; start: () => Promise<void> | void }> = [];
       const mockApi = makeMockApi({
-        registerService: vi.fn((service: { name: string; start: () => Promise<void> | void }) =>
+        registerService: vi.fn((service: { id: string; start: () => Promise<void> | void }) =>
           registeredServices.push(service),
         ),
       });
@@ -135,7 +152,7 @@ describe("shopify-assistant plugin", () => {
       plugin.register(mockApi);
 
       expect(registeredServices).toHaveLength(1);
-      expect(registeredServices[0]?.name).toBe("shopify-assistant.preflight");
+      expect(registeredServices[0]?.id).toBe("shopify-assistant.preflight");
 
       await expect(registeredServices[0]?.start()).resolves.toBeUndefined();
       expect(resolveSecretRef).toHaveBeenCalledWith(

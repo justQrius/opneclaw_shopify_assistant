@@ -26,15 +26,31 @@ Minimum requirements:
 - Node.js 22+
 - OpenClaw gateway installed and runnable
 - `curl` available
-- Git access to this repo
+- access to this repo, either via `git clone` on-host or via operator-driven
+  archive sync from a trusted workstation
+- a dedicated non-root runtime user (the current learning host uses `openclaw`)
 
 ## 2. Place the repo on the host
+
+If the host can authenticate to the repo directly:
 
 ```bash
 git clone <this repo> /opt/openclaw-assistant-business
 cd /opt/openclaw-assistant-business
 npm install
 ```
+
+If the host cannot authenticate to the private repo directly, copy the current
+revision from the operator workstation instead:
+
+```bash
+mkdir -p /home/openclaw/openclaw_assistant_business
+cd /home/openclaw
+# Run from the operator workstation:
+git archive --format=tar HEAD | ssh <host> "tar -xf - -C /home/openclaw/openclaw_assistant_business"
+```
+
+The current learning host uses the second pattern.
 
 ## 3. Configure OpenClaw secrets and plugin settings
 
@@ -60,13 +76,20 @@ Plugin-specific configuration and manual setup details remain in
 After pulling the desired revision:
 
 ```bash
-cd /opt/openclaw-assistant-business
+cd /home/openclaw/openclaw_assistant_business
 rm -rf /tmp/tsx-1000
 systemctl --user restart openclaw-gateway
 ```
 
 If `systemctl` is unavailable, restart the gateway with your process manager.
 The cache clear remains required.
+
+If the OpenClaw install helper is unreliable on the host, a manual user unit is
+acceptable. The current learning host uses:
+
+- user: `openclaw`
+- unit path: `/home/openclaw/.config/systemd/user/openclaw-gateway.service`
+- gateway bind: `127.0.0.1:18789`
 
 ## 5. Run the operator smoke check
 
@@ -82,6 +105,16 @@ Optional:
 SMOKE_REQUIRE_CRON=1 bash scripts/smoke-check.sh
 ```
 
+If the repo was copied from a Windows workstation and the script arrived with
+CRLF line endings, normalize before executing on Linux:
+
+```bash
+mkdir -p /home/openclaw/tmp
+tr -d '\r' < scripts/smoke-check.sh > /home/openclaw/tmp/smoke-check.sh
+chmod +x /home/openclaw/tmp/smoke-check.sh
+OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 /home/openclaw/tmp/smoke-check.sh
+```
+
 Expected result:
 
 - `shopify.ping` passes
@@ -89,7 +122,10 @@ Expected result:
 - `shopify.testConnection` passes
 
 If a required secret is missing or invalid, startup preflight should fail and
-the gateway should not enter a misleadingly healthy state for this plugin.
+the plugin should not enter a misleadingly healthy state. In the current
+OpenClaw bridge runtime, plugin register/service failures are logged clearly and
+plugin tools stay unavailable, but the gateway process itself may continue
+running. Treat this as a bridge-runtime limitation, not as healthy startup.
 
 ## 6. Webhook ingress baseline
 
@@ -99,3 +135,6 @@ If webhooks are enabled:
 - ingress should be restricted to `/webhooks/shopify`
 - `webhooks.secret` must resolve to the Shopify app client secret (`shpss_...`)
 - HMAC verification and replay protection remain enabled by default
+- the current learning host uses Caddy to expose only
+  `https://178.128.225.131.sslip.io/webhooks/shopify` and returns `404` for
+  other public paths

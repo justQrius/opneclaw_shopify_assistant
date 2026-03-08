@@ -42,7 +42,10 @@ read_env_value() {
 
 invoke_tool() {
   local tool_name="$1"
-  local args_json="${2:-{}}"
+  local args_json="${2-}"
+  if [[ -z "$args_json" ]]; then
+    args_json='{}'
+  fi
   local payload
   payload="$(printf '{"tool":"%s","args":%s,"sessionKey":"%s"}' "$tool_name" "$args_json" "$OPENCLAW_SMOKE_SESSION")"
 
@@ -63,7 +66,8 @@ printf 'Running Shopify Assistant smoke checks against %s\n' "$OPENCLAW_BASE_URL
 
 PING_RESPONSE="$(invoke_tool "shopify.ping" "{}")"
 node - "$PING_RESPONSE" <<'NODE'
-const response = JSON.parse(process.argv[2]);
+const payload = JSON.parse(process.argv[2]);
+const response = payload?.result ?? payload;
 if (response?.details?.response !== "pong") {
   console.error("FAIL shopify.ping: unexpected response");
   process.exit(1);
@@ -73,7 +77,8 @@ NODE
 
 STATUS_RESPONSE="$(invoke_tool "shopify.status" "{}")"
 node - "$STATUS_RESPONSE" "$SMOKE_REQUIRE_CRON" <<'NODE'
-const response = JSON.parse(process.argv[2]);
+const payload = JSON.parse(process.argv[2]);
+const response = payload?.result ?? payload;
 const requireCron = process.argv[3] === "1";
 const details = response?.details ?? {};
 
@@ -101,7 +106,8 @@ NODE
 
 TEST_CONNECTION_RESPONSE="$(invoke_tool "shopify.testConnection" "{}")"
 node - "$TEST_CONNECTION_RESPONSE" <<'NODE'
-const response = JSON.parse(process.argv[2]);
+const payload = JSON.parse(process.argv[2]);
+const response = payload?.result ?? payload;
 const details = response?.details ?? {};
 if (details.ok !== true) {
   console.error(`FAIL shopify.testConnection: ${details.error ?? "unknown error"}`);

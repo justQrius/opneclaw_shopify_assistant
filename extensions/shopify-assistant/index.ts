@@ -104,7 +104,7 @@ type NotificationPolicyDetails =
     };
 
 type PluginStartupService = {
-  name: string;
+  id: string;
   start: () => Promise<void> | void;
   stop?: () => Promise<void> | void;
 };
@@ -242,6 +242,53 @@ function validateResolvedWebhookSecret(secret: string): { ok: true } | { ok: fal
         "webhooks.secret must resolve to the Shopify app client secret (shpss_...), not an Admin API token or random secret",
     };
   }
+  return { ok: true };
+}
+
+function readEnvSecretSync(secretRef: SecretRef, env: NodeJS.ProcessEnv): string | null {
+  const source = typeof secretRef?.source === "string" ? secretRef.source.trim() : "";
+  const id = typeof secretRef?.id === "string" ? secretRef.id.trim() : "";
+  if (source !== "env" || !id) {
+    return null;
+  }
+  const value = env[id];
+  return typeof value === "string" ? value : "";
+}
+
+function runSynchronousDeploymentPreflight(
+  config: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+): { ok: true } | { ok: false; error: string } {
+  const validation = validateConfig(config);
+  if (!validation.ok) {
+    return validation;
+  }
+
+  const c = config as ShopifyConfig;
+  const adminApiToken = readEnvSecretSync(c.adminApiToken, env);
+  if (adminApiToken !== null && adminApiToken.trim() === "") {
+    return {
+      ok: false,
+      error: `adminApiToken env secret ${c.adminApiToken.id} is missing or empty`,
+    };
+  }
+
+  if (c.webhooks?.enabled === true && c.webhooks.secret) {
+    const webhookSecret = readEnvSecretSync(c.webhooks.secret, env);
+    if (webhookSecret !== null) {
+      if (webhookSecret.trim() === "") {
+        return {
+          ok: false,
+          error: `webhooks.secret env secret ${c.webhooks.secret.id} is missing or empty`,
+        };
+      }
+      const webhookSecretValidation = validateResolvedWebhookSecret(webhookSecret);
+      if (!webhookSecretValidation.ok) {
+        return webhookSecretValidation;
+      }
+    }
+  }
+
   return { ok: true };
 }
 
@@ -384,6 +431,12 @@ const plugin = {
     if (!startupValidation.ok) {
       throw new Error(`[shopify-assistant] Startup config validation failed: ${startupValidation.error}`);
     }
+    const synchronousPreflight = runSynchronousDeploymentPreflight(api.pluginConfig as unknown);
+    if (!synchronousPreflight.ok) {
+      throw new Error(
+        `[shopify-assistant] Startup deployment preflight failed: ${synchronousPreflight.error}`,
+      );
+    }
 
     const runStartupPreflight = async () => {
       try {
@@ -404,7 +457,7 @@ const plugin = {
     };
     if (typeof serviceApi.registerService === "function") {
       serviceApi.registerService({
-        name: "shopify-assistant.preflight",
+        id: "shopify-assistant.preflight",
         start: runStartupPreflight,
       });
     } else {

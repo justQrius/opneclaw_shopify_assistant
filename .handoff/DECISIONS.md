@@ -50,3 +50,39 @@ implementation, review, and parallel support clear while preserving the rule
 that only one agent owns the main code path at a time.
 
 **Participants:** Codex, Owner
+
+### D004 — WP-013 first bridge host provider and access model established (2026-03-07)
+
+**Decision:** Use DigitalOcean as the provider for the first cloud OpenClaw
+bridge host in WP-013. The host shape is one small Ubuntu VM/Droplet, deployed
+as a direct process with `systemd`, operated privately through Tailscale + SSH,
+with the OpenClaw gateway bound to loopback and public HTTPS ingress exposed
+only for `/webhooks/shopify`.
+
+**Rationale:** WP-013 is a bridge-host learning packet, not the final hosted
+platform. The first host should therefore optimize for low ceremony, scriptable
+CLI/API operations, low lock-in, and a plain VM trust boundary that keeps the
+current OpenClaw bridge stack understandable. DigitalOcean is the narrowest fit
+for those criteria in this stage. Hetzner remains the low-cost fallback, and
+more opinionated platforms like Fly.io or Railway are intentionally deferred
+until the first raw bridge-host loop is proven.
+
+**Participants:** Codex, Owner
+
+### D005 — WP-013 learning host deployment model validated (2026-03-08)
+
+**Decision:** The first cloud learning host runs on a DigitalOcean Ubuntu VM as
+an internal staging environment, with the OpenClaw gateway managed by a user
+`systemd` unit, the repo deployed by operator-pushed archive sync, public HTTPS
+exposed only for `/webhooks/shopify` through Caddy, and rollback performed by
+restoring host-side release snapshots.
+
+**Rationale:** This is the simplest deployment shape that was actually proven on
+the shared operator workstation path. The host can be operated consistently by
+all agents through the same SSH-based access path, the bridge stack remains
+understandable, and the rollback mechanism matches the real private-repo
+deployment method used on the host. Tailscale remains the intended longer-term
+private-ops path, but direct SSH is the currently validated fallback for this
+learning environment.
+
+**Participants:** Codex, Owner

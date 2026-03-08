@@ -9,6 +9,7 @@ Use with:
 
 - `docs/operations/deploy.md`
 - `docs/operations/rollback.md`
+- `docs/operations/remote-host.md`
 
 Run from the repo root on a host that can reach the OpenClaw gateway:
 
@@ -22,6 +23,11 @@ It verifies:
 - plugin load and expected tool registration
 - Shopify API token validity
 - cron installation when `SMOKE_REQUIRE_CRON=1`
+
+If the script is copied from a Windows workstation onto a Linux host via an
+archive transfer, normalize CRLF line endings before executing it. The exact
+remote-host pattern is documented in `docs/operations/deploy.md` and
+`docs/operations/remote-host.md`.
 
 Inputs:
 
