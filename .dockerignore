@@ -1,0 +1,17 @@
+*
+!extensions/
+!extensions/shopify-assistant/
+!extensions/shopify-assistant/**
+!ops/
+!ops/containers/
+!ops/containers/openclaw-tenant/
+!ops/containers/openclaw-tenant/**
+!scripts/
+!scripts/**
+!package.json
+!package-lock.json
+!.dockerignore
+
+extensions/shopify-assistant/**/*.test.ts
+test/
+tests/

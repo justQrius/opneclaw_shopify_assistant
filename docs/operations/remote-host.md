@@ -24,6 +24,24 @@ during `WP-013`.
 - Model provider: Ollama Cloud via `https://ollama.com`
 - Primary model: `ollama/gpt-oss:20b`
 
+## Secondary Hardened Host (`WP-016`)
+
+- Provider: DigitalOcean
+- Region: `tor1`
+- VM size: `s-2vcpu-4gb`
+- OS: Ubuntu 24.04
+- Host name: `openclaw-hardened-wp016`
+- Public IP: `143.110.219.117`
+- Runtime: Docker Engine + Docker Compose plugin
+- Purpose: disposable hardened proof host for container-per-tenant isolation
+- Current validated control tenant: `proof-owner` on `127.0.0.1:19789`
+- Disposable validated test tenant: `proof-test` on `127.0.0.1:19790` (removed
+  after proof)
+
+This host is not the real owner host and is not yet customer-facing. It exists
+to prove the stronger boundary chosen in `WP-016` without modifying the working
+owner deployment.
+
 ## Access Model
 
 - Shared operator workstation context
@@ -119,6 +137,14 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
 - A second disposable tenant was deployed on the same host during `WP-015`
   using its own OpenClaw profile, app copy, gateway token, service unit, and
   loopback port, then removed again without affecting the owner tenant
+- A second DigitalOcean host was provisioned during `WP-016` and used to prove
+  container-per-tenant isolation with separate Docker networks, mounted tenant
+  homes, and distinct published loopback ports
+- On that hardened host, `proof-owner` and `proof-test` both passed smoke
+  checks independently, and `proof-test` was then removed without affecting
+  `proof-owner`
+- The real owner host continued to pass smoke checks and Telegram delivery
+  while the hardened-host proof was running
 
 ## Important Limitations Found
 
@@ -225,3 +251,52 @@ learning host and the resolution used for each.
   operations and state/config separation on the learning host, but it is not the
   final production isolation model. The stronger boundary still needs a later
   hardening packet.
+
+### 10. OpenClaw's published npm package still needs `git` during image build
+
+- Building the hardened tenant image failed initially because
+  `npm install -g openclaw@2026.3.2` tried to resolve a git-backed dependency.
+- Resolution: install `git` in the container image before running `npm install`.
+- Operational lesson: the tenant image should treat `git` as a build dependency
+  until the upstream package graph no longer requires it.
+
+### 11. World-writable repo permissions caused plugin auto-load rejection in the container
+
+- The repo tree synced from the Windows workstation was world-writable inside
+  the image, and OpenClaw refused to trust the plugin path.
+- Resolution: normalize the copied repo permissions in the container image with
+  `chmod -R u=rwX,go=rX /opt/openclaw_assistant_business`.
+- Operational lesson: containerized plugin paths must be explicitly
+  non-world-writable or the runtime will correctly refuse them.
+
+### 12. Containerized gateway bind needed explicit Control UI fallback
+
+- The containerized gateway had to bind `lan` so the host loopback port mapping
+  could reach it, and that made OpenClaw refuse startup without explicit
+  Control UI origin handling.
+- Resolution: set
+  `gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true` in the
+  hardened-host tenant config.
+- Operational lesson: this is acceptable only as a bridge-stage proof on an
+  operator-controlled hardened host. A later hardening pass should replace it
+  with explicit allowed origins or a different network/binding strategy.
+
+### 13. Mounted tenant homes must be owned by the container user
+
+- The container runs as the non-root `node` user. When the host-mounted tenant
+  home was root-owned, startup failed with `mkdir: cannot create directory
+  '/srv/tenant/tmp': Permission denied`.
+- Resolution: `chown -R 1000:1000 /srv/openclaw-tenants/<tenant>/home` before
+  starting the tenant container.
+- Operational lesson: mounted tenant volumes need ownership and permissions that
+  match the runtime UID inside the image.
+
+### 14. Generated tenant files on the hardened host also suffered from CRLF drift
+
+- The generated tenant `openclaw.json` and `.env` files on the hardened host
+  picked up carriage returns, which broke JSON5 parsing and token matching.
+- Resolution: rewrite or normalize generated tenant files to LF before
+  restarting the containers.
+- Operational lesson: CRLF normalization is not just a copied-script issue; any
+  generated operator file written from the shared Windows workstation context
+  should be treated as suspect until normalized.

@@ -1,12 +1,20 @@
 # Tenant-Isolated Hosted Template
 
-This document captures the first repeatable tenant template validated during
-`WP-015`.
+This document captures the tenant templates validated during `WP-015` and
+`WP-016`.
 
 It is a bridge-stage hosted pattern for beta learning, not the final production
 isolation model.
 
 ## Scope
+
+This document now records two validated bridge-stage variants:
+
+- `WP-015`: profile + user-service isolation on the current owner host
+- `WP-016`: container-per-tenant isolation on a separate hardened host
+
+Neither variant is the final production isolation model, but `WP-016` is the
+first one that closes the same-user filesystem gap documented in `WP-015`.
 
 This template is for:
 
@@ -19,7 +27,9 @@ This template does **not** yet provide full OS-level isolation between tenants.
 It is the narrowest repeatable boundary the current DigitalOcean learning host
 can support without root access or container runtime support.
 
-## Chosen Isolation Boundary
+## Variant A — Current Host Profile Boundary (`WP-015`)
+
+### Chosen Isolation Boundary
 
 For the current learning host, the chosen boundary is:
 
@@ -40,7 +50,7 @@ Concrete validated shape for the disposable test tenant:
   `/home/openclaw/.config/systemd/user/openclaw-gateway-tenant-template-test.service`
 - gateway port: `18790`
 
-## Why This Boundary Was Chosen
+### Why This Boundary Was Chosen
 
 This host could not support the stronger options cleanly in `WP-015`:
 
@@ -66,7 +76,7 @@ Owner-tenant availability outranks architectural neatness. The host was **not**
 resized for this packet because the test tenant was able to start, pass smoke
 checks, and be removed again without degrading the owner tenant.
 
-## Per-Tenant File Layout
+### Per-Tenant File Layout
 
 Each tenant should have:
 
@@ -92,7 +102,7 @@ The owner tenant currently remains on the default profile:
 
 - `/home/openclaw/.openclaw`
 
-## Per-Tenant Config Template
+### Per-Tenant Config Template
 
 ### `.env`
 
@@ -152,7 +162,7 @@ For the disposable `WP-015` test tenant:
   only to prove the boundary shape
 - smoke verification used the tenant's own gateway token and port only
 
-## Tenant Service Unit Template
+### Tenant Service Unit Template
 
 Validated pattern:
 
@@ -183,7 +193,7 @@ This keeps:
 - the tsx cache path separate per tenant
 - the OpenClaw profile separate per tenant
 
-## Deploy A New Tenant
+### Deploy A New Tenant
 
 1. Create tenant directories:
 
@@ -217,7 +227,7 @@ chmod +x /home/openclaw/tenants/$TENANT/tmp/smoke-check.sh
 OPENCLAW_ENV_FILE=/home/openclaw/.openclaw-$TENANT/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 OPENCLAW_GATEWAY_PORT=<port> /home/openclaw/tenants/$TENANT/tmp/smoke-check.sh
 ```
 
-## Update One Tenant
+### Update One Tenant
 
 Update only the target tenant app copy:
 
@@ -230,7 +240,7 @@ systemctl --user restart openclaw-gateway-$TENANT.service
 
 Then run the tenant-only smoke check. Other tenants should not be restarted.
 
-## Roll Back One Tenant
+### Roll Back One Tenant
 
 Restore only the target tenant app snapshot:
 
@@ -244,7 +254,7 @@ systemctl --user start openclaw-gateway-$TENANT.service
 
 Then run the tenant-only smoke check.
 
-## Stop And Remove One Tenant
+### Stop And Remove One Tenant
 
 Validated removal pattern:
 
@@ -261,7 +271,7 @@ systemctl --user reset-failed
 This was exercised successfully for `tenant-template-test` without affecting the
 owner tenant.
 
-## Isolation Validation Results
+### Isolation Validation Results
 
 Validation basis: `research/09` Section 9.
 
@@ -314,7 +324,7 @@ should move this shape to one of:
 - rootless container per tenant
 - VM/container boundary per tenant with stronger filesystem/network isolation
 
-## Validation Performed In `WP-015`
+### Validation Performed In `WP-015`
 
 The following were proven on the real DigitalOcean host:
 
@@ -331,3 +341,232 @@ The following were proven on the real DigitalOcean host:
   gateway boundary
 - the test tenant was removed cleanly and the host returned to the owner-only
   baseline
+
+## Variant B — Separate Hardened Docker Host (`WP-016`)
+
+`WP-016` proved the stronger tenant boundary on a separate hardened host rather
+than by modifying the current owner host.
+
+### Host Shape
+
+- provider: DigitalOcean
+- host name: `openclaw-hardened-wp016`
+- region: `tor1`
+- VM size: `s-2vcpu-4gb`
+- OS: Ubuntu 24.04
+- runtime: Docker Engine + Docker Compose plugin
+- validated image: `openclaw-tenant-proof`
+
+This host exists only to prove the stronger boundary. It does not serve the
+real owner tenant and does not yet handle Telegram or webhook ingress.
+
+### Chosen Isolation Boundary
+
+For the hardened host, the chosen boundary is:
+
+- one Docker container per tenant
+- one Docker bridge network per tenant
+- one mounted tenant home per tenant at `/srv/openclaw-tenants/<tenant>/home`
+- one tenant-specific env file at `/srv/openclaw-tenants/<tenant>/.env`
+- one unique gateway token per tenant
+- one loopback-published port per tenant on the host
+
+Concrete validated shape:
+
+- `proof-owner`
+  - tenant root: `/srv/openclaw-tenants/proof-owner`
+  - mounted home: `/srv/openclaw-tenants/proof-owner/home` -> `/srv/tenant`
+  - network: `proof-owner-net`
+  - host port: `127.0.0.1:19789`
+  - container IP: `172.18.0.2`
+- `proof-test`
+  - tenant root: `/srv/openclaw-tenants/proof-test`
+  - mounted home: `/srv/openclaw-tenants/proof-test/home` -> `/srv/tenant`
+  - network: `proof-test-net`
+  - host port: `127.0.0.1:19790`
+  - container IP: `172.19.0.2`
+
+The disposable `proof-test` tenant was then removed again without affecting
+either the hardened-host `proof-owner` control tenant or the real owner tenant
+on the original host.
+
+### Why This Boundary Was Chosen
+
+The boundary-selection rule for `WP-016` was:
+
+- choose the strongest boundary that can be proven on a real host with
+  reasonable operator complexity
+- do not risk the working owner tenant merely to force architectural purity
+
+Given the `WP-015` host constraints, the strongest practical proof path was a
+separate hardened host with container-per-tenant isolation. That allowed:
+
+- filesystem isolation stronger than the same-user profile boundary
+- process namespace isolation per tenant
+- Docker-network-level tenant separation
+- proof of per-tenant mounted volumes and distinct published endpoints
+
+without touching the live owner host.
+
+### Container Image Template
+
+The validated image definition now lives in:
+
+- `ops/containers/openclaw-tenant/Dockerfile`
+- `ops/containers/openclaw-tenant/entrypoint.sh`
+
+The image:
+
+- starts from `node:22-bookworm-slim`
+- installs `git`, `procps`, `tini`, and OpenClaw
+- copies the repo into `/opt/openclaw_assistant_business`
+- normalizes repo permissions so the plugin path is not world-writable
+- runs as the non-root `node` user
+- expects a tenant home mounted at `/srv/tenant`
+
+### Hardened-Host Per-Tenant File Layout
+
+Each tenant on the hardened host has:
+
+- env file:
+  `/srv/openclaw-tenants/<tenant>/.env`
+- mounted tenant home:
+  `/srv/openclaw-tenants/<tenant>/home`
+- OpenClaw config in the mounted home:
+  `/srv/openclaw-tenants/<tenant>/home/.openclaw/openclaw.json`
+- OpenClaw-created state/memory/logs/canvas under that same mounted home
+
+The hardened container currently mounts only the tenant home volume and the
+repo baked into the image. It does not mount the host `/home`, `/etc`, or
+other tenant roots into the container.
+
+### Hardened-Host Config Shape
+
+The validated `WP-016` tenant config adds one requirement that the current-host
+template did not need:
+
+- `gateway.bind` must be `lan` inside the container so the host loopback port
+  mapping can reach the gateway
+- because of that, the current OpenClaw bridge runtime also required:
+
+```json
+{
+  "gateway": {
+    "controlUi": {
+      "dangerouslyAllowHostHeaderOriginFallback": true
+    }
+  }
+}
+```
+
+This is acceptable as a bridge-stage proof on an operator-controlled host, but
+it remains a documented security weakness and should be replaced by explicit
+allowed origins or a different binding model later.
+
+### Deploy A Hardened Tenant
+
+Validated `WP-016` steps:
+
+1. Sync the repo to the hardened host.
+2. Build the tenant image:
+
+```bash
+cd /root/openclaw_assistant_business
+docker build -t openclaw-tenant-proof -f ops/containers/openclaw-tenant/Dockerfile .
+```
+
+3. Create the tenant root and mounted home:
+
+```bash
+TENANT=<tenant>
+mkdir -p /srv/openclaw-tenants/$TENANT/home/.openclaw
+mkdir -p /srv/openclaw-tenants/$TENANT/home/tmp
+```
+
+4. Write `/srv/openclaw-tenants/$TENANT/.env` with LF line endings.
+5. Write `/srv/openclaw-tenants/$TENANT/home/.openclaw/openclaw.json` with LF
+   line endings.
+6. `chown -R 1000:1000 /srv/openclaw-tenants/$TENANT/home` so the container's
+   `node` user can create state and tmp paths.
+7. Create a dedicated Docker network:
+
+```bash
+docker network create $TENANT-net
+```
+
+8. Run the tenant container:
+
+```bash
+docker run -d \
+  --name $TENANT \
+  --network $TENANT-net \
+  -p 127.0.0.1:<host-port>:18789 \
+  --env-file /srv/openclaw-tenants/$TENANT/.env \
+  -v /srv/openclaw-tenants/$TENANT/home:/srv/tenant \
+  openclaw-tenant-proof
+```
+
+9. Smoke-check the tenant through its own published loopback port.
+
+### Remove A Hardened Tenant
+
+Validated `WP-016` removal pattern:
+
+```bash
+TENANT=<tenant>
+docker rm -f $TENANT
+docker network rm $TENANT-net
+rm -rf /srv/openclaw-tenants/$TENANT
+```
+
+This was exercised successfully for `proof-test` while `proof-owner` remained
+healthy.
+
+### Isolation Validation Results (`WP-016`)
+
+Validation basis: `research/09` Section 9.
+
+#### Newly satisfied on the hardened host
+
+- tenant process cannot read another tenant's env file from inside its boundary
+- tenant process cannot read another tenant's state path from inside its
+  boundary
+- tenant process sees only its own PID namespace processes (`proof-test`
+  `ps -ef` showed only its own init, OpenClaw launcher, gateway, and probe
+  process)
+- tenant process cannot reach the other tenant directly over the network:
+  `proof-test` timed out when probing `proof-owner` at `172.18.0.2:18789`
+- tenant home is mounted per tenant; no other tenant home is mounted into the
+  container
+- stopping/removing `proof-test` did not affect `proof-owner`
+- the real owner tenant on the original host continued to pass smoke checks and
+  Telegram delivery while the hardened proof ran
+
+#### Remaining gaps after `WP-016`
+
+- the real owner tenant has not yet been migrated onto the hardened boundary
+- the hardened host is still an operator-managed proof host, not a customer
+  provisioning path
+- `gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true` is enabled
+  on the hardened proof host because the current bridge runtime binds `lan`
+  inside the container for host port mapping
+- the hardened host required extra operator fixes for CRLF normalization in
+  generated tenant files and for mounted-home ownership
+
+### Validation Performed In `WP-016`
+
+The following were proven on real hosts:
+
+- `proof-owner` and `proof-test` both passed smoke checks independently on the
+  hardened host
+- `proof-test` could not see `/srv/openclaw-tenants/proof-owner/.env` from
+  inside the container
+- `proof-test` could not see `proof-owner` state paths from inside the
+  container
+- `proof-test` `ps -ef` showed only its own container-local processes
+- `proof-test` timed out when probing the `proof-owner` container IP directly
+- removing `proof-test` left `proof-owner` healthy
+- the original owner host still passed smoke checks before and after the
+  hardened-host proof
+- Telegram delivery from the real owner tenant still worked while the
+  hardened-host proof was running

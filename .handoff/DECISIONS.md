@@ -106,3 +106,25 @@ without degrading the owner tenant on the small `s-1vcpu-2gb` host. This is a
 bridge-stage hosted template, not the final production isolation model.
 
 **Participants:** Codex, Owner
+
+### D007 — WP-016 proves the stronger tenant boundary on a separate hardened Docker host (2026-03-08)
+
+**Decision:** Use a separate hardened DigitalOcean host with Docker as the
+first proven host-level tenant isolation boundary. On that host, each tenant
+runs in its own container, on its own Docker network, with its own mounted
+tenant home, env file, gateway token, and published loopback port. The current
+owner host remains untouched in this packet.
+
+**Rationale:** WP-015 documented that the current owner host could not cleanly
+support a stronger host-level boundary. The strongest practical next step that
+could be proven on a real host without risking the working owner tenant was
+therefore a separate hardened host. This matches the research/09 north-star
+more closely than the profile-based template: the disposable `proof-test`
+tenant could not read `proof-owner` files from inside its boundary, could not
+see `proof-owner` processes in its PID namespace, and could not reach the
+other tenant directly over the network because the tenants were placed on
+separate Docker networks. The owner tenant on the original learning host
+continued to pass smoke checks and Telegram delivery while the hardened proof
+ran.
+
+**Participants:** Codex, Owner

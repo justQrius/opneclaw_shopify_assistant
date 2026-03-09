@@ -33,12 +33,16 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-015-done.md`) on 2026-03-08T16:20:00Z.**
 
+### WP-016 — Host-Level Tenant Isolation Hardening
+
+**Status: completed and archived (`.handoff/archive/WP-016-done.md`) on 2026-03-09T02:44:35Z.**
+
 ## Next Packet
 
 No next packet is drafted yet.
 
 Suggested next focus:
 
-- stronger host-level tenant isolation hardening
-- onboarding and provisioning MVP
-- repeatable tenant creation from the validated template
+- onboarding and provisioning MVP for the validated hardened tenant boundary
+- owner-tenant migration planning from the current learning host shape to the hardened boundary
+- replace the hardened-host `gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true` workaround with explicit origin handling or a safer bind model
