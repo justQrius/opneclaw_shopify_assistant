@@ -37,12 +37,16 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-016-done.md`) on 2026-03-09T02:44:35Z.**
 
+### WP-017 — Hardened Tenant Provisioning MVP
+
+**Status: completed and archived (`.handoff/archive/WP-017-done.md`) on 2026-03-09T06:20:00Z.**
+
 ## Next Packet
 
 No next packet is drafted yet.
 
 Suggested next focus:
 
-- onboarding and provisioning MVP for the validated hardened tenant boundary
+- onboarding / provisioning beyond operator-only SSH workflows for the validated hardened tenant boundary
 - owner-tenant migration planning from the current learning host shape to the hardened boundary
 - replace the hardened-host `gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true` workaround with explicit origin handling or a safer bind model

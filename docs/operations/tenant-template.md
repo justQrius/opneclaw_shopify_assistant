@@ -1,7 +1,7 @@
 # Tenant-Isolated Hosted Template
 
-This document captures the tenant templates validated during `WP-015` and
-`WP-016`.
+This document captures the tenant templates validated during `WP-015`,
+`WP-016`, and `WP-017`.
 
 It is a bridge-stage hosted pattern for beta learning, not the final production
 isolation model.
@@ -12,6 +12,7 @@ This document now records two validated bridge-stage variants:
 
 - `WP-015`: profile + user-service isolation on the current owner host
 - `WP-016`: container-per-tenant isolation on a separate hardened host
+- `WP-017`: host-local provisioning scripts for the hardened host
 
 Neither variant is the final production isolation model, but `WP-016` is the
 first one that closes the same-user filesystem gap documented in `WP-015`.
@@ -360,6 +361,33 @@ than by modifying the current owner host.
 This host exists only to prove the stronger boundary. It does not serve the
 real owner tenant and does not yet handle Telegram or webhook ingress.
 
+### Scripted Provisioning Surface (`WP-017`)
+
+`WP-017` turned the validated `WP-016` manual steps into four host-local
+operator scripts:
+
+- `ops/tenant-create.sh`
+- `ops/tenant-update.sh`
+- `ops/tenant-remove.sh`
+- `ops/tenant-smoke.sh`
+
+Execution model:
+
+- the scripts live on the hardened host alongside the synced repo copy
+- the operator reaches them over SSH
+- secrets are read from stdin or host-local files, never from CLI args
+- generated tenant files stay on the hardened host under
+  `/srv/openclaw-tenants/<tenant>/`
+
+The scripts automate the exact bridge-stage pattern proven in `WP-016`:
+
+- one shared image: `openclaw-tenant-proof`
+- one Docker network per tenant
+- one mounted tenant home per tenant
+- one host-loopback published port per tenant
+- one host-local `.env` and `openclaw.json` per tenant
+- one smoke-check path per tenant
+
 ### Chosen Isolation Boundary
 
 For the hardened host, the chosen boundary is:
@@ -508,6 +536,89 @@ docker run -d \
 
 9. Smoke-check the tenant through its own published loopback port.
 
+### Provision A Hardened Tenant (`WP-017`)
+
+For the hardened host, the preferred operator path is now the scripted one.
+
+Prepare one host-local secret file:
+
+```bash
+printf '%s' 'shpat_...' > /root/<tenant>-shopify-token.txt
+chmod 600 /root/<tenant>-shopify-token.txt
+```
+
+Create a tenant:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/tenant-create.sh \
+  --tenant <tenant> \
+  --store-domain <store>.myshopify.com \
+  --shopify-token-file /root/<tenant>-shopify-token.txt
+```
+
+What `tenant-create.sh` does:
+
+- allocates the next free port in `19789-19899` unless overridden
+- generates a random gateway token with `openssl rand -hex 32`
+- writes `/srv/openclaw-tenants/<tenant>/.env` with LF endings
+- writes `/srv/openclaw-tenants/<tenant>/home/.openclaw/openclaw.json`
+  with LF endings
+- creates `/srv/openclaw-tenants/<tenant>/home/tmp`
+- ensures tenant-home ownership is `1000:1000`
+- creates `<tenant>-net`
+- starts the container
+- waits for the tenant to become healthy
+- runs `ops/tenant-smoke.sh --tenant <tenant>`
+
+Optional flags accepted by `tenant-create.sh`:
+
+- `--timezone <iana>`
+- `--host-port <port>`
+- `--delivery-channel <channel>`
+- `--delivery-to <recipient>`
+- `--telegram-bot-token-file <path>`
+- `--webhook-secret-file <path>`
+- `--webhook-public-url <https://...>`
+- `--ollama-api-key-file <path>`
+- `--ollama-model-id <id>`
+- `--ollama-base-url <url>`
+
+Guardrails validated in `WP-017`:
+
+- `--webhook-public-url` is required if a webhook secret file is supplied
+- `--telegram-bot-token-file` is required if `--delivery-channel telegram`
+  is selected
+- secret values are never passed as CLI args
+
+Smoke-check one tenant explicitly:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/tenant-smoke.sh --tenant <tenant>
+```
+
+Update one tenant without touching others:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/tenant-update.sh --tenant <tenant>
+```
+
+This rebuilds the shared tenant image once, recreates only the named tenant
+container against the same mounted home/env/network/port, then reruns the smoke
+check.
+
+Remove one tenant:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/tenant-remove.sh --tenant <tenant> --delete-data --yes
+```
+
+This removes the named container, removes the named network, and deletes the
+tenant root if `--delete-data --yes` is supplied.
+
 ### Remove A Hardened Tenant
 
 Validated `WP-016` removal pattern:
@@ -521,6 +632,24 @@ rm -rf /srv/openclaw-tenants/$TENANT
 
 This was exercised successfully for `proof-test` while `proof-owner` remained
 healthy.
+
+### Scripted Validation Performed In `WP-017`
+
+The hardened host provisioning scripts were proven with a disposable tenant
+`wp017-proof`:
+
+- `tenant-create.sh` provisioned `wp017-proof` with no manual file editing
+- the script auto-assigned `127.0.0.1:19790`
+- the generated `.env` and `openclaw.json` used LF endings
+- `wp017-proof` passed smoke checks after creation
+- `proof-owner` continued to pass smoke checks while `wp017-proof` existed
+- `tenant-update.sh` rebuilt the shared image once and recreated only
+  `wp017-proof`
+- `wp017-proof` still passed smoke checks after update
+- `tenant-remove.sh --delete-data --yes` removed `wp017-proof` cleanly
+- `proof-owner` still passed smoke checks after `wp017-proof` removal
+- the real owner host also continued to pass smoke checks during and after the
+  hardened-host scripted proof
 
 ### Isolation Validation Results (`WP-016`)
 
@@ -552,6 +681,8 @@ Validation basis: `research/09` Section 9.
   inside the container for host port mapping
 - the hardened host required extra operator fixes for CRLF normalization in
   generated tenant files and for mounted-home ownership
+- `WP-017` automates the hardened-host tenant lifecycle, but provisioning is
+  still operator-driven over SSH rather than customer-facing onboarding
 
 ### Validation Performed In `WP-016`
 
@@ -570,3 +701,15 @@ The following were proven on real hosts:
   hardened-host proof
 - Telegram delivery from the real owner tenant still worked while the
   hardened-host proof was running
+
+### Additional Learnings From `WP-017`
+
+- pre-`WP-017` tenants like `proof-owner` may not have `TENANT_HOST_PORT` in
+  their env files, so the scripted smoke/update path needs a Docker port-map
+  fallback instead of assuming only newly generated tenants exist
+- writing LF-normalized files from shell helpers is easy to get wrong; the
+  generation helpers must preserve piped content and normalize endings in one
+  step
+- the hardened host may need more than 30 seconds for a new tenant to become
+  healthy, so readiness windows should be sized for real image startup times,
+  not optimistic local expectations

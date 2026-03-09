@@ -37,6 +37,8 @@ during `WP-013`.
 - Current validated control tenant: `proof-owner` on `127.0.0.1:19789`
 - Disposable validated test tenant: `proof-test` on `127.0.0.1:19790` (removed
   after proof)
+- `WP-017` also validated host-local provisioning scripts by creating,
+  updating, smoke-checking, and removing `wp017-proof` on `127.0.0.1:19790`
 
 This host is not the real owner host and is not yet customer-facing. It exists
 to prove the stronger boundary chosen in `WP-016` without modifying the working
@@ -142,6 +144,9 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
   homes, and distinct published loopback ports
 - On that hardened host, `proof-owner` and `proof-test` both passed smoke
   checks independently, and `proof-test` was then removed without affecting
+  `proof-owner`
+- On that hardened host, the scripted `WP-017` path successfully created,
+  updated, smoke-checked, and removed `wp017-proof` without affecting
   `proof-owner`
 - The real owner host continued to pass smoke checks and Telegram delivery
   while the hardened-host proof was running
@@ -300,3 +305,44 @@ learning host and the resolution used for each.
 - Operational lesson: CRLF normalization is not just a copied-script issue; any
   generated operator file written from the shared Windows workstation context
   should be treated as suspect until normalized.
+
+### 15. Pre-script proof tenants did not yet carry all scripted metadata
+
+- The original `proof-owner` tenant from `WP-016` had a valid env file and
+  published port, but it did not include `TENANT_HOST_PORT`, which made the
+  first scripted smoke path fail.
+- Resolution: make the shared tenant helper fall back to Docker port inspection
+  when the newer env metadata is absent.
+- Operational lesson: lifecycle automation should tolerate older-but-valid
+  tenant shapes instead of assuming every tenant was created by the latest
+  script version.
+
+### 16. The first file-generation helper dropped piped content entirely
+
+- The initial `write_text_lf` helper used a Python heredoc in a way that
+  consumed stdin for the script body instead of the piped content, leaving the
+  generated `.env` and `openclaw.json` empty.
+- Resolution: rewrite the helper so it normalizes CRLF to LF while preserving
+  the piped file content.
+- Operational lesson: file-generation helpers need real host proof, not just
+  syntax checks. Empty generated config is easy to miss until the container
+  actually starts.
+
+### 17. New tenant startup on the hardened host was slower than the first wait window
+
+- `wp017-proof` eventually started and passed smoke checks, but the initial
+  30-second readiness loop timed out before the tenant became healthy.
+- Resolution: extend the create/update wait window to 90 seconds for this
+  hardened-host shape.
+- Operational lesson: readiness timing should be based on real container/image
+  startup behavior on the target host, not on optimistic local timings.
+
+### 18. Embedded template code should prefer the most broadly compatible syntax
+
+- The first `tenant-create.sh` template used a walrus-expression form that the
+  embedded Python rejected on-host during config generation.
+- Resolution: rewrite the conditional using a simple assignment plus ordinary
+  conditional logic.
+- Operational lesson: provisioning templates should bias toward boring,
+  compatible syntax because they run inside host automation where failure leaves
+  partial tenant state behind.

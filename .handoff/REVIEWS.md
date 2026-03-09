@@ -45,3 +45,19 @@ Use this file to record durable review outcomes for active and completed work.
 - Required follow-up:
   - replace the hardened-host Control UI host-header fallback with explicit allowed origins or a different network binding strategy before customer-facing use
   - turn the validated hardened boundary into repeatable onboarding / provisioning work for future tenants
+
+### R003 - WP-017 hardened tenant provisioning review (2026-03-09T06:10:00Z)
+
+- Packet: `WP-017`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - packet turned the validated WP-016 manual hardened-host lifecycle into reusable operator scripts for create, update, remove, and smoke-check
+  - real-host proof succeeded for disposable tenant `wp017-proof` without affecting `proof-owner` or the real owner host
+  - the scripts enforce the per-tenant security baseline automatically, including generated gateway tokens, `tools.deny`, and LF-normalized file generation
+  - the review observation about the inline config template was addressed by extracting config rendering into `ops/render-tenant-config.py`
+  - four new real-host provisioning issues were documented in the ops docs instead of being hidden
+- Required follow-up:
+  - build the next packet around onboarding / provisioning beyond operator-only SSH workflows
+  - replace the hardened-host `dangerouslyAllowHostHeaderOriginFallback` workaround before customer-facing use
