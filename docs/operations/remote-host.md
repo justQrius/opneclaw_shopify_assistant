@@ -55,6 +55,12 @@ owner deployment.
 ssh -F NUL -i C:\Users\shakt\.ssh\openclaw_bridge_do_ed25519 openclaw@178.128.225.131
 ```
 
+- Hardened-host SSH path:
+
+```bash
+ssh -F NUL -i C:\Users\shakt\.ssh\openclaw_bridge_do_ed25519 root@143.110.219.117
+```
+
 - Shared provider auth path: DigitalOcean via `doctl`
 - Intended private-ops target: `Tailscale + SSH`
 - Current host fallback: direct SSH over public IP
@@ -148,6 +154,9 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
 - On that hardened host, the scripted `WP-017` path successfully created,
   updated, smoke-checked, and removed `wp017-proof` without affecting
   `proof-owner`
+- `WP-018` then proved the workstation-side PowerShell wrapper against the same
+  hardened host by creating, updating, smoke-checking, and removing
+  `wp018-proof`, while `proof-owner` and the real owner host stayed healthy
 - The real owner host continued to pass smoke checks and Telegram delivery
   while the hardened-host proof was running
 
@@ -346,3 +355,15 @@ learning host and the resolution used for each.
 - Operational lesson: provisioning templates should bias toward boring,
   compatible syntax because they run inside host automation where failure leaves
   partial tenant state behind.
+
+### 19. Workstation-side provisioning actions should be treated as serialized per host
+
+- During `WP-018` verification, running update/smoke/remove in parallel against
+  the same hardened host caused transient failures because the repo-sync step
+  intentionally replaces `/root/openclaw_assistant_business` before invoking
+  the host-local scripts.
+- Resolution: validate `WP-018` with one action at a time, which is the real
+  operator contract for this wrapper.
+- Operational lesson: until a host-side sync lock exists, run one provisioning
+  action at a time per hardened host. Parallel workstation wrappers against the
+  same host are not a supported operational pattern.

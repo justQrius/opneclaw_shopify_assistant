@@ -1,0 +1,257 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateSet("create", "update", "smoke", "remove")]
+    [string]$Action,
+
+    [Parameter(Mandatory = $true)]
+    [string]$Tenant,
+
+    [string]$StoreDomain,
+    [string]$Timezone,
+    [string]$DeliveryChannel,
+    [string]$DeliveryTo,
+    [int]$HostPort,
+    [string]$ShopifyTokenFile,
+    [string]$TelegramBotTokenFile,
+    [string]$WebhookSecretFile,
+    [string]$WebhookPublicUrl,
+    [string]$OllamaApiKeyFile,
+    [string]$OllamaModelId = "gpt-oss:20b",
+    [string]$OllamaBaseUrl = "https://ollama.com",
+    [switch]$DeleteData,
+    [switch]$Yes,
+    [string]$SshTarget = "root@143.110.219.117",
+    [string]$SshKeyPath = "C:\Users\shakt\.ssh\openclaw_bridge_do_ed25519",
+    [string]$RemoteRepoPath = "/root/openclaw_assistant_business",
+    [string]$RepoRoot
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+if (-not $RepoRoot) {
+    $RepoRoot = Split-Path -Parent $PSScriptRoot
+}
+
+$sshCommonArgs = @("-F", "NUL", "-i", $SshKeyPath)
+$script:remoteTempDir = $null
+
+function Fail($Message) {
+    throw $Message
+}
+
+function Assert-CommandExists([string]$CommandName) {
+    if (-not (Get-Command $CommandName -ErrorAction SilentlyContinue)) {
+        Fail "required command not found: $CommandName"
+    }
+}
+
+function Assert-FileExists([string]$PathValue, [string]$Label) {
+    if (-not $PathValue) {
+        Fail "$Label is required"
+    }
+    if (-not (Test-Path -LiteralPath $PathValue -PathType Leaf)) {
+        Fail "$Label not found: $PathValue"
+    }
+}
+
+function Quote-RemoteArg([string]$Value) {
+    if ($null -eq $Value) {
+        return "''"
+    }
+    return "'" + ($Value -replace "'", "'""'""'") + "'"
+}
+
+function Invoke-Ssh {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RemoteCommand
+    )
+
+    & ssh @sshCommonArgs $SshTarget $RemoteCommand
+    if ($LASTEXITCODE -ne 0) {
+        Fail "remote command failed: $RemoteCommand"
+    }
+}
+
+function Invoke-SshCapture {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RemoteCommand
+    )
+
+    $output = & ssh @sshCommonArgs $SshTarget $RemoteCommand
+    if ($LASTEXITCODE -ne 0) {
+        Fail "remote command failed: $RemoteCommand"
+    }
+    return ($output | Out-String).Trim()
+}
+
+function Copy-ToRemote {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$LocalPath,
+        [Parameter(Mandatory = $true)]
+        [string]$RemotePath
+    )
+
+    & scp @sshCommonArgs $LocalPath "${SshTarget}:$RemotePath"
+    if ($LASTEXITCODE -ne 0) {
+        Fail "scp failed: $LocalPath -> $RemotePath"
+    }
+}
+
+function Sync-RepoWorkingTree {
+    Write-Host "Syncing current working tree to $SshTarget ..."
+    Push-Location $RepoRoot
+    try {
+        $remoteSync = @(
+            "rm -rf $RemoteRepoPath",
+            "mkdir -p $RemoteRepoPath",
+            "tar -xf - -C $RemoteRepoPath",
+            "chmod +x $RemoteRepoPath/ops/tenant-common.sh",
+            "chmod +x $RemoteRepoPath/ops/tenant-create.sh",
+            "chmod +x $RemoteRepoPath/ops/tenant-update.sh",
+            "chmod +x $RemoteRepoPath/ops/tenant-remove.sh",
+            "chmod +x $RemoteRepoPath/ops/tenant-smoke.sh",
+            "chmod +x $RemoteRepoPath/ops/containers/openclaw-tenant/entrypoint.sh"
+        ) -join " && "
+
+        tar -cf - --exclude=.git --exclude=tmp/runtime-research/repos --exclude=ops/__pycache__ . |
+            & ssh @sshCommonArgs $SshTarget $remoteSync
+
+        if ($LASTEXITCODE -ne 0) {
+            Fail "working-tree sync failed"
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
+function New-RemoteTempDir {
+    $dir = Invoke-SshCapture "umask 077 && mktemp -d /tmp/provision-secrets-XXXXXXXX"
+    if (-not $dir) {
+        Fail "failed to create remote temp directory"
+    }
+    return $dir
+}
+
+function Remove-RemoteTempDir {
+    if ($script:remoteTempDir) {
+        try {
+            & ssh @sshCommonArgs $SshTarget "rm -rf $(Quote-RemoteArg $script:remoteTempDir)" | Out-Null
+        }
+        catch {
+            Write-Warning "failed to remove remote temp dir $script:remoteTempDir"
+        }
+        finally {
+            $script:remoteTempDir = $null
+        }
+    }
+}
+
+function Build-RemoteHostScriptPath([string]$ScriptName) {
+    return "$RemoteRepoPath/ops/$ScriptName"
+}
+
+function Invoke-HostScript {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ScriptName,
+        [string[]]$Arguments = @()
+    )
+
+    $quotedArgs = $Arguments | ForEach-Object { Quote-RemoteArg $_ }
+    $parts = @(
+        "cd $(Quote-RemoteArg $RemoteRepoPath)",
+        "&&",
+        "bash",
+        (Quote-RemoteArg (Build-RemoteHostScriptPath $ScriptName))
+    ) + $quotedArgs
+    Invoke-Ssh ($parts -join " ")
+}
+
+function Stage-SecretFile {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$LocalPath,
+        [Parameter(Mandatory = $true)]
+        [string]$RemoteFileName
+    )
+
+    if (-not $script:remoteTempDir) {
+        $script:remoteTempDir = New-RemoteTempDir
+    }
+
+    $remotePath = "$script:remoteTempDir/$RemoteFileName"
+    Copy-ToRemote -LocalPath $LocalPath -RemotePath $remotePath
+    return $remotePath
+}
+
+Assert-CommandExists ssh
+Assert-CommandExists scp
+Assert-CommandExists tar
+
+switch ($Action) {
+    "create" {
+        Assert-FileExists -PathValue $ShopifyTokenFile -Label "-ShopifyTokenFile"
+        if (-not $StoreDomain) {
+            Fail "-StoreDomain is required for create"
+        }
+        if ($WebhookSecretFile -and -not $WebhookPublicUrl) {
+            Fail "-WebhookPublicUrl is required when -WebhookSecretFile is provided"
+        }
+        if ($DeliveryChannel -eq "telegram" -and -not $TelegramBotTokenFile) {
+            Fail "-TelegramBotTokenFile is required when -DeliveryChannel telegram is used"
+        }
+
+        Sync-RepoWorkingTree
+
+        try {
+            $shopifyRemote = Stage-SecretFile -LocalPath $ShopifyTokenFile -RemoteFileName "shopify-token.txt"
+            $commandArgs = @("--tenant", $Tenant, "--store-domain", $StoreDomain, "--shopify-token-file", $shopifyRemote)
+
+            if ($Timezone) { $commandArgs += @("--timezone", $Timezone) }
+            if ($DeliveryChannel) { $commandArgs += @("--delivery-channel", $DeliveryChannel) }
+            if ($DeliveryTo) { $commandArgs += @("--delivery-to", $DeliveryTo) }
+            if ($HostPort) { $commandArgs += @("--host-port", $HostPort.ToString()) }
+            if ($TelegramBotTokenFile) {
+                $telegramRemote = Stage-SecretFile -LocalPath $TelegramBotTokenFile -RemoteFileName "telegram-bot-token.txt"
+                $commandArgs += @("--telegram-bot-token-file", $telegramRemote)
+            }
+            if ($WebhookSecretFile) {
+                $webhookRemote = Stage-SecretFile -LocalPath $WebhookSecretFile -RemoteFileName "webhook-secret.txt"
+                $commandArgs += @("--webhook-secret-file", $webhookRemote, "--webhook-public-url", $WebhookPublicUrl)
+            }
+            if ($OllamaApiKeyFile) {
+                $ollamaRemote = Stage-SecretFile -LocalPath $OllamaApiKeyFile -RemoteFileName "ollama-api-key.txt"
+                $commandArgs += @("--ollama-api-key-file", $ollamaRemote)
+                if ($OllamaModelId) { $commandArgs += @("--ollama-model-id", $OllamaModelId) }
+                if ($OllamaBaseUrl) { $commandArgs += @("--ollama-base-url", $OllamaBaseUrl) }
+            }
+
+            Invoke-HostScript -ScriptName "tenant-create.sh" -Arguments $commandArgs
+        }
+        finally {
+            Remove-RemoteTempDir
+        }
+    }
+    "update" {
+        Sync-RepoWorkingTree
+        Invoke-HostScript -ScriptName "tenant-update.sh" -Arguments @("--tenant", $Tenant)
+    }
+    "smoke" {
+        Invoke-HostScript -ScriptName "tenant-smoke.sh" -Arguments @("--tenant", $Tenant)
+    }
+    "remove" {
+        $commandArgs = @("--tenant", $Tenant)
+        if ($DeleteData) { $commandArgs += "--delete-data" }
+        if ($Yes) { $commandArgs += "--yes" }
+        Invoke-HostScript -ScriptName "tenant-remove.sh" -Arguments $commandArgs
+    }
+    default {
+        Fail "unsupported action: $Action"
+    }
+}

@@ -61,3 +61,22 @@ Use this file to record durable review outcomes for active and completed work.
 - Required follow-up:
   - build the next packet around onboarding / provisioning beyond operator-only SSH workflows
   - replace the hardened-host `dangerouslyAllowHostHeaderOriginFallback` workaround before customer-facing use
+
+### R004 - WP-018 operator onboarding / provisioning flow review (2026-03-09T08:45:00Z)
+
+- Packet: `WP-018`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - packet delivered a thin PowerShell workstation-side wrapper that reduces each tenant lifecycle action to a single operator command — no manual SSH sessions, no manual secret staging on the host
+  - the wrapper is genuinely thin (257 lines of pure orchestration) — it contains zero tenant lifecycle logic; all config generation, port allocation, container management, and security baseline enforcement stay in the WP-017 host-local scripts
+  - secure secret transport uses `mktemp -d` with `umask 077`, `scp` into the temp dir, and `try/finally` cleanup — no secrets appear as CLI arguments on either machine
+  - repo sync transfers the current working tree (not `git archive HEAD`) via tar-over-SSH with `.git` exclusion, matching the validated WP-013/WP-017 operator workflow
+  - real workstation-to-host lifecycle proof succeeded for `wp018-proof` (create, smoke, update, remove) without affecting `proof-owner` or the real owner host
+  - SSH quoting uses the canonical `'"'"'` single-quote escape pattern for shell injection prevention
+  - implementation lesson about serialized provisioning actions was documented honestly as Issue 19 in `docs/operations/remote-host.md`
+  - no host-local scripts were modified; no plugin or product-code changes
+- Required follow-up:
+  - replace the hardened-host `dangerouslyAllowHostHeaderOriginFallback` workaround before customer-facing use
+  - if new `ops/` scripts are added in future packets, the `Sync-RepoWorkingTree` chmod list in `provision.ps1` will need to be extended to cover them

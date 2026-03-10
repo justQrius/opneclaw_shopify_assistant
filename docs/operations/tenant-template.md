@@ -619,6 +619,90 @@ bash ops/tenant-remove.sh --tenant <tenant> --delete-data --yes
 This removes the named container, removes the named network, and deletes the
 tenant root if `--delete-data --yes` is supplied.
 
+### Workstation-Side Provisioning (`WP-018`)
+
+`WP-018` lifts the hardened-host workflow one layer up: the operator now uses a
+PowerShell wrapper on the shared Windows workstation, and that wrapper invokes
+the validated `WP-017` host-local scripts over SSH.
+
+Wrapper entrypoint:
+
+```powershell
+pwsh -NoProfile -File ops/provision.ps1 <action> ...
+```
+
+Default workstation assumptions built into the wrapper:
+
+- SSH key: `C:\Users\shakt\.ssh\openclaw_bridge_do_ed25519`
+- hardened host target: `root@143.110.219.117`
+- remote repo path: `/root/openclaw_assistant_business`
+- sync source of truth: current working tree, not `git archive HEAD`
+
+What the wrapper does for `create` and `update`:
+
+- syncs the current working tree to the hardened host via tar-over-SSH
+- restores execute bits on the host-side ops scripts and container entrypoint
+- invokes the host-local `tenant-*.sh` scripts over SSH
+
+What the wrapper does for `create` specifically:
+
+- stages workstation secret files into one restrictive host temp dir created via
+  `umask 077 && mktemp -d /tmp/provision-secrets-XXXXXXXX`
+- invokes `tenant-create.sh` against those temp file paths
+- always removes the temp dir on success or failure
+
+Validated operator commands:
+
+Create one tenant from the workstation:
+
+```powershell
+pwsh -NoProfile -File ops/provision.ps1 `
+  -Action create `
+  -Tenant <tenant> `
+  -StoreDomain <store>.myshopify.com `
+  -ShopifyTokenFile C:\path\to\shopify-token.txt
+```
+
+Smoke-check one tenant from the workstation:
+
+```powershell
+pwsh -NoProfile -File ops/provision.ps1 -Action smoke -Tenant <tenant>
+```
+
+Update one tenant from the workstation:
+
+```powershell
+pwsh -NoProfile -File ops/provision.ps1 -Action update -Tenant <tenant>
+```
+
+Remove one tenant from the workstation:
+
+```powershell
+pwsh -NoProfile -File ops/provision.ps1 -Action remove -Tenant <tenant> -DeleteData -Yes
+```
+
+Optional `create` flags pass straight through to `tenant-create.sh`:
+
+- `-Timezone`
+- `-DeliveryChannel`
+- `-DeliveryTo`
+- `-HostPort`
+- `-TelegramBotTokenFile`
+- `-WebhookSecretFile`
+- `-WebhookPublicUrl`
+- `-OllamaApiKeyFile`
+- `-OllamaModelId`
+- `-OllamaBaseUrl`
+- `-SshTarget`
+- `-SshKeyPath`
+
+Operational rule:
+
+- run one workstation provisioning action at a time per hardened host
+- the wrapper intentionally replaces the remote repo tree during sync, so
+  concurrent create/update/smoke/remove actions against the same host are not a
+  supported operator pattern yet
+
 ### Remove A Hardened Tenant
 
 Validated `WP-016` removal pattern:
@@ -650,6 +734,26 @@ The hardened host provisioning scripts were proven with a disposable tenant
 - `proof-owner` still passed smoke checks after `wp017-proof` removal
 - the real owner host also continued to pass smoke checks during and after the
   hardened-host scripted proof
+
+### Workstation-Side Validation Performed In `WP-018`
+
+The new PowerShell wrapper was proven against the hardened host with disposable
+tenant `wp018-proof`:
+
+- `provision.ps1 -Action create` synced the working tree, staged the Shopify
+  token into a restrictive host temp dir, invoked `tenant-create.sh`, and
+  removed the host temp dir afterward
+- `wp018-proof` passed smoke checks after create on `127.0.0.1:19790`
+- `provision.ps1 -Action smoke -Tenant proof-owner` confirmed the hardened-host
+  control tenant remained healthy after the create step
+- `provision.ps1 -Action update -Tenant wp018-proof` rebuilt the shared image,
+  recreated only `wp018-proof`, and left it healthy
+- `provision.ps1 -Action smoke -Tenant wp018-proof` passed after update
+- `provision.ps1 -Action remove -Tenant wp018-proof -DeleteData -Yes` removed
+  the disposable tenant cleanly
+- `proof-owner` still passed smoke checks after `wp018-proof` removal
+- the real owner host also continued to pass smoke checks throughout the
+  workstation-side proof
 
 ### Isolation Validation Results (`WP-016`)
 

@@ -41,12 +41,16 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-017-done.md`) on 2026-03-09T06:20:00Z.**
 
+### WP-018 — Operator Onboarding / Provisioning Flow MVP
+
+**Status: completed and archived (`.handoff/archive/WP-018-done.md`) on 2026-03-09T09:05:00Z.**
+
 ## Next Packet
 
 No next packet is drafted yet.
 
 Suggested next focus:
 
-- onboarding / provisioning beyond operator-only SSH workflows for the validated hardened tenant boundary
+- customer-facing onboarding and store-connection flow on top of the validated operator provisioning path
 - owner-tenant migration planning from the current learning host shape to the hardened boundary
 - replace the hardened-host `gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true` workaround with explicit origin handling or a safer bind model
