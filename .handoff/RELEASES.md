@@ -118,3 +118,40 @@ Use this file to record meaningful deployable changes.
   - if the hardened host satisfies the full soak criteria through
     `2026-03-24`, draft a separate decommission-planning packet for the
     learning host
+
+### REL-005 - WP-023 approved provisioning from pending requests (2026-03-10T20:17:43Z)
+
+- Version or identifier: `WP-023`
+- Scope:
+  - enriched onboarding `metadata.json` with `suggestedTenant`,
+    `shopifyTokenPath`, and durable `status`
+  - added host-side `ops/approve-onboarding.sh` to compose
+    create -> smoke -> ready-state -> archive from a pending onboarding request
+  - added `approve` support and action-specific `-Store` / `-Tenant`
+    validation to `ops/provision.ps1`
+  - updated operator docs so approve is the primary post-OAuth path and the
+    manual create flow remains documented fallback
+- Risk:
+  - moderate, because it changes the live onboarding-to-provisioning operator
+    path on the hardened host
+  - low impact on existing tenants, which remained healthy through the live
+    disposable proof runs
+- Deploy notes:
+  - the onboarding container must be rebuilt/restarted to pick up the metadata
+    enrichment in `ops/onboarding/server.mjs`
+  - `provision.ps1 -Action approve -Store <pending-dir>` is now the primary
+    workstation entrypoint for pending onboarding requests
+  - pre-`WP-023` pending entries are auto-upgraded logically by the host-side
+    approve script when missing `suggestedTenant`, `shopifyTokenPath`, or
+    `status`
+  - ready-state Telegram failure is recorded as `lastWarning` in metadata and
+    does not reclassify a healthy tenant as failed
+- Rollback notes:
+  - remove `ops/approve-onboarding.sh`, revert the additive `approve` action
+    in `ops/provision.ps1`, and rebuild the onboarding container with the old
+    `server.mjs`
+  - tenants already created through the approve flow remain ordinary
+    `tenant-create.sh` tenants and do not depend on the approve script
+- Follow-up:
+  - observe real merchant/operator usage of the approve path and refine failure
+    visibility only if actual onboarding friction appears

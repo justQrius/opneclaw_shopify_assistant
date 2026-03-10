@@ -260,6 +260,9 @@ async function storePendingToken(shop, accessToken, scopes) {
     shop,
     scopes,
     createdAt: new Date().toISOString(),
+    suggestedTenant: safeStore,
+    shopifyTokenPath: path.join(targetDir, "shopify-token.txt"),
+    status: "pending",
   };
 
   await writeSecretFile(path.join(targetDir, "shopify-token.txt"), accessToken);
@@ -287,6 +290,8 @@ async function listPendingEntries() {
           shop: metadata.shop,
           scopes: metadata.scopes,
           createdAt: metadata.createdAt,
+          suggestedTenant: metadata.suggestedTenant,
+          status: metadata.status ?? "pending",
         });
       } catch {
         pending.push({

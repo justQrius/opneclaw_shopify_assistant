@@ -239,6 +239,41 @@ curl -i https://143.110.219.117.sslip.io/webhooks/shopify
   `bash ops/onboarding/attach-tenant-network.sh --tenant <tenant>`
 - smoke-check all remaining managed tenants
 
+### After a merchant completes OAuth onboarding
+
+Inspect the queue from the hardened host:
+
+```bash
+curl -s http://127.0.0.1:19801/onboard/pending
+```
+
+Approve a request from the workstation:
+
+```powershell
+pwsh -NoProfile -File ops/provision.ps1 `
+  -Action approve `
+  -Store <pending-dir> `
+  -Tenant <optional-tenant-override> `
+  -DeliveryChannel telegram `
+  -DeliveryTo <chat-id> `
+  -TelegramBotTokenFile C:\path\to\telegram-bot-token.txt
+```
+
+Then inspect the resulting metadata on the host:
+
+```bash
+cat /srv/openclaw-onboarding/pending/<pending-dir>/metadata.json
+# or on success:
+cat /srv/openclaw-onboarding/provisioned/<pending-dir>/metadata.json
+```
+
+Interpretation:
+
+- `status: "failed"` means create or smoke failed; inspect `lastFailure`
+- `status: "succeeded"` with `lastWarning` means the tenant is healthy and the
+  first ready-state message must be re-sent manually
+- retry from `failed` is safe only when the tenant does not already exist
+
 ### Routine health check
 
 Smoke:

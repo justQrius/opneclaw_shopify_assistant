@@ -1,12 +1,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("create", "update", "smoke", "remove")]
+    [ValidateSet("create", "approve", "update", "smoke", "remove")]
     [string]$Action,
 
-    [Parameter(Mandatory = $true)]
     [string]$Tenant,
-
+    [string]$Store,
     [string]$StoreDomain,
     [string]$Timezone,
     [string]$DeliveryChannel,
@@ -123,9 +122,11 @@ function Sync-RepoWorkingTree {
             "rm -f $remoteArchive",
             "chmod +x $RemoteRepoPath/ops/tenant-common.sh",
             "chmod +x $RemoteRepoPath/ops/tenant-create.sh",
+            "chmod +x $RemoteRepoPath/ops/approve-onboarding.sh",
             "chmod +x $RemoteRepoPath/ops/tenant-update.sh",
             "chmod +x $RemoteRepoPath/ops/tenant-remove.sh",
             "chmod +x $RemoteRepoPath/ops/tenant-smoke.sh",
+            "chmod +x $RemoteRepoPath/ops/onboarding/attach-tenant-network.sh",
             "chmod +x $RemoteRepoPath/ops/containers/openclaw-tenant/entrypoint.sh"
         ) -join " && "
 
@@ -199,9 +200,36 @@ function Stage-SecretFile {
     return $remotePath
 }
 
+function Assert-ActionParameters {
+    switch ($Action) {
+        "approve" {
+            if (-not $Store) {
+                Fail "-Store is required for approve"
+            }
+        }
+        default {
+            if (-not $Tenant) {
+                Fail "-Tenant is required for $Action"
+            }
+            if ($Store) {
+                Fail "-Store applies only to approve"
+            }
+        }
+    }
+
+    if ($DeliveryChannel -eq "telegram" -and -not $TelegramBotTokenFile) {
+        Fail "-TelegramBotTokenFile is required when -DeliveryChannel telegram is used"
+    }
+
+    if ($WebhookSecretFile -and -not $WebhookPublicUrl) {
+        Fail "-WebhookPublicUrl is required when -WebhookSecretFile is provided"
+    }
+}
+
 Assert-CommandExists ssh
 Assert-CommandExists scp
 Assert-CommandExists tar
+Assert-ActionParameters
 
 switch ($Action) {
     "create" {
@@ -216,12 +244,6 @@ switch ($Action) {
         }
         if (-not $StoreDomain) {
             Fail "-StoreDomain is required for create"
-        }
-        if ($WebhookSecretFile -and -not $WebhookPublicUrl) {
-            Fail "-WebhookPublicUrl is required when -WebhookSecretFile is provided"
-        }
-        if ($DeliveryChannel -eq "telegram" -and -not $TelegramBotTokenFile) {
-            Fail "-TelegramBotTokenFile is required when -DeliveryChannel telegram is used"
         }
 
         Sync-RepoWorkingTree
@@ -253,6 +275,41 @@ switch ($Action) {
             }
 
             Invoke-HostScript -ScriptName "tenant-create.sh" -Arguments $commandArgs
+        }
+        finally {
+            Remove-RemoteTempDir
+        }
+    }
+    "approve" {
+        Sync-RepoWorkingTree
+
+        try {
+            $commandArgs = @("--store", $Store)
+
+            if ($Tenant) { $commandArgs += @("--tenant", $Tenant) }
+            if ($Timezone) { $commandArgs += @("--timezone", $Timezone) }
+            if ($DeliveryChannel) { $commandArgs += @("--delivery-channel", $DeliveryChannel) }
+            if ($DeliveryTo) { $commandArgs += @("--delivery-to", $DeliveryTo) }
+            if ($HostPort) { $commandArgs += @("--host-port", $HostPort.ToString()) }
+            if ($TelegramBotTokenFile) {
+                Assert-FileExists -PathValue $TelegramBotTokenFile -Label "-TelegramBotTokenFile"
+                $telegramRemote = Stage-SecretFile -LocalPath $TelegramBotTokenFile -RemoteFileName "telegram-bot-token.txt"
+                $commandArgs += @("--telegram-bot-token-file", $telegramRemote)
+            }
+            if ($WebhookSecretFile) {
+                Assert-FileExists -PathValue $WebhookSecretFile -Label "-WebhookSecretFile"
+                $webhookRemote = Stage-SecretFile -LocalPath $WebhookSecretFile -RemoteFileName "webhook-secret.txt"
+                $commandArgs += @("--webhook-secret-file", $webhookRemote, "--webhook-public-url", $WebhookPublicUrl)
+            }
+            if ($OllamaApiKeyFile) {
+                Assert-FileExists -PathValue $OllamaApiKeyFile -Label "-OllamaApiKeyFile"
+                $ollamaRemote = Stage-SecretFile -LocalPath $OllamaApiKeyFile -RemoteFileName "ollama-api-key.txt"
+                $commandArgs += @("--ollama-api-key-file", $ollamaRemote)
+                if ($OllamaModelId) { $commandArgs += @("--ollama-model-id", $OllamaModelId) }
+                if ($OllamaBaseUrl) { $commandArgs += @("--ollama-base-url", $OllamaBaseUrl) }
+            }
+
+            Invoke-HostScript -ScriptName "approve-onboarding.sh" -Arguments $commandArgs
         }
         finally {
             Remove-RemoteTempDir

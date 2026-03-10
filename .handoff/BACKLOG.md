@@ -61,11 +61,15 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-022-done.md`) on 2026-03-10T21:15:00Z.**
 
+### WP-023 — Approved Provisioning From Pending Onboarding Requests
+
+**Status: completed and archived (`.handoff/archive/WP-023-done.md`) on 2026-03-10T20:17:43Z.**
+
 ## Next Packet
 
 No next packet is drafted yet.
 
 Suggested next focus:
 
-- reduce operator mediation in onboarding beyond OAuth handoff, while preserving the validated server-side token boundary
 - learning-host decommission planning if the soak criteria remain satisfied through `2026-03-24`
+- post-`WP-023` operator feedback and failure-notification refinement if real merchant onboarding exposes new friction

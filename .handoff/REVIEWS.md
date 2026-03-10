@@ -281,3 +281,77 @@ Use this file to record durable review outcomes for active and completed work.
   - no required follow-up remains for `WP-022`
 - Required follow-up:
   - none required for `WP-022`
+
+### R011 - WP-023 approved provisioning review (2026-03-11T00:30:00Z)
+
+- Packet: `WP-023`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - all 17 acceptance criteria pass against the implementation
+  - the approve script (`ops/approve-onboarding.sh`, 408 lines) is
+    well-structured: embedded Python for JSON metadata operations with
+    `shlex.quote` for shell safety, process substitution with stdout/stderr
+    capture, and clean delegation to `tenant-create.sh` and `tenant-smoke.sh`
+  - the `server.mjs` change is minimal (5 additive lines) and correctly
+    enriches `storePendingToken` metadata with `suggestedTenant`,
+    `shopifyTokenPath`, and `status: "pending"`; the `listPendingEntries`
+    endpoint also surfaces the new fields with a `?? "pending"` fallback for
+    pre-WP-023 entries
+  - `provision.ps1` adds the `approve` action with action-specific parameter
+    validation: `-Store` required for `approve`, `-Tenant` optional override;
+    `-Tenant` remains required for all other actions; `-Store` rejected for
+    non-`approve` actions
+  - the pre-WP-023 auto-upgrade logic derives missing metadata fields from
+    the directory layout and writes them back to `metadata.json`, keeping the
+    operator flow unified regardless of when OAuth happened
+  - retry safety is correctly gated on `tenant_exists` (Docker inspect +
+    directory check), not just on the recorded `tenantCreated` flag, which
+    handles the edge case where a tenant was created outside the approve flow
+  - ready-state message failure is correctly handled as a soft warning:
+    `lastWarning` recorded in metadata, `status` remains `succeeded`, request
+    moves to `provisioned/`
+  - the `shpat_` token never appears in CLI arguments, logs, or workstation
+    staging; only the file path crosses SSH boundaries
+  - the `Sync-RepoWorkingTree` chmod list now includes both
+    `approve-onboarding.sh` and `attach-tenant-network.sh`, addressing the
+    WP-018 review (R004) follow-up about extending the list for new scripts
+  - the four existing tenant scripts (`tenant-create.sh`, `tenant-update.sh`,
+    `tenant-remove.sh`, `tenant-smoke.sh`) have zero diff
+  - documentation updates in `tenant-template.md` and `remote-host.md` are
+    concrete and operator-usable, with the approve flow as the primary
+    post-OAuth path and the manual create flow retained as a documented
+    fallback
+  - live proof was strong: two disposable tenants on the hardened host, one
+    with legacy metadata auto-upgrade, one with intentional Telegram
+    soft-warning; `proof-owner` and `cleveruseful-beta` passed smoke checks
+    throughout
+  - the one known limit (no fresh real-merchant OAuth loop) is honestly
+    documented; the `storePendingToken` enrichment was proven by direct
+    invocation plus live deployment of the rebuilt onboarding container
+- Non-blocking observation:
+  - in `provision.ps1`, the `approve` action passes `--ollama-model-id` and
+    `--ollama-base-url` unconditionally because those parameters have
+    defaults (`"gpt-oss:20b"` and `"https://ollama.com"`); the `create`
+    action gates them behind `$OllamaApiKeyFile`; verify this is harmless or
+    gate the two params behind `$OllamaApiKeyFile` as `create` does
+- Required follow-up:
+  - none required for `WP-023`
+
+### R012 - WP-023 close-out acceptance (2026-03-10T20:17:43Z)
+
+- Packet: `WP-023`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - all 17 acceptance criteria were satisfied
+  - the non-blocking observation from `R011` was addressed by making
+    `provision.ps1 -Action approve` forward Ollama model/base-url overrides
+    only when `-OllamaApiKeyFile` is actually staged
+  - the live proof covered legacy metadata auto-upgrade, success archival,
+    soft-warning handling, and unaffected existing tenants, with cleanup
+    returning the hardened host to the steady-state baseline afterward
+- Required follow-up:
+  - none required for `WP-023`

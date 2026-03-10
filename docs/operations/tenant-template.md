@@ -911,7 +911,22 @@ The merchant never sees the raw Shopify admin token.
 
 #### Operator-Mediated Flow
 
-The operator still owns provisioning and channel setup.
+The operator still owns provisioning and channel setup, but `WP-023` reduces
+the normal-case post-OAuth flow to:
+
+1. Inspect the pending queue
+2. Collect any missing merchant delivery details out-of-band
+3. Run one approve command
+4. Inspect `metadata.json` if the request records a warning or failure
+
+The onboarding service now writes enriched pending metadata containing:
+
+- `shop`
+- `scopes`
+- `createdAt`
+- `suggestedTenant`
+- `shopifyTokenPath`
+- `status: "pending"`
 
 Inspect pending connections from the hardened host:
 
@@ -925,8 +940,39 @@ Or via SSH:
 ssh -F NUL -i C:\Users\shakt\.ssh\openclaw_bridge_do_ed25519 root@143.110.219.117 "curl -s http://127.0.0.1:19801/onboard/pending"
 ```
 
-Provision from the pending token path without copying the Shopify token to the
-workstation:
+Approve a pending request from the workstation without re-entering the store
+domain or token path:
+
+```powershell
+pwsh -NoProfile -File ops/provision.ps1 `
+  -Action approve `
+  -Store cleveruseful-myshopify-com `
+  -Tenant cleveruseful-beta `
+  -DeliveryChannel telegram `
+  -DeliveryTo 8370336410 `
+  -TelegramBotTokenFile C:\path\to\telegram-bot-token.txt
+```
+
+What the approve path does:
+
+- syncs the current working tree to the hardened host
+- stages any workstation secret files into the usual restrictive temp dir
+- invokes `ops/approve-onboarding.sh` on the host
+- derives pre-`WP-023` metadata fields automatically if they are missing
+- records `pending -> approved -> succeeded|failed` in `metadata.json`
+- keeps create/smoke failures in `pending/`
+- moves succeeded requests into `provisioned/`
+- records ready-state message failure as `lastWarning` without reclassifying a
+  healthy tenant as failed
+
+Inspect the final metadata:
+
+```bash
+cat /srv/openclaw-onboarding/provisioned/cleveruseful-myshopify-com/metadata.json
+```
+
+Fallback path: the older manual create flow still works if the operator needs
+to bypass the approve path for investigation or recovery:
 
 ```powershell
 pwsh -NoProfile -File ops/provision.ps1 `
@@ -939,31 +985,9 @@ pwsh -NoProfile -File ops/provision.ps1 `
   -TelegramBotTokenFile C:\path\to\telegram-bot-token.txt
 ```
 
-Smoke-check the new tenant:
+#### `provision.ps1` Contract Changes
 
-```powershell
-pwsh -NoProfile -File ops/provision.ps1 -Action smoke -Tenant cleveruseful-beta
-```
-
-Archive the completed onboarding entry on the hardened host:
-
-```bash
-mv /srv/openclaw-onboarding/pending/cleveruseful-myshopify-com /srv/openclaw-onboarding/provisioned/cleveruseful-myshopify-com
-```
-
-Then send the first customer message from the provisioned tenant:
-
-```bash
-docker exec cleveruseful-beta \
-  openclaw message send \
-  --channel telegram \
-  --target 8370336410 \
-  --message "Your Shopify assistant is connected and ready."
-```
-
-#### `provision.ps1` Contract Change
-
-`WP-019` adds one host-side token parameter to the workstation wrapper:
+`WP-019` added one host-side token parameter to the workstation wrapper:
 
 - `-RemoteShopifyTokenPath <remote-file>`
 
@@ -974,6 +998,18 @@ Rules:
 - when `-RemoteShopifyTokenPath` is used, the Shopify token is not copied to
   the workstation or staged through the wrapper temp directory
 - all other wrapper secret staging behavior remains unchanged
+
+`WP-023` then added one approval selector:
+
+- `-Store <pending-dir>`
+
+Rules:
+
+- `-Store` is required for `-Action approve`
+- `-Tenant` is optional for `-Action approve` and acts only as a tenant-id
+  override
+- `-Tenant` remains required for `create`, `update`, `smoke`, and `remove`
+- `-Store` is rejected for non-`approve` actions
 
 #### Validated `WP-019` Outcomes
 
