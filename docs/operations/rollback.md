@@ -43,6 +43,39 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
 
 The current learning host uses the archive-snapshot rollback pattern.
 
+## Owner rollback after `WP-021`
+
+The owner runtime now normally lives on the hardened host tenant
+`proof-owner`. The learning host is retained as the rollback target.
+
+Rollback steps:
+
+```bash
+# 1) Stop the hardened-host owner tenant
+ssh -F NUL -i C:\Users\shakt\.ssh\openclaw_bridge_do_ed25519 root@143.110.219.117 \
+  "docker stop proof-owner"
+
+# 2) Start the learning-host gateway
+ssh -F NUL -i C:\Users\shakt\.ssh\openclaw_bridge_do_ed25519 openclaw@178.128.225.131 \
+  "systemctl --user start openclaw-gateway"
+
+# 3) Smoke-check the learning-host owner runtime
+ssh -F NUL -i C:\Users\shakt\.ssh\openclaw_bridge_do_ed25519 openclaw@178.128.225.131 \
+  "mkdir -p /home/openclaw/tmp && \
+   tr -d '\r' < /home/openclaw/openclaw_assistant_business/scripts/smoke-check.sh > /home/openclaw/tmp/smoke-check.sh && \
+   chmod +x /home/openclaw/tmp/smoke-check.sh && \
+   OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 /home/openclaw/tmp/smoke-check.sh"
+```
+
+Notes:
+
+- the learning-host env was normalized during `WP-021` to use the replacement
+  owner bot identity, so rollback does not revive the old conflicted owner bot
+- the old learning-host webhook subscription set still exists, so brief owner
+  rollback does not require immediate Shopify subscription edits
+- to return to the hardened boundary, stop the learning-host gateway again and
+  start `proof-owner`
+
 ## Rollback verification
 
 After rollback:
@@ -60,3 +93,7 @@ After rollback:
 - The current learning host successfully rehearsed rollback by intentionally
   breaking `shopify.ping`, confirming smoke-check failure, restoring the host
   release snapshot, and re-running smoke checks successfully
+- `WP-021` also rehearsed two-host owner rollback by stopping `proof-owner`,
+  starting the learning host long enough to verify `shopify.status` and
+  `@Clawownerbot`, then stopping the learning host again and returning
+  `proof-owner` to service

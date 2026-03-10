@@ -1,5 +1,10 @@
 {$ONBOARD_PUBLIC_HOST} {
+  @shopifyWebhook path /webhooks/shopify
   @onboard path /onboard /onboard/ /onboard/auth /onboard/callback
+
+  handle @shopifyWebhook {
+    reverse_proxy proof-owner:18789
+  }
 
   handle @onboard {
     reverse_proxy onboarding:3000

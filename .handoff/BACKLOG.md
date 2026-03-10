@@ -49,12 +49,19 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-019-done.md`) on 2026-03-10T04:10:00Z.**
 
+### WP-020 — Hardened Host Origin And Control UI Hardening
+
+**Status: completed and archived (`.handoff/archive/WP-020-done.md`) on 2026-03-10T13:24:29Z.**
+
+### WP-021 — Owner Tenant Migration To Hardened Host
+
+**Status: completed and archived (`.handoff/archive/WP-021-done.md`) on 2026-03-10T18:30:00Z.**
+
 ## Next Packet
 
 No next packet is drafted yet.
 
 Suggested next focus:
 
-- owner-tenant migration planning from the current learning host shape to the hardened boundary
-- replace the hardened-host `gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true` workaround with explicit origin handling or a safer bind model
 - reduce operator mediation in onboarding beyond OAuth handoff, while preserving the validated server-side token boundary
+- stale webhook subscription cleanup and learning-host standby/decommission planning after an owner soak period

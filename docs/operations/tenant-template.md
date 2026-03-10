@@ -1,7 +1,7 @@
 # Tenant-Isolated Hosted Template
 
 This document captures the tenant templates validated during `WP-015`,
-`WP-016`, and `WP-017`.
+`WP-016`, `WP-017`, `WP-019`, `WP-020`, and `WP-021`.
 
 It is a bridge-stage hosted pattern for beta learning, not the final production
 isolation model.
@@ -13,6 +13,9 @@ This document now records two validated bridge-stage variants:
 - `WP-015`: profile + user-service isolation on the current owner host
 - `WP-016`: container-per-tenant isolation on a separate hardened host
 - `WP-017`: host-local provisioning scripts for the hardened host
+- `WP-019`: customer onboarding / store connection on the hardened host
+- `WP-020`: hardened-host Control UI origin hardening
+- `WP-021`: owner migration onto the hardened host with rollback standby on the learning host
 
 Neither variant is the final production isolation model, but `WP-016` is the
 first one that closes the same-user filesystem gap documented in `WP-015`.
@@ -358,8 +361,9 @@ than by modifying the current owner host.
 - runtime: Docker Engine + Docker Compose plugin
 - validated image: `openclaw-tenant-proof`
 
-This host exists only to prove the stronger boundary. It does not serve the
-real owner tenant and does not yet handle Telegram or webhook ingress.
+This host now serves the real owner tenant on the validated hardened boundary.
+It also carries the onboarding service and the repo-managed owner webhook
+ingress.
 
 ### Scripted Provisioning Surface (`WP-017`)
 
@@ -475,21 +479,95 @@ template did not need:
 
 - `gateway.bind` must be `lan` inside the container so the host loopback port
   mapping can reach the gateway
-- because of that, the current OpenClaw bridge runtime also required:
+- because of that, the hardened-host tenant config now uses explicit Control UI
+  origins tied to the published loopback port:
 
 ```json
 {
   "gateway": {
     "controlUi": {
-      "dangerouslyAllowHostHeaderOriginFallback": true
+      "allowedOrigins": [
+        "http://127.0.0.1:<published-port>",
+        "http://localhost:<published-port>"
+      ]
     }
   }
 }
 ```
 
-This is acceptable as a bridge-stage proof on an operator-controlled host, but
-it remains a documented security weakness and should be replaced by explicit
-allowed origins or a different binding model later.
+`WP-020` proved this model on the real hardened host for:
+
+- `proof-owner` on `127.0.0.1:19789`
+- `cleveruseful-beta` on `127.0.0.1:19790`
+- disposable proof tenant `wp020-proof` on `127.0.0.1:19791` (removed after
+  proof)
+
+The operator can SSH-tunnel to the published loopback port and use either
+`http://127.0.0.1:<port>` or `http://localhost:<port>` without relying on
+Host-header fallback mode.
+
+### Owner Migration To The Hardened Host (`WP-021`)
+
+`WP-021` converted the hardened-host proof shape into the active owner runtime
+without introducing a new deployment model.
+
+Chosen migration shape:
+
+- reuse `proof-owner` in place as the real owner tenant
+- keep the original learning host intact, but with the gateway stopped for
+  rollback standby
+- preserve the owner's production config on the hardened tenant:
+  - `storeDomain = cleveruseful.myshopify.com`
+  - Telegram delivery to `8370336410`
+  - refresh every 6 hours
+  - daily brief at `09:00 America/Toronto`
+  - alerts enabled with low-stock threshold `5`
+- normalize managed Telegram bot ownership so:
+  - owner runs on `@Clawownerbot`
+  - `cleveruseful-beta` runs on its separate beta bot
+  - no managed tenant shares a polling token
+
+Repo-managed ingress additions validated in `WP-021`:
+
+- `ops/onboarding/Caddyfile` now serves:
+  - `/onboard`
+  - `/onboard/auth`
+  - `/onboard/callback`
+  - `/webhooks/shopify` -> `proof-owner:18789`
+- the repo-managed DNS assumption above depends on the public Caddy container
+  also being attached to the owner tenant network:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/onboarding/attach-tenant-network.sh --tenant proof-owner
+```
+
+- rerun that command after recreating `onboarding-caddy` or when moving the
+  public `/webhooks/shopify` route to a different tenant
+- public `/webhooks/shopify` returns `405` on non-POST probes
+- public `/onboard/pending` remains blocked
+- host-loopback `/onboard/pending` remains available on
+  `http://127.0.0.1:19801/onboard/pending`
+
+Owner cutover outcomes validated on the real hosts:
+
+- `shopify.setupWebhooks` registered a fresh hardened-host subscription set for
+  `https://143.110.219.117.sslip.io/webhooks/shopify`
+- `shopify.installCron` installed:
+  - refresh
+  - daily brief
+  - alerts
+- `proof-owner` passed smoke checks after migration
+- `cleveruseful-beta` also passed smoke checks after the owner cutover
+- outbound Telegram delivery from the hardened owner bot succeeded
+- the hardened owner processed a valid HMAC-signed synthetic Shopify webhook
+  callback and recorded one processed webhook signal
+- the learning host was successfully restarted briefly as rollback proof, served
+  `shopify.status`, started `@Clawownerbot`, then was stopped again
+
+The webhook callback proof used a valid signed synthetic request because the
+live Shopify app token is still read-only and cannot mutate store objects to
+force a real event on demand.
 
 ### Deploy A Hardened Tenant
 
@@ -943,14 +1021,15 @@ Validation basis: `research/09` Section 9.
 - the real owner tenant on the original host continued to pass smoke checks and
   Telegram delivery while the hardened proof ran
 
-#### Remaining gaps after `WP-016`
+#### Remaining gaps after `WP-021`
 
-- the real owner tenant has not yet been migrated onto the hardened boundary
+- the learning host still exists as rollback standby and has not yet been
+  decommissioned
 - the hardened host is still an operator-managed proof host, not a customer
   provisioning path
-- `gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true` is enabled
-  on the hardened proof host because the current bridge runtime binds `lan`
-  inside the container for host port mapping
+- the current bridge runtime still binds `lan` inside the container for host
+  port mapping, so the hardened host still depends on an explicit published-port
+  origin model rather than a simpler loopback-only bind
 - the hardened host required extra operator fixes for CRLF normalization in
   generated tenant files and for mounted-home ownership
 - `WP-017` automates the hardened-host tenant lifecycle, but provisioning is

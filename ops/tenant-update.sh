@@ -8,6 +8,7 @@ source "$SCRIPT_DIR/tenant-common.sh"
 require_root
 require_command docker
 require_command curl
+require_command python3
 
 tenant=""
 
@@ -35,9 +36,16 @@ validate_tenant_id "$tenant"
 tenant_exists "$tenant" || die "tenant does not exist: $tenant"
 
 env_file="$(tenant_env_file "$tenant")"
+config_file="$(tenant_config_file "$tenant")"
 host_port="$(resolve_tenant_host_port "$tenant")"
 [[ -d "$(tenant_home "$tenant")" ]] || die "tenant home missing: $(tenant_home "$tenant")"
 docker network inspect "$(tenant_network "$tenant")" >/dev/null 2>&1 || die "tenant network missing: $(tenant_network "$tenant")"
+
+python3 "$SCRIPT_DIR/rerender-existing-tenant-config.py" \
+  --env-file "$env_file" \
+  --config-file "$config_file" \
+  --host-port "$host_port" \
+  --render-script "$SCRIPT_DIR/render-tenant-config.py" | write_text_lf "$config_file"
 
 build_shared_image
 docker rm -f "$tenant" >/dev/null 2>&1 || true

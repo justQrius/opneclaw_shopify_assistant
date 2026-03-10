@@ -136,3 +136,92 @@ Use this file to record durable review outcomes for active and completed work.
   - if the sslip.io hostname changes (host IP change), the Shopify Partners
     app redirect URL must be updated and released before OAuth will work
     again (Issue 20)
+
+### R006 - WP-020 hardened host origin and control UI hardening review (2026-03-10T07:00:00Z)
+
+- Packet: `WP-020`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - packet closed the last documented bridge-stage security workaround on the
+    hardened host: `dangerouslyAllowHostHeaderOriginFallback=true` is fully
+    removed from all implementation code and active tenant configs
+  - the replacement is explicit per-tenant `gateway.controlUi.allowedOrigins`
+    using both `http://127.0.0.1:<port>` and `http://localhost:<port>`, derived
+    from the tenant's published loopback port at config generation time
+  - `render-tenant-config.py` uses a `require_env` helper that fails fast with
+    a clear error if `TENANT_HOST_PORT` is missing, preventing silent generation
+    of malformed origin lists
+  - `tenant-create.sh` now passes `TENANT_HOST_PORT` to the renderer; the env
+    file already recorded this value, so the change is minimal and consistent
+  - real-host proof covered all three tenant lifecycles: two existing tenants
+    (`proof-owner`, `cleveruseful-beta`) survived config regeneration and
+    restart with smoke checks passing, and a disposable proof tenant
+    (`wp020-proof`) received the safe config automatically and was removed
+    cleanly
+  - positive proof confirmed `allowedOrigins` present in all active tenant
+    configs with correct port-specific values; SSH tunnel test returned 200
+    for the Control UI page
+  - negative proof confirmed zero remaining `dangerouslyAllowHostHeaderOriginFallback`
+    across all active tenant configs via explicit grep
+  - Issue 23 in `docs/operations/remote-host.md` honestly documents the
+    `TENANT_HOST_PORT` backfill discovery for pre-WP-017 tenants — a useful
+    migration lesson
+  - the onboarding flow, real owner host, and all existing tenants remained
+    healthy throughout
+  - D009 in DECISIONS.md records the chosen model with rationale
+  - change surface is appropriately narrow: one `controlUi` block replacement
+    in a 110-line Python file, plus documentation updates
+- Non-blocking observation:
+  - the SSH tunnel positive proof tested at port 29789 (likely a different
+    local tunnel port than the published 19789), which would pass a `curl` GET
+    but not exercise browser-based CORS origin validation; operators should
+    tunnel with the same local port as the published port for full interactive
+    Control UI access — the docs already guide this correctly
+- Required follow-up:
+  - this was the last required follow-up item flagged in R002 through R005;
+    no new required follow-up items from this review
+  - consider adding a REL-002 entry in RELEASES.md for the WP-020 deployment
+
+### R007 - WP-021 owner migration review (2026-03-10T17:47:04Z)
+
+- Packet: `WP-021`
+- Reviewer: `OpenCode`
+- Review type: implementation / acceptance review
+- Outcome: `changes-requested`
+- Key findings:
+  - webhook-path proof is still weaker than the literal packet wording because
+    the recorded event is a valid HMAC-signed synthetic callback rather than a
+    Shopify-originated post-cutover event
+  - hardened ingress routing was initially fragile because the Caddy-to-tenant
+    network attachment was not captured as reproducible repo procedure
+  - `tenant-update.sh` rerender initially risked both legacy host-port
+    incompatibility and silent config drift from a narrowed projection
+  - packet/release notes were stale about Telegram inbound until the post-fix
+    owner message was verified
+  - rollback docs were split between the old learning-host-only flow and the
+    new two-host owner rollback flow
+- Required follow-up:
+  - decide whether `WP-021` accepts the signed synthetic webhook proof or
+    requires a true Shopify-originated post-cutover event before close-out
+  - keep the two-host ingress/network procedure and rerender/update behavior
+    documented together with the packet
+    when closing out the packet
+
+### R008 - WP-021 close-out acceptance (2026-03-10T18:30:00Z)
+
+- Packet: `WP-021`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - the ingress reproducibility, rerender/update safety, rollback-documentation,
+    and Telegram-proof findings from `R007` were resolved before close-out
+  - active owner webhook subscriptions were cut over to the hardened host and
+    the hardened endpoint processed a valid HMAC-signed callback after cutover
+  - owner accepted that synthetic webhook proof as sufficient for `AC6`
+    because the live Shopify app token is read-only and cannot force a real
+    mutation event on demand
+- Required follow-up:
+  - none required for `WP-021`

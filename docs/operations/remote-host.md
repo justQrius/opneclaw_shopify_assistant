@@ -5,8 +5,8 @@ during `WP-013`.
 
 ## Classification
 
-- Environment: internal staging / learning host
-- Purpose: production-like validation of the current OpenClaw bridge stack
+- Environment: internal learning host kept for rollback standby
+- Purpose: preserved fallback runtime after owner migration to the hardened host
 - Not a customer tenant
 - Not the final hosted architecture
 
@@ -18,13 +18,14 @@ during `WP-013`.
 - OS: Ubuntu 24.04
 - Runtime user: `openclaw`
 - OpenClaw gateway bind: `127.0.0.1:18789`
-- Public webhook URL: `https://178.128.225.131.sslip.io/webhooks/shopify`
-- Telegram bot: `@Openclawbridgebot`
+- Learning-host gateway status after `WP-021`: stopped except for rollback drills
+- Public webhook URL retained for rollback: `https://178.128.225.131.sslip.io/webhooks/shopify`
+- Telegram bot after standby normalization: `@Clawownerbot`
 - Telegram DM allowlist: `8370336410`
 - Model provider: Ollama Cloud via `https://ollama.com`
 - Primary model: `ollama/gpt-oss:20b`
 
-## Secondary Hardened Host (`WP-016`)
+## Primary Hardened Host (`WP-016` -> `WP-021`)
 
 - Provider: DigitalOcean
 - Region: `tor1`
@@ -33,20 +34,28 @@ during `WP-013`.
 - Host name: `openclaw-hardened-wp016`
 - Public IP: `143.110.219.117`
 - Runtime: Docker Engine + Docker Compose plugin
-- Purpose: disposable hardened proof host for container-per-tenant isolation
-- Current validated control tenant: `proof-owner` on `127.0.0.1:19789`
+- Purpose: active hardened owner runtime plus hosted-beta boundary
+- Active owner tenant: `proof-owner` on `127.0.0.1:19789`
+- Additional hosted tenant: `cleveruseful-beta` on `127.0.0.1:19790`
 - Disposable validated test tenant: `proof-test` on `127.0.0.1:19790` (removed
-  after proof)
+  after proof; later port reused by beta tenants)
 - `WP-017` also validated host-local provisioning scripts by creating,
   updating, smoke-checking, and removing `wp017-proof` on `127.0.0.1:19790`
 - `WP-019` added a minimal onboarding service on the hardened host:
   - public onboarding URL: `https://143.110.219.117.sslip.io/onboard`
   - host-loopback pending queue: `127.0.0.1:19801`
   - onboarding storage root: `/srv/openclaw-onboarding/`
+- `WP-021` added repo-managed public owner webhook ingress on the same host:
+  - public webhook URL: `https://143.110.219.117.sslip.io/webhooks/shopify`
+  - public non-POST probe result: `405`
+  - public `/onboard/pending` remains blocked (`404`)
+  - host-loopback `/onboard/pending` remains available (`200`)
+  - canonical network step:
+    `bash ops/onboarding/attach-tenant-network.sh --tenant proof-owner`
+    after recreating `onboarding-caddy` or changing the owner webhook target
 
-This host is not the real owner host and is not yet customer-facing. It exists
-to prove the stronger boundary chosen in `WP-016` without modifying the working
-owner deployment.
+This host now carries the active owner runtime. The original learning host is
+retained only as a rollback target.
 
 ## Access Model
 
@@ -167,8 +176,22 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
   provisioned tenant `cleveruseful-beta`, smoke passed on `127.0.0.1:19790`,
   the pending entry moved into `provisioned/`, and the first Telegram message
   was delivered from the new tenant
-- The real owner host continued to pass smoke checks and Telegram delivery
-  while the hardened-host proof was running
+- `WP-020` then replaced the hardened-host Control UI Host-header fallback with
+  explicit loopback `allowedOrigins`, kept `proof-owner` and `cleveruseful-beta`
+  healthy, proved a disposable tenant `wp020-proof` on the same safe model, and
+  confirmed Control UI access over an actual workstation SSH tunnel
+- `WP-021` then reused `proof-owner` as the real owner tenant, registered a
+  fresh hardened-host webhook subscription set for
+  `https://143.110.219.117.sslip.io/webhooks/shopify`, installed owner cron
+  jobs (refresh, daily brief, alerts), proved outbound Telegram delivery from
+  `@Clawownerbot`, kept `cleveruseful-beta` healthy on its separate bot, and
+  moved the learning host into stopped-gateway standby after validating a brief
+  rollback restart back to the learning host
+- the public onboarding Caddy container now has a repo-managed attachment step
+  into `proof-owner-net` via
+  `ops/onboarding/attach-tenant-network.sh`, so the webhook route is
+  reproducible after proxy recreation instead of depending on a remembered
+  manual `docker network connect`
 
 ## Important Limitations Found
 
@@ -180,7 +203,11 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
 - The current Shopify app token is read-only (`read_products`, `read_orders`,
   `read_inventory`, `read_customers`). That still allowed real webhook
   subscription registration and live order-delivery confirmation, but not
-  programmatic mutation of store objects for broader event testing.
+  programmatic mutation of store objects for broader event testing. During
+  `WP-021`, that meant the hardened-host webhook cutover path was proven with a
+  valid HMAC-signed synthetic callback after the active hardened-host
+  subscriptions were registered, rather than with a programmatically forced
+  Shopify-originated mutation.
 - Webhook-driven refresh is not immediate in the current bridge shape. The
   webhook handler schedules a debounced sync with a 2-minute delay, and the host
   poller also runs every 2 minutes, so end-to-end refresh latency can approach
@@ -251,6 +278,9 @@ learning host and the resolution used for each.
   indicating another live poller was using the same bot.
 - Resolution: reduce the host to one local gateway process, then continue
   verification until inbound traffic was observed successfully on this host.
+  During `WP-021`, the managed deployments were normalized further so the owner
+  and beta tenants now use distinct bot tokens and the learning host stays
+  stopped unless rollback is being exercised.
 - Operational lesson: one bot token should have one active long-poll consumer
   unless you deliberately move to webhook mode.
 
@@ -298,12 +328,28 @@ learning host and the resolution used for each.
 - The containerized gateway had to bind `lan` so the host loopback port mapping
   could reach it, and that made OpenClaw refuse startup without explicit
   Control UI origin handling.
-- Resolution: set
+- `WP-016` resolution: set
   `gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true` in the
-  hardened-host tenant config.
-- Operational lesson: this is acceptable only as a bridge-stage proof on an
-  operator-controlled hardened host. A later hardening pass should replace it
-  with explicit allowed origins or a different network/binding strategy.
+  hardened-host tenant config as a break-glass bridge-stage workaround.
+- `WP-020` resolution: replace the fallback with explicit
+  `gateway.controlUi.allowedOrigins` for each tenant's published loopback port:
+  - `http://127.0.0.1:<port>`
+  - `http://localhost:<port>`
+- Operational lesson: for the hardened host, explicit published-port origins
+  are the narrowest safe control-ui model that still preserves operator access
+  over SSH tunnel.
+
+### 23. Existing hardened tenants needed explicit host-port migration before safe origin generation
+
+- `proof-owner` was created before the scripted tenant metadata existed, so its
+  env file did not include `TENANT_HOST_PORT` even though Docker had published
+  `127.0.0.1:19789`.
+- Resolution: backfill `TENANT_HOST_PORT=19789` into the tenant env, regenerate
+  the config through the shared renderer, then restart and smoke-check the
+  tenant.
+- Operational lesson: when a config generator starts depending on tenant
+  metadata that older tenants may not have, migrate the metadata first and only
+  then regenerate config.
 
 ### 13. Mounted tenant homes must be owned by the container user
 

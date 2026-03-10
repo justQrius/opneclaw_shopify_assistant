@@ -3,7 +3,20 @@ import json
 import os
 
 
+def require_env(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
+
+
+def optional_env(name: str) -> str | None:
+    value = os.environ.get(name, "").strip()
+    return value or None
+
+
 def main() -> None:
+    host_port = require_env("TENANT_HOST_PORT")
     config = {
         "tools": {
             "allow": ["group:plugins"],
@@ -13,7 +26,12 @@ def main() -> None:
             "mode": "local",
             "bind": "lan",
             "auth": {"mode": "token", "token": os.environ["GATEWAY_TOKEN"]},
-            "controlUi": {"dangerouslyAllowHostHeaderOriginFallback": True},
+            "controlUi": {
+                "allowedOrigins": [
+                    f"http://127.0.0.1:{host_port}",
+                    f"http://localhost:{host_port}",
+                ]
+            },
         },
         "plugins": {
             "allow": ["shopify-assistant"],
@@ -76,6 +94,12 @@ def main() -> None:
                 }
             }
         }
+        config["agents"] = {
+            "defaults": {
+                "compaction": {"mode": "safeguard"},
+                "model": {"primary": f"ollama/{os.environ['OLLAMA_MODEL_ID']}"},
+            }
+        }
 
     telegram = os.environ.get("DELIVERY_TO")
     if delivery_channel == "telegram" and telegram:
@@ -88,6 +112,28 @@ def main() -> None:
                 "streaming": "off",
             }
         }
+
+    refresh_every_hours = optional_env("REFRESH_EVERY_HOURS")
+    if refresh_every_hours:
+        config["plugins"]["entries"]["shopify-assistant"]["config"]["refresh"] = {
+            "everyHours": int(refresh_every_hours)
+        }
+
+    brief_at_local_time = optional_env("BRIEF_AT_LOCAL_TIME")
+    if brief_at_local_time:
+        config["plugins"]["entries"]["shopify-assistant"]["config"]["brief"] = {
+            "atLocalTime": brief_at_local_time
+        }
+
+    alerts_enabled = optional_env("ALERTS_ENABLED")
+    low_stock_threshold = optional_env("LOW_STOCK_THRESHOLD")
+    if alerts_enabled or low_stock_threshold:
+        alerts_config = {}
+        if alerts_enabled is not None:
+            alerts_config["enabled"] = alerts_enabled == "1"
+        if low_stock_threshold:
+            alerts_config["lowStockThreshold"] = int(low_stock_threshold)
+        config["plugins"]["entries"]["shopify-assistant"]["config"]["alerts"] = alerts_config
 
     print(json.dumps(config, indent=2))
 

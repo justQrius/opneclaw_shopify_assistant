@@ -139,6 +139,7 @@ TIMEZONE_VALUE="$timezone" \
 DELIVERY_CHANNEL="$delivery_channel" \
 DELIVERY_TO="$delivery_to" \
 GATEWAY_TOKEN="$gateway_token" \
+TENANT_HOST_PORT="$host_port" \
 WEBHOOK_PUBLIC_URL="$webhook_public_url" \
 WEBHOOK_ENABLED="$([[ -n "$webhook_secret" ]] && printf '1' || printf '0')" \
 OLLAMA_API_KEY_ENABLED="$([[ -n "$ollama_api_key" ]] && printf '1' || printf '0')" \

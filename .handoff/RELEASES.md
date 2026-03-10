@@ -37,3 +37,51 @@ Use this file to record meaningful deployable changes.
 - Follow-up:
   - replace the hardened-host `dangerouslyAllowHostHeaderOriginFallback` workaround before broader customer-facing use
   - plan the next reduction in operator mediation without breaking the server-side token boundary
+
+### REL-002 - WP-020 control UI origin hardening (2026-03-10T13:24:29Z)
+
+- Version or identifier: `WP-020`
+- Scope:
+  - removed hardened-host `gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true`
+  - replaced Control UI trust with explicit per-tenant `allowedOrigins`
+  - updated tenant provisioning so new hardened tenants render safe loopback-origin config automatically
+  - documented the hardened-host origin model and migration note for pre-WP-017 tenants
+- Risk:
+  - low to moderate, because existing hardened-host tenants require config regeneration and restart
+  - low impact on the learning host and onboarding service, which are unchanged by the control-ui config shift
+- Deploy notes:
+  - pre-WP-017 hardened tenants may need `TENANT_HOST_PORT` backfilled before config regeneration
+  - operators should SSH-tunnel using the tenant's published loopback port for Control UI access
+  - active hardened-host tenant configs should contain only explicit `allowedOrigins`, with no host-header fallback
+- Rollback notes:
+  - revert `ops/render-tenant-config.py` to the fallback model
+  - regenerate tenant configs and restart affected hardened-host tenant containers
+  - tenant state and onboarding state remain intact because the change is config-only
+- Follow-up:
+  - plan owner-tenant migration from the learning host shape to the hardened boundary
+  - continue reducing operator mediation in onboarding without weakening the server-side secret boundary
+
+### REL-003 - WP-021 owner migration to hardened host (2026-03-10T15:14:53Z)
+
+- Version or identifier: `WP-021`
+- Scope:
+  - moved the active owner deployment onto the hardened host by reusing `proof-owner`
+  - added repo-managed hardened-host `/webhooks/shopify` ingress via `ops/onboarding/Caddyfile`
+  - preserved owner refresh, daily brief, and alerts settings in rendered tenant config
+  - registered hardened-host owner webhook subscriptions and installed owner cron jobs
+  - moved the learning host into stopped-gateway standby and validated rollback
+- Risk:
+  - moderate, because it changes the active owner runtime, bot identity, and webhook ingress path
+  - low impact on the non-owner hardened tenant, which remained isolated and healthy through the cutover
+- Deploy notes:
+  - the active owner runtime is now hardened-host tenant `proof-owner` on `127.0.0.1:19789`
+  - `cleveruseful-beta` must remain on its separate beta bot token to avoid Telegram polling conflicts
+  - public `/webhooks/shopify` now routes through the hardened-host onboarding Caddy container to `proof-owner`
+  - after recreating `onboarding-caddy` or changing the owner webhook target, rerun `bash ops/onboarding/attach-tenant-network.sh --tenant proof-owner` so `proof-owner:18789` resolves from the proxy container again
+  - owner cron continuity now depends on the hardened-host installed jobs, not the learning-host empty cron registry
+- Rollback notes:
+  - stop `proof-owner`, start the learning-host gateway, and use the preserved learning-host config/env as the fallback owner runtime
+  - existing learning-host webhook subscriptions still point at the old sslip.io URL, so brief rollback does not require immediate subscription rewrite
+  - restart `proof-owner` and stop the learning host again to return to the hardened boundary
+- Follow-up:
+  - decide when to remove stale webhook subscriptions that still point to the learning host and historical Tailscale callback URLs

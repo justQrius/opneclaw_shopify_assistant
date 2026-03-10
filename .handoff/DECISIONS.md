@@ -148,3 +148,45 @@ generation, while tenant provisioning and merchant notification remain
 operator-mediated through the already validated hardened-host workflow.
 
 **Participants:** Codex, Owner
+
+### D009 — WP-020 uses explicit loopback allowedOrigins for hardened-host Control UI (2026-03-10)
+
+**Decision:** Replace
+`gateway.controlUi.dangerouslyAllowHostHeaderOriginFallback=true` on the
+hardened host with explicit per-tenant
+`gateway.controlUi.allowedOrigins = ["http://127.0.0.1:<port>", "http://localhost:<port>"]`,
+where `<port>` is the tenant's published loopback port on the hardened host.
+
+**Rationale:** This closes the last documented bridge-stage security workaround
+on the hardened host while preserving operator Control UI access over SSH
+tunnel. The real host proved that OpenClaw accepts explicit allowed origins for
+non-loopback Control UI, that existing tenants remain healthy after config
+regeneration, and that a newly provisioned disposable tenant receives the safe
+model automatically. Host-header fallback is no longer required on active
+hardened-host tenants.
+
+**Participants:** Codex, Owner
+
+### D010 — WP-021 reuses `proof-owner` as the live hardened-host owner tenant and keeps the learning host on standby (2026-03-10)
+
+**Decision:** Complete owner migration by updating the existing hardened-host
+`proof-owner` tenant in place with the real owner store/config/secrets, exposing
+owner webhook ingress through the repo-managed `ops/onboarding/Caddyfile`,
+moving the learning host into stopped-gateway standby, and keeping that learning
+host available only as a rollback target. The managed owner bot identity is
+rotated to the replacement owner bot so the managed hosts no longer compete for
+the original token.
+
+**Rationale:** `proof-owner` already matched the real owner Shopify store and
+token, so reusing it avoided allocating a second owner port/container and kept
+the cutover narrow. The hardened host is now the validated target boundary for
+managed beta: container-per-tenant isolation, repo-managed ingress, scripted
+tenant lifecycle, onboarding, and explicit loopback Control UI origins are all
+on the same operational shape. The learning host is still retained because it
+provides a fast rollback path, but it no longer needs to be the active owner
+runtime. During execution, the Shopify token's read-only scopes prevented a
+programmatic real-store mutation to force a webhook event, so webhook-path proof
+used a valid HMAC-signed synthetic Shopify callback after the hardened-host
+subscriptions were registered.
+
+**Participants:** Codex, Owner
