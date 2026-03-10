@@ -80,3 +80,59 @@ Use this file to record durable review outcomes for active and completed work.
 - Required follow-up:
   - replace the hardened-host `dangerouslyAllowHostHeaderOriginFallback` workaround before customer-facing use
   - if new `ops/` scripts are added in future packets, the `Sync-RepoWorkingTree` chmod list in `provision.ps1` will need to be extended to cover them
+
+### R005 - WP-019 customer onboarding / store connection MVP review (2026-03-10T04:30:00Z)
+
+- Packet: `WP-019`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - packet delivered the first customer-facing onboarding seam: a minimal
+    Node.js service (388 lines, zero external dependencies) that handles
+    Shopify OAuth token exchange, post-exchange verification, and secure
+    per-merchant token storage on the hardened host
+  - the onboarding service runs as an isolated Docker container with its own
+    Caddyfile for HTTPS termination; it shares no networks or state with
+    tenant containers
+  - security implementation is strong: timing-safe HMAC validation, 24-byte
+    random CSRF state with TTL and one-time-use consumption, strict
+    `*.myshopify.com` domain validation preventing open redirects, safe path
+    sanitization, and HTML escaping on all user-facing output
+  - post-exchange token verification (scope-set check + shop identity API
+    call) prevents storing unusable or mis-scoped tokens, as required by
+    Codex feasibility clarification 3
+  - the `/onboard/pending` operator endpoint has two independent privacy
+    boundaries: Caddy path allowlist excludes it (404), and Docker publishes
+    it only on `127.0.0.1:19801`
+  - the `shpat_` token stays server-side throughout the entire chain (OAuth
+    callback → pending directory → `tenant-create.sh` → tenant `.env`),
+    as required by Codex feasibility clarification 1 and `D008`
+  - the `-RemoteShopifyTokenPath` addition to `provision.ps1` is clean and
+    minimal: one new parameter, mutual exclusivity guard, conditional token
+    path selection (~5 lines additive in the create block)
+  - real end-to-end proof succeeded: OAuth for `cleveruseful.myshopify.com`,
+    verified pending token with all four read scopes, provisioning from
+    host-side path, smoke on `127.0.0.1:19790`, first Telegram message
+    (`messageId 28`), `proof-owner` and real owner host both healthy
+  - three new real-host operational issues (20–22) were documented honestly
+    in `docs/operations/remote-host.md`: Partners app redirect URL release,
+    Docker loopback vs in-container remote address, PowerShell tar pipeline
+    corruption
+  - the tar-over-pipe sync in `Sync-RepoWorkingTree` was also refactored to
+    temp-file-plus-scp to fix Issue 22 (binary corruption on real path);
+    this goes slightly beyond the scoped `-RemoteShopifyTokenPath` change
+    but is a necessary bug fix, well-documented, and does not change
+    provisioning semantics
+  - `buildAuthorizeUrl` does not include `grant_options[]=offline` as the
+    packet scope specified; functionally correct since Shopify defaults to
+    offline tokens, but adding it explicitly would be a useful safety belt
+  - no OpenClaw plugin changes, no host-local provisioning script changes
+- Required follow-up:
+  - replace the hardened-host `dangerouslyAllowHostHeaderOriginFallback`
+    workaround before broader customer-facing use
+  - consider adding `grant_options[]=offline` to the OAuth URL as an
+    explicit safety belt for permanent access tokens
+  - if the sslip.io hostname changes (host IP change), the Shopify Partners
+    app redirect URL must be updated and released before OAuth will work
+    again (Issue 20)

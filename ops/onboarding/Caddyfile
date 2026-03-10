@@ -1,0 +1,11 @@
+{$ONBOARD_PUBLIC_HOST} {
+  @onboard path /onboard /onboard/ /onboard/auth /onboard/callback
+
+  handle @onboard {
+    reverse_proxy onboarding:3000
+  }
+
+  handle {
+    respond "not found" 404
+  }
+}

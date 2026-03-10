@@ -128,3 +128,23 @@ continued to pass smoke checks and Telegram delivery while the hardened proof
 ran.
 
 **Participants:** Codex, Owner
+
+### D008 — WP-019 keeps Shopify OAuth tokens server-side on the hardened host (2026-03-10)
+
+**Decision:** Use a minimal onboarding service on the hardened host to perform
+Shopify OAuth, verify the returned token and scopes, store the resulting
+`shpat_` token only on the hardened host under
+`/srv/openclaw-onboarding/pending/<store>/`, and hand it off into the existing
+provisioning flow through a host-side `-RemoteShopifyTokenPath` parameter in
+`ops/provision.ps1`. The operator queue endpoint `/onboard/pending` is exposed
+only on host loopback and remains inaccessible from the public internet.
+
+**Rationale:** This is the thinnest onboarding slice that productizes store
+connection without weakening the hosted privacy model. Merchants no longer need
+to create Custom Apps or handle raw admin tokens, and the operator no longer
+needs to copy the token back to the workstation before provisioning. The token
+stays server-side from OAuth callback -> pending storage -> tenant `.env`
+generation, while tenant provisioning and merchant notification remain
+operator-mediated through the already validated hardened-host workflow.
+
+**Participants:** Codex, Owner

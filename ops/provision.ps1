@@ -13,6 +13,7 @@ param(
     [string]$DeliveryTo,
     [int]$HostPort,
     [string]$ShopifyTokenFile,
+    [string]$RemoteShopifyTokenPath,
     [string]$TelegramBotTokenFile,
     [string]$WebhookSecretFile,
     [string]$WebhookPublicUrl,
@@ -105,11 +106,21 @@ function Copy-ToRemote {
 function Sync-RepoWorkingTree {
     Write-Host "Syncing current working tree to $SshTarget ..."
     Push-Location $RepoRoot
+    $tempArchive = Join-Path $env:TEMP "openclaw-working-tree-$PID.tar"
+    $remoteArchive = "/tmp/openclaw-working-tree-$PID.tar"
     try {
+        & tar -cf $tempArchive --exclude=.git --exclude=tmp/runtime-research/repos --exclude=ops/__pycache__ .
+        if ($LASTEXITCODE -ne 0) {
+            Fail "working-tree archive creation failed"
+        }
+
+        Copy-ToRemote -LocalPath $tempArchive -RemotePath $remoteArchive
+
         $remoteSync = @(
             "rm -rf $RemoteRepoPath",
             "mkdir -p $RemoteRepoPath",
-            "tar -xf - -C $RemoteRepoPath",
+            "tar -xf $remoteArchive -C $RemoteRepoPath",
+            "rm -f $remoteArchive",
             "chmod +x $RemoteRepoPath/ops/tenant-common.sh",
             "chmod +x $RemoteRepoPath/ops/tenant-create.sh",
             "chmod +x $RemoteRepoPath/ops/tenant-update.sh",
@@ -118,14 +129,12 @@ function Sync-RepoWorkingTree {
             "chmod +x $RemoteRepoPath/ops/containers/openclaw-tenant/entrypoint.sh"
         ) -join " && "
 
-        tar -cf - --exclude=.git --exclude=tmp/runtime-research/repos --exclude=ops/__pycache__ . |
-            & ssh @sshCommonArgs $SshTarget $remoteSync
-
-        if ($LASTEXITCODE -ne 0) {
-            Fail "working-tree sync failed"
-        }
+        Invoke-Ssh $remoteSync
     }
     finally {
+        if (Test-Path -LiteralPath $tempArchive) {
+            Remove-Item -LiteralPath $tempArchive -Force
+        }
         Pop-Location
     }
 }
@@ -196,7 +205,15 @@ Assert-CommandExists tar
 
 switch ($Action) {
     "create" {
-        Assert-FileExists -PathValue $ShopifyTokenFile -Label "-ShopifyTokenFile"
+        if ($ShopifyTokenFile -and $RemoteShopifyTokenPath) {
+            Fail "-ShopifyTokenFile and -RemoteShopifyTokenPath are mutually exclusive"
+        }
+        if (-not $ShopifyTokenFile -and -not $RemoteShopifyTokenPath) {
+            Fail "-ShopifyTokenFile or -RemoteShopifyTokenPath is required for create"
+        }
+        if ($ShopifyTokenFile) {
+            Assert-FileExists -PathValue $ShopifyTokenFile -Label "-ShopifyTokenFile"
+        }
         if (-not $StoreDomain) {
             Fail "-StoreDomain is required for create"
         }
@@ -210,7 +227,10 @@ switch ($Action) {
         Sync-RepoWorkingTree
 
         try {
-            $shopifyRemote = Stage-SecretFile -LocalPath $ShopifyTokenFile -RemoteFileName "shopify-token.txt"
+            $shopifyRemote = $RemoteShopifyTokenPath
+            if ($ShopifyTokenFile) {
+                $shopifyRemote = Stage-SecretFile -LocalPath $ShopifyTokenFile -RemoteFileName "shopify-token.txt"
+            }
             $commandArgs = @("--tenant", $Tenant, "--store-domain", $StoreDomain, "--shopify-token-file", $shopifyRemote)
 
             if ($Timezone) { $commandArgs += @("--timezone", $Timezone) }

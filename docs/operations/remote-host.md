@@ -39,6 +39,10 @@ during `WP-013`.
   after proof)
 - `WP-017` also validated host-local provisioning scripts by creating,
   updating, smoke-checking, and removing `wp017-proof` on `127.0.0.1:19790`
+- `WP-019` added a minimal onboarding service on the hardened host:
+  - public onboarding URL: `https://143.110.219.117.sslip.io/onboard`
+  - host-loopback pending queue: `127.0.0.1:19801`
+  - onboarding storage root: `/srv/openclaw-onboarding/`
 
 This host is not the real owner host and is not yet customer-facing. It exists
 to prove the stronger boundary chosen in `WP-016` without modifying the working
@@ -157,6 +161,12 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
 - `WP-018` then proved the workstation-side PowerShell wrapper against the same
   hardened host by creating, updating, smoke-checking, and removing
   `wp018-proof`, while `proof-owner` and the real owner host stayed healthy
+- `WP-019` then proved the first customer-facing onboarding seam on the same
+  hardened host: Shopify OAuth stored a verified pending token for
+  `cleveruseful.myshopify.com`, `provision.ps1 -RemoteShopifyTokenPath`
+  provisioned tenant `cleveruseful-beta`, smoke passed on `127.0.0.1:19790`,
+  the pending entry moved into `provisioned/`, and the first Telegram message
+  was delivered from the new tenant
 - The real owner host continued to pass smoke checks and Telegram delivery
   while the hardened-host proof was running
 
@@ -367,3 +377,37 @@ learning host and the resolution used for each.
 - Operational lesson: until a host-side sync lock exists, run one provisioning
   action at a time per hardened host. Parallel workstation wrappers against the
   same host are not a supported operational pattern.
+
+### 20. Shopify OAuth fails until the new callback URL is released in the Partners app
+
+- The first live OAuth attempt failed with
+  `invalid_request: The redirect_uri is not whitelisted`.
+- Resolution: create a new app version in Shopify Partners, add:
+  - app URL: `https://143.110.219.117.sslip.io/onboard`
+  - redirect URL:
+    `https://143.110.219.117.sslip.io/onboard/callback`
+  then release/apply that version before retrying the flow.
+- Operational lesson: onboarding-host changes that affect OAuth callbacks must
+  be treated as app-config changes, not just host changes.
+
+### 21. Docker loopback publishing is the real privacy boundary for `/onboard/pending`
+
+- The first implementation also checked `req.socket.remoteAddress` inside the
+  onboarding container and returned `403`, even for the host's loopback curl.
+- Resolution: rely on the actual host binding (`127.0.0.1:19801`) and the
+  Caddy public-route allowlist instead of trying to infer loopback from the
+  container's remote address.
+- Operational lesson: when a service is published only on host loopback,
+  container-local remote-address checks can be misleading because Docker bridge
+  addresses are not the same as the host loopback address.
+
+### 22. PowerShell binary tar piping corrupted the working-tree sync on the real path
+
+- The original `provision.ps1` sync path streamed `tar -cf - ... | ssh ...`,
+  which worked earlier but later corrupted the archive on the live path with tar
+  header errors.
+- Resolution: change the wrapper to create a local temporary tar file, upload it
+  with `scp`, extract it on the hardened host, then remove the temp archive.
+- Operational lesson: current-working-tree sync should stay binary-safe end to
+  end; on the shared Windows workstation, an explicit tar file plus `scp` is
+  more robust than a PowerShell binary pipeline.

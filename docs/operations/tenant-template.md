@@ -755,6 +755,174 @@ tenant `wp018-proof`:
 - the real owner host also continued to pass smoke checks throughout the
   workstation-side proof
 
+### Customer Onboarding / Store Connection (`WP-019`)
+
+`WP-019` adds the first customer-facing onboarding seam on top of the validated
+workstation provisioning path. It automates only the Shopify OAuth token
+exchange. Everything downstream remains operator-mediated.
+
+#### Onboarding Service Shape
+
+New hardened-host components:
+
+- onboarding service image built from:
+  - `ops/onboarding/Dockerfile`
+  - `ops/onboarding/server.mjs`
+- HTTPS reverse proxy config:
+  - `ops/onboarding/Caddyfile`
+- onboarding storage root:
+  - `/srv/openclaw-onboarding/`
+
+Validated runtime paths on the hardened host:
+
+- public onboarding URL:
+  - `https://143.110.219.117.sslip.io/onboard`
+- public callback URL:
+  - `https://143.110.219.117.sslip.io/onboard/callback`
+- host-loopback-only operator queue:
+  - `http://127.0.0.1:19801/onboard/pending`
+- pending token storage:
+  - `/srv/openclaw-onboarding/pending/<store>/shopify-token.txt`
+  - `/srv/openclaw-onboarding/pending/<store>/metadata.json`
+- provisioned archive:
+  - `/srv/openclaw-onboarding/provisioned/<store>/`
+
+Required onboarding-service env:
+
+```bash
+SHOPIFY_CLIENT_ID=<partners-app-client-id>
+SHOPIFY_CLIENT_SECRET=<partners-app-client-secret>
+PUBLIC_ORIGIN=https://143.110.219.117.sslip.io
+PENDING_ROOT=/srv/openclaw-onboarding/pending
+PROVISIONED_ROOT=/srv/openclaw-onboarding/provisioned
+SHOPIFY_API_VERSION=2026-01
+```
+
+#### Merchant-Facing Flow
+
+1. Merchant visits:
+
+```text
+https://143.110.219.117.sslip.io/onboard
+```
+
+2. Merchant enters a valid `*.myshopify.com` store domain.
+3. The onboarding service redirects to Shopify OAuth using the configured
+   Partners app client id and requested read-only scopes.
+4. Shopify redirects back to `/onboard/callback`.
+5. The onboarding service:
+   - validates the callback HMAC using the app client secret
+   - validates the CSRF `state`
+   - exchanges the authorization code for a `shpat_` token
+   - verifies the returned scope set includes:
+     - `read_orders`
+     - `read_products`
+     - `read_inventory`
+     - `read_customers`
+   - makes one minimal shop identity call before storing the token
+6. On success, the merchant sees a plain success page:
+   - `Connected — an operator will complete setup shortly`
+
+The merchant never sees the raw Shopify admin token.
+
+#### Operator-Mediated Flow
+
+The operator still owns provisioning and channel setup.
+
+Inspect pending connections from the hardened host:
+
+```bash
+curl -s http://127.0.0.1:19801/onboard/pending
+```
+
+Or via SSH:
+
+```bash
+ssh -F NUL -i C:\Users\shakt\.ssh\openclaw_bridge_do_ed25519 root@143.110.219.117 "curl -s http://127.0.0.1:19801/onboard/pending"
+```
+
+Provision from the pending token path without copying the Shopify token to the
+workstation:
+
+```powershell
+pwsh -NoProfile -File ops/provision.ps1 `
+  -Action create `
+  -Tenant cleveruseful-beta `
+  -StoreDomain cleveruseful.myshopify.com `
+  -RemoteShopifyTokenPath /srv/openclaw-onboarding/pending/cleveruseful-myshopify-com/shopify-token.txt `
+  -DeliveryChannel telegram `
+  -DeliveryTo 8370336410 `
+  -TelegramBotTokenFile C:\path\to\telegram-bot-token.txt
+```
+
+Smoke-check the new tenant:
+
+```powershell
+pwsh -NoProfile -File ops/provision.ps1 -Action smoke -Tenant cleveruseful-beta
+```
+
+Archive the completed onboarding entry on the hardened host:
+
+```bash
+mv /srv/openclaw-onboarding/pending/cleveruseful-myshopify-com /srv/openclaw-onboarding/provisioned/cleveruseful-myshopify-com
+```
+
+Then send the first customer message from the provisioned tenant:
+
+```bash
+docker exec cleveruseful-beta \
+  openclaw message send \
+  --channel telegram \
+  --target 8370336410 \
+  --message "Your Shopify assistant is connected and ready."
+```
+
+#### `provision.ps1` Contract Change
+
+`WP-019` adds one host-side token parameter to the workstation wrapper:
+
+- `-RemoteShopifyTokenPath <remote-file>`
+
+Rules:
+
+- `-ShopifyTokenFile` and `-RemoteShopifyTokenPath` are mutually exclusive
+- one of them is required for `-Action create`
+- when `-RemoteShopifyTokenPath` is used, the Shopify token is not copied to
+  the workstation or staged through the wrapper temp directory
+- all other wrapper secret staging behavior remains unchanged
+
+#### Validated `WP-019` Outcomes
+
+The following were proven on the real hardened host:
+
+- the public onboarding page loaded over HTTPS
+- public `/onboard/pending` remained blocked by Caddy
+- host-loopback `/onboard/pending` returned the operator queue
+- Shopify redirected to the callback successfully after the redirect URL was
+  released in the Partners app
+- a verified pending entry for `cleveruseful.myshopify.com` was stored on the
+  hardened host with the four required read-only scopes
+- `provision.ps1 -RemoteShopifyTokenPath` created tenant `cleveruseful-beta`
+  from the host-side token path without copying that token to the workstation
+- `cleveruseful-beta` passed smoke checks on `127.0.0.1:19790`
+- the pending entry was moved into `provisioned/`
+- the first Telegram message was delivered from `cleveruseful-beta`
+  (`messageId 28`)
+- `proof-owner` on the hardened host remained healthy throughout
+- the real owner host also remained healthy throughout
+
+#### Additional Learnings From `WP-019`
+
+- Shopify OAuth will fail with `redirect_uri is not whitelisted` until the new
+  callback URL is added and released in the Partners app configuration
+- for this host shape, Docker's loopback port publishing is the privacy
+  boundary for `/onboard/pending`; checking `req.socket.remoteAddress` inside
+  the container was too strict because the container sees Docker bridge
+  addresses rather than the host loopback address
+- the original PowerShell tar-over-pipeline sync in `provision.ps1` corrupted
+  the working-tree archive on the real path; the wrapper now creates a local
+  tar file and uploads it via `scp` before extracting on the hardened host
+
 ### Isolation Validation Results (`WP-016`)
 
 Validation basis: `research/09` Section 9.
