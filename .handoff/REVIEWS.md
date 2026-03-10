@@ -225,3 +225,59 @@ Use this file to record durable review outcomes for active and completed work.
     mutation event on demand
 - Required follow-up:
   - none required for `WP-021`
+
+### R009 - WP-022 post-migration stabilization review (2026-03-10T21:00:00Z)
+
+- Packet: `WP-022`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - all four slices landed cleanly: webhook cleanup, standby exit criteria,
+    steady-state operator procedure, and rollback/doc verification
+  - the webhook cleanup took the strongest possible path — full API deletion
+    of all 8 stale subscriptions — rather than the documented fallback of
+    scope-blocker documentation, because the read-only owner token was
+    sufficient to delete app-owned subscriptions
+  - the steady-state operator checklist in `docs/operations/remote-host.md`
+    is concrete and copy-pasteable with real commands for all five required
+    scenarios (post-Caddy recreation, post-reboot, post-sync, post-tenant-
+    change, routine health check)
+  - the soak criteria correctly separate scheduled-work proof (daily brief)
+    from webhook-path proof (at least one event since cutover), addressing
+    the Codex feasibility clarification about conflated mechanisms
+  - the rollback doc update is the most safety-critical change: it correctly
+    warns that post-WP-022 rollback to the learning host no longer has
+    automatic webhook delivery and subscriptions must be re-created, which
+    prevents a silent failure mode during an actual incident
+  - D011 in DECISIONS.md and REL-004 in RELEASES.md are well-formed and
+    consistent with the implementation
+  - `dangerouslyAllowHostHeaderOriginFallback` appears only in Issue 12
+    historical context (WP-016→WP-020 progression), not as current practice
+  - no host runtime or config changes were made; the only live state change
+    was Shopify webhook subscription cleanup via the Admin API
+- Non-blocking observation:
+  - line 22 of `docs/operations/remote-host.md` still reads "Public webhook
+    URL retained for rollback" but the Shopify subscription set pointing at
+    that URL no longer exists after WP-022; the Caddy route is retained but
+    Shopify will not deliver to it unless subscriptions are re-created; a
+    small clarification would make this unambiguous
+- Required follow-up:
+  - none required for `WP-022`
+  - the natural next decision point is `2026-03-24` when the 14-day soak
+    window closes and the owner can evaluate learning-host disposition
+
+### R010 - WP-022 close-out acceptance (2026-03-10T21:15:00Z)
+
+- Packet: `WP-022`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - all acceptance criteria were satisfied
+  - the one non-blocking observation from `R009` was addressed by clarifying
+    that the learning-host Caddy route remains but Shopify subscriptions to
+    that URL were removed in `WP-022`
+  - no required follow-up remains for `WP-022`
+- Required follow-up:
+  - none required for `WP-022`

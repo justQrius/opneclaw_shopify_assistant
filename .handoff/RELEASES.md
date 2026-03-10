@@ -85,3 +85,36 @@ Use this file to record meaningful deployable changes.
   - restart `proof-owner` and stop the learning host again to return to the hardened boundary
 - Follow-up:
   - decide when to remove stale webhook subscriptions that still point to the learning host and historical Tailscale callback URLs
+
+### REL-004 - WP-022 post-migration stabilization (2026-03-10T18:40:39Z)
+
+- Version or identifier: `WP-022`
+- Scope:
+  - removed 8 stale app-owned Shopify webhook subscriptions that still pointed
+    at the historical Tailscale and learning-host endpoints
+  - documented the hardened-host steady-state operator checklist in
+    `docs/operations/remote-host.md`
+  - documented learning-host standby soak / exit criteria and current standby
+    cost
+  - updated rollback guidance to reflect that the stale learning-host webhook
+    subscription set no longer exists
+- Risk:
+  - low to moderate, because Shopify webhook subscription deletions are
+    irreversible
+  - no host runtime/config risk, because no tenant containers, configs, or
+    host services were changed
+- Deploy notes:
+  - post-cleanup steady state is exactly 4 active owner webhook subscriptions,
+    all pointing at `https://143.110.219.117.sslip.io/webhooks/shopify`
+  - the current owner app token was sufficient to list and delete its own stale
+    subscriptions despite only carrying the existing commerce read scopes
+  - learning-host standby remains in place; this packet defines exit criteria
+    but does not decommission the host
+- Rollback notes:
+  - documentation changes are reversible in git
+  - deleted stale Shopify subscriptions are not automatically restorable; if
+    needed, recreate them explicitly via the Admin API or `shopify.setupWebhooks`
+- Follow-up:
+  - if the hardened host satisfies the full soak criteria through
+    `2026-03-24`, draft a separate decommission-planning packet for the
+    learning host

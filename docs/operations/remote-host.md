@@ -19,7 +19,10 @@ during `WP-013`.
 - Runtime user: `openclaw`
 - OpenClaw gateway bind: `127.0.0.1:18789`
 - Learning-host gateway status after `WP-021`: stopped except for rollback drills
-- Public webhook URL retained for rollback: `https://178.128.225.131.sslip.io/webhooks/shopify`
+- Public webhook URL retained for rollback infrastructure only:
+  `https://178.128.225.131.sslip.io/webhooks/shopify`
+- Shopify subscriptions for that learning-host URL were removed in `WP-022`;
+  rollback webhook delivery now requires subscription re-creation or repointing
 - Telegram bot after standby normalization: `@Clawownerbot`
 - Telegram DM allowlist: `8370336410`
 - Model provider: Ollama Cloud via `https://ollama.com`
@@ -133,6 +136,170 @@ chmod +x /home/openclaw/tmp/smoke-check.sh
 OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 /home/openclaw/tmp/smoke-check.sh
 ```
 
+## Hardened-Host Steady-State Procedure
+
+Use this as the single operator checklist for the post-`WP-021` / post-`WP-022`
+steady state.
+
+### After recreating `onboarding-caddy`
+
+Reattach the public Caddy container to the owner tenant network so
+`proof-owner:18789` resolves again from the proxy container:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/onboarding/attach-tenant-network.sh --tenant proof-owner
+```
+
+Then verify:
+
+```bash
+curl -i https://143.110.219.117.sslip.io/webhooks/shopify
+curl -i https://143.110.219.117.sslip.io/onboard
+```
+
+Expected:
+
+- `/webhooks/shopify` returns `405` on a non-POST probe
+- `/onboard` returns `200`
+
+### After a hardened-host reboot
+
+1. Confirm the expected containers are running:
+
+```bash
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+```
+
+Expected containers:
+
+- `proof-owner`
+- `cleveruseful-beta`
+- `onboarding`
+- `onboarding-caddy`
+
+2. Re-run the Caddy network attachment step in case the proxy container was
+   recreated:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/onboarding/attach-tenant-network.sh --tenant proof-owner
+```
+
+3. Smoke-check both managed tenants:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/tenant-smoke.sh --tenant proof-owner
+bash ops/tenant-smoke.sh --tenant cleveruseful-beta
+```
+
+4. Re-check public ingress:
+
+```bash
+curl -i https://143.110.219.117.sslip.io/webhooks/shopify
+curl -i https://143.110.219.117.sslip.io/onboard
+curl -i https://143.110.219.117.sslip.io/onboard/pending
+curl -i http://127.0.0.1:19801/onboard/pending
+```
+
+Expected:
+
+- public `/webhooks/shopify` returns `405`
+- public `/onboard` returns `200`
+- public `/onboard/pending` returns `404`
+- host-loopback `/onboard/pending` returns `200`
+
+### After a repo sync or tenant update
+
+Update tenants one at a time:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/tenant-update.sh --tenant proof-owner
+bash ops/tenant-update.sh --tenant cleveruseful-beta
+```
+
+Then:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/onboarding/attach-tenant-network.sh --tenant proof-owner
+bash ops/tenant-smoke.sh --tenant proof-owner
+bash ops/tenant-smoke.sh --tenant cleveruseful-beta
+curl -i https://143.110.219.117.sslip.io/webhooks/shopify
+```
+
+### After adding or removing a tenant
+
+- if the tenant owns public webhook ingress, update the repo-managed
+  `ops/onboarding/Caddyfile`
+- recreate/reload `onboarding-caddy` as needed
+- reattach tenant networks with
+  `bash ops/onboarding/attach-tenant-network.sh --tenant <tenant>`
+- smoke-check all remaining managed tenants
+
+### Routine health check
+
+Smoke:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/tenant-smoke.sh --tenant proof-owner
+bash ops/tenant-smoke.sh --tenant cleveruseful-beta
+```
+
+Logs:
+
+```bash
+docker logs --tail 100 proof-owner
+docker logs --tail 100 cleveruseful-beta
+docker logs --tail 100 onboarding
+docker logs --tail 100 onboarding-caddy
+```
+
+Webhook subscription inventory:
+
+Use the Shopify Admin API `webhookSubscriptions` GraphQL query against
+`cleveruseful.myshopify.com` with the active owner app token. As of `WP-022`,
+the expected steady-state result is exactly four active subscriptions pointing
+to `https://143.110.219.117.sslip.io/webhooks/shopify`:
+
+- `PRODUCTS_UPDATE`
+- `ORDERS_CREATE`
+- `ORDERS_UPDATED`
+- `APP_UNINSTALLED`
+
+## Learning-Host Standby Exit Criteria
+
+The learning host remains on standby after `WP-021`; it is not yet eligible for
+decommission planning by default.
+
+- Soak period start: `2026-03-10` (owner cutover in `WP-021`)
+- Earliest decommission-planning eligibility: `2026-03-24`
+- Standby cost: as of `2026-03-10`, a DigitalOcean Basic `1 vCPU / 2 GiB`
+  Droplet is `$12.00/month` per the live
+  [Droplet pricing page](https://www.digitalocean.com/pricing/droplets)
+
+Stable hardened-host operation for soak exit means all of the following are
+true for the full soak period:
+
+- zero unplanned owner-tenant outages
+- daily brief delivered successfully every day
+- at least one successful webhook event received and processed on the hardened
+  host since cutover
+- no rollback to the learning host required
+- both managed tenants (`proof-owner`, `cleveruseful-beta`) pass smoke checks
+  at soak-end
+
+Exit gate:
+
+- if any criterion fails, the learning host remains on standby and the soak
+  period resets from the date of the last failure
+- if all criteria pass at soak-end, the owner may approve a separate
+  decommission-planning packet covering archival, resource cleanup, and rollback
+  removal
+
 ## Validated Outcomes
 
 - Remote bridge host provisioned and reachable over SSH
@@ -187,6 +354,10 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
   `@Clawownerbot`, kept `cleveruseful-beta` healthy on its separate bot, and
   moved the learning host into stopped-gateway standby after validating a brief
   rollback restart back to the learning host
+- `WP-022` then queried the live Shopify Admin API-visible webhook inventory,
+  confirmed all 12 subscriptions were visible under the current app token,
+  removed the 8 stale Tailscale and learning-host subscriptions, and left only
+  the 4 active hardened-host subscriptions in place
 - the public onboarding Caddy container now has a repo-managed attachment step
   into `proof-owner-net` via
   `ops/onboarding/attach-tenant-network.sh`, so the webhook route is
@@ -288,10 +459,15 @@ learning host and the resolution used for each.
 
 - Shopify admin still showed failures for older webhook subscriptions targeting a
   different host/path, which could be mistaken for learning-host failures.
-- Resolution: compare callback URL and subscription ID before treating a Shopify
-  admin error as a problem on the current host.
-- Operational lesson: stale subscriptions from earlier experiments should be
-  removed or clearly separated from the active learning-host endpoint.
+- Initial resolution: compare callback URL and subscription ID before treating a
+  Shopify admin error as a problem on the current host.
+- `WP-022` resolution: inventory the live app-owned subscriptions through the
+  Admin API, verify the hardened-host topic coverage first, then delete the 8
+  stale Tailscale and learning-host subscriptions. After cleanup, only the 4
+  hardened-host subscriptions remain API-visible for the current app.
+- Operational lesson: stale subscriptions should be removed once the active path
+  is proven. Until then, separate them explicitly from the current endpoint so
+  admin failures are not misread.
 
 ### 9. Full tenant isolation on the current host is constrained by host privileges
 

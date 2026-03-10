@@ -35,6 +35,27 @@ process overhead.
 
 **Participants:** Codex, Owner
 
+### D011 — WP-022 treats webhook cleanup as app-owned API inventory first and uses a 14-day standby soak gate for learning-host disposition (2026-03-10)
+
+**Decision:** For the post-migration stabilization phase, treat Shopify webhook
+cleanup as an app-owned Admin API operation: inventory the current app-visible
+subscriptions first, verify active topic coverage, then delete only the stale
+subscriptions owned by the current app credentials. In parallel, treat the
+learning host as rollback standby with explicit exit criteria rather than
+indefinite retention: a 14-day soak beginning on `2026-03-10`, with
+decommission-planning eligibility only if the hardened host remains stable
+through the full soak.
+
+**Rationale:** `WP-022` proved that the current owner app token could both list
+and delete its own stale webhook subscriptions even with only the current
+read-oriented commerce scopes. That allowed the noisy Tailscale and
+learning-host subscriptions to be removed cleanly without changing host runtime
+state. Separately, the learning host had become a fuzzy rollback artifact with
+no decision gate. Making the soak period and criteria explicit turns standby
+retention into a deliberate operator decision rather than drift.
+
+**Participants:** Codex, Owner
+
 ### D003 — Formal four-party development workflow established (2026-03-06)
 
 **Decision:** Use a four-party repo-level workflow with Claude Code as the

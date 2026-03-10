@@ -564,10 +564,16 @@ Owner cutover outcomes validated on the real hosts:
   callback and recorded one processed webhook signal
 - the learning host was successfully restarted briefly as rollback proof, served
   `shopify.status`, started `@Clawownerbot`, then was stopped again
+- `WP-022` removed the 8 stale API-visible Tailscale and learning-host webhook
+  subscriptions, leaving only the 4 active hardened-host subscriptions for the
+  current app-owned inventory
 
 The webhook callback proof used a valid signed synthetic request because the
 live Shopify app token is still read-only and cannot mutate store objects to
 force a real event on demand.
+
+Steady-state operator procedure for the hardened host now lives in
+`docs/operations/remote-host.md`.
 
 ### Deploy A Hardened Tenant
 

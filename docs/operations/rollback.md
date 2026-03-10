@@ -71,8 +71,9 @@ Notes:
 
 - the learning-host env was normalized during `WP-021` to use the replacement
   owner bot identity, so rollback does not revive the old conflicted owner bot
-- the old learning-host webhook subscription set still exists, so brief owner
-  rollback does not require immediate Shopify subscription edits
+- `WP-022` removed the stale learning-host webhook subscription set, so a
+  rollback that needs real webhook delivery beyond local smoke checks must
+  re-create or repoint subscriptions to the learning-host public URL
 - to return to the hardened boundary, stop the learning-host gateway again and
   start `proof-owner`
 

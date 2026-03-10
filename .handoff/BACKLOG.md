@@ -57,6 +57,10 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-021-done.md`) on 2026-03-10T18:30:00Z.**
 
+### WP-022 — Post-Migration Stabilization And Standby Exit Criteria
+
+**Status: completed and archived (`.handoff/archive/WP-022-done.md`) on 2026-03-10T21:15:00Z.**
+
 ## Next Packet
 
 No next packet is drafted yet.
@@ -64,4 +68,4 @@ No next packet is drafted yet.
 Suggested next focus:
 
 - reduce operator mediation in onboarding beyond OAuth handoff, while preserving the validated server-side token boundary
-- stale webhook subscription cleanup and learning-host standby/decommission planning after an owner soak period
+- learning-host decommission planning if the soak criteria remain satisfied through `2026-03-24`
