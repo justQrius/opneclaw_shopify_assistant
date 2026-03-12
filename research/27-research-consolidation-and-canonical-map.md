@@ -104,6 +104,9 @@ These remain important for background and business framing:
 - [04](./04-concept-shopify-personal-assistant.md)
 - [12](./12-execution-gates-beta-learning-ai-agents.md)
 - [15](./15-openclaw-alternatives-and-integration-stack-deep-research.md)
+- [30](./30-beta-vision-and-offer.md)
+- [31](./31-landing-page-messaging-and-structure.md)
+- [32](./32-beta-funnel-and-design-partner-application.md)
 
 Role:
 
@@ -111,6 +114,30 @@ Role:
 - early constraints
 - execution governance
 - exploratory comparison work
+- beta launch-surface and design-partner GTM guidance
+
+### Tier E: External Research Inputs And Working Syntheses
+
+These are useful inputs and should be discoverable, but they do not outrank repo
+canon by default.
+
+Documents:
+
+- [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md)
+- [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md)
+- [.sisyphus/drafts/openclaw-shopify-assistant-market-teardown.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-teardown.md)
+
+Role:
+
+- external market scan input
+- launch-pattern synthesis
+- adjunct reasoning material behind newer beta-launch docs
+
+Precedence rule:
+
+- use these to inform strategy discussion and new research docs
+- do not treat them as decision authority over Tier A through Tier D documents
+- when their recommendations conflict with repo doctrine, repo doctrine wins
 
 ## Stable Conclusions That Now Govern The Set
 
@@ -230,6 +257,7 @@ When there is tension between documents, use this order of precedence:
 4. [19](./19-vision-to-platform-requirements-for-production-agentic-ai.md), [21](./21-agent-native-stack-map-for-production-grade-personal-assistants.md), [24](./24-current-agentic-ai-market-direction-and-product-implications.md), [25](./25-model-capability-commoditization-and-product-survival.md), [26](./26-research-resource-stack-and-freshness-policy.md)
 5. Shopify-first and bridge-stage docs
 6. historical and exploratory docs
+7. external research inputs and working syntheses
 
 ## Related Documents
 

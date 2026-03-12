@@ -9,6 +9,7 @@ Canonical reading note:
 - The current source-of-truth platform set is anchored by [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md), [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md), and [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md).
 - Shopify-first OpenClaw-era docs remain useful, but should be read as bridge-stage or vertical-specific context where they differ from the newer platform docs.
 - Consolidated hierarchy and precedence are defined in [27](./27-research-consolidation-and-canonical-map.md).
+- AI-generated external research inputs are useful synthesis aids, not canon by default. The current saved launch research inputs are [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md), [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md), and [.sisyphus/drafts/openclaw-shopify-assistant-market-teardown.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-teardown.md).
 
 ---
 
@@ -43,6 +44,18 @@ Canonical reading note:
 - [16](./16-runtime-selection-for-production.md)
 - [17](./17-integration-layer-selection-for-production.md)
 - [18](./18-production-architecture-and-migration-path.md)
+
+### Beta Launch Surface / GTM Set
+
+- [30](./30-beta-vision-and-offer.md)
+- [31](./31-landing-page-messaging-and-structure.md)
+- [32](./32-beta-funnel-and-design-partner-application.md)
+
+### External Research Inputs / Synthesis Aids
+
+- [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md)
+- [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md)
+- [.sisyphus/drafts/openclaw-shopify-assistant-market-teardown.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-teardown.md)
 
 ---
 
@@ -321,6 +334,49 @@ then platform extraction and runtime transition. Also defines the remote access
 requirements for Codex, Claude Code, OpenCode, and the owner, and frames what
 `WP-013` must decide explicitly.
 
+### [30 — Beta Vision and Offer](./30-beta-vision-and-offer.md)
+*Read when defining what the public beta actually is, who it is for, what it includes, and how it should be positioned.*
+
+Defines the beta as a managed design-partner program for Shopify owner-operators.
+Sets the product promise, cohort shape, inclusion/exclusion boundaries, pilot
+format, trust-surface requirements, and success standards for the first
+customer-facing beta motion.
+
+### [31 — Landing Page Messaging and Structure](./31-landing-page-messaging-and-structure.md)
+*Read when planning the first public-facing site, headline, CTA structure, proof assets, and trust copy.*
+
+Defines the message hierarchy and section order for the beta landing page:
+hero, proof, daily brief value, proactive alerts, ask-anything intelligence,
+how-it-works, trust boundary, beta program, and CTA logic. Keeps the page tied
+to operator outcomes rather than generic agent hype.
+
+### [32 — Beta Funnel and Design-Partner Application](./32-beta-funnel-and-design-partner-application.md)
+*Read when setting up the beta application, qualification flow, founder-led outreach motion, and early funnel metrics.*
+
+Defines the funnel from traffic to accepted design partner: source strategy,
+application questions, fit rubric, review cadence, walkthrough path, early tool
+stack recommendations, and the metrics that matter more than vanity signups.
+
+### [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md)
+*Read when you want a current external research synthesis of AI startup landing-page and controlled-beta patterns with direct links and launch examples.*
+
+This is a saved external research memo focused on 2025-2026 landing-page,
+proof-asset, CTA, launch-channel, and beta-pattern observations. Treat it as an
+input to strategy work, not as a canonical product decision record.
+
+### [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md)
+*Read when you want the OpenCode market research synthesis that maps current AI launch patterns back to repo doctrine and Shopify-specific product truth.*
+
+This memo is the strongest adjunct synthesis for beta positioning and launch
+motion. It is explicitly framed as research support, not a source-of-truth
+architecture or execution document.
+
+### [.sisyphus/drafts/openclaw-shopify-assistant-market-teardown.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-teardown.md)
+*Read when you want the lighter-weight OpenCode teardown, source framing, and pattern notes behind the memo.*
+
+This draft is useful for traceability and quick pattern review, but it should be
+read as working research notes rather than a durable repo decision document.
+
 ---
 
 ## Reading Paths
@@ -394,6 +450,12 @@ requirements for Codex, Claude Code, OpenCode, and the owner, and frames what
 **"I need the near-term hosted rollout sequence and what WP-013 must decide about provider, access model, and deployment stack."**
 → Read [28](./28-execution-roadmap-and-program-plan.md) → [29](./29-hosted-beta-rollout-sequence-and-bridge-host-access-model.md) → [08](./08-production-deployment.md) → [09](./09-security-and-access.md)
 
+**"I need to define the managed beta itself: the offer, the landing page, and the design-partner funnel."**
+→ Read [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md) → [12](./12-execution-gates-beta-learning-ai-agents.md)
+
+**"I want the current external market research inputs that informed the beta-launch docs."**
+→ Read [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md) → [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md) → [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md)
+
 ---
 
 ## Document Status
@@ -426,5 +488,8 @@ requirements for Codex, Claude Code, OpenCode, and the owner, and frames what
 | 27 | Research Consolidation and Canonical Map | Analysis complete |
 | 28 | Execution Roadmap and Program Plan | Analysis complete |
 | 29 | Hosted Beta Rollout Sequence and Bridge Host Access Model | Analysis complete |
+| 30 | Beta Vision and Offer | Analysis complete |
+| 31 | Landing Page Messaging and Structure | Analysis complete |
+| 32 | Beta Funnel and Design-Partner Application | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
