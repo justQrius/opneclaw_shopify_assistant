@@ -13,7 +13,12 @@ If there is tension, follow the precedence defined in
 Before implementation, define:
 
 - problem
+- user / job to be done
 - hypothesis
+- user outcome / UX constraint
+- root constraint / invariant
+- assumptions to test
+- smallest learning slice
 - thin-slice scope
 - out-of-scope
 - affected files
@@ -29,6 +34,7 @@ Use `.handoff/CURRENT.md` and the template in `.handoff/templates/work-packet.md
 Gather:
 
 - local code context
+- canonical project docs
 - external official docs where needed
 - repo or implementation references where needed
 
@@ -45,6 +51,7 @@ Use:
 
 - unit and integration tests for deterministic behavior
 - evals or scenario checks for model behavior
+- integration or boundary checks for non-trivial workflow changes
 - smoke checks for deployment-sensitive paths
 
 ## Step 6: Implement in small, reviewable steps
@@ -60,8 +67,10 @@ Prefer changes that are:
 Reviews should prioritize:
 
 - correctness
+- root-cause fit
 - regressions
 - security
+- user-workflow preservation
 - missing tests and evals
 - production and deployment risk
 
@@ -88,6 +97,7 @@ If the learning is durable, update:
 - `docs/engineering/`
 - `.handoff/DECISIONS.md`
 - `.handoff/RELEASES.md`
+- `.handoff/CURRENT.md` notes with disproven assumptions or repeated friction
 
 ## Size Rule
 

@@ -35,3 +35,39 @@ Inputs:
 - `OPENCLAW_GATEWAY_PORT` from environment or `~/.openclaw/.env`
 - optional `OPENCLAW_GATEWAY_HOST` (default `127.0.0.1`)
 - optional `SMOKE_REQUIRE_CRON=1` to fail if no cron jobs are installed
+
+## `audit_repo.py`
+
+Validates the active engineering packet and the repo's core harness structure.
+
+Run from the repo root:
+
+```bash
+python scripts/audit_repo.py .
+```
+
+It checks:
+
+- required harness files for the current enforcement baseline
+- whether `.handoff/CURRENT.md` is either a valid idle state or a packet with
+  the required sections
+- whether the packet template includes the required planning fields
+- whether review linkage is present or at least warned about when relevant
+
+## `check_packet_scope.py`
+
+Inspects the current git working tree for obvious packet/scope/harness hygiene
+violations.
+
+Run from the repo root:
+
+```bash
+python scripts/check_packet_scope.py .
+```
+
+It checks:
+
+- whether non-trivial local changes have an active packet in an approved working
+  state
+- whether harness changes also touch durable logs
+- whether review-state work has the expected review-log touch

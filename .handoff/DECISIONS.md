@@ -56,6 +56,26 @@ retention into a deliberate operator decision rather than drift.
 
 **Participants:** Codex, Owner
 
+### D012 — Harness retrofit adds implementation-phase doctrine and the first repo-local enforcement layer (2026-03-25)
+
+**Decision:** Extend the existing engineering operating system with three new
+docs (`15-implementation-development-principles`, `16-first-principles-and-design-thinking`,
+`17-mechanical-enforcement`), retrofit the shared work-packet template to
+capture user job / UX constraint / root constraint / assumptions / smallest
+learning slice, and adopt a first enforcement layer of repo-local Python checks
+plus a GitHub Actions workflow.
+
+**Rationale:** The repo already had strong doctrine and durable logs, but the
+implementation-era expectations were still partly implicit. The missing docs and
+checks created a gap between "the repo says packets matter" and "the repo can
+guide and validate packet quality consistently." The retrofit closes that gap
+without replacing the established OpenClaw / Shopify operating truth or the
+existing four-party workflow. The enforcement layer is intentionally lightweight:
+it validates structure and obvious hygiene, allows the valid idle state of "No
+active work packet.", and leaves nuanced architecture judgment to review.
+
+**Participants:** Codex, Owner
+
 ### D003 — Formal four-party development workflow established (2026-03-06)
 
 **Decision:** Use a four-party repo-level workflow with Claude Code as the

@@ -15,12 +15,17 @@ Use this checklist for code review, design review, and release review.
 ## Core Questions
 
 - Does the change solve the stated problem?
+- Does it address the root cause or only a symptom?
 - Does it match the packet scope?
 - Does it violate the product or engineering doctrine?
+- Does it preserve the intended user or operator workflow?
+- Were the stated assumptions actually tested?
 - Are trust boundaries still explicit?
 - Could this double-execute, race, or silently fail?
 - Are auth, secrets, and approvals handled correctly?
 - Are tests and evals proportionate to the risk?
+- Was an integration or boundary check run where the change crosses real
+  systems?
 - Is the change observable in production?
 - Is rollback practical?
 
@@ -31,6 +36,7 @@ Use this checklist for code review, design review, and release review.
 Check:
 
 - first-principles coherence
+- user-job and UX-constraint fit
 - architecture fit
 - boundary placement
 - production implications

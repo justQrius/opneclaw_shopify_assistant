@@ -65,6 +65,10 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-023-done.md`) on 2026-03-10T20:17:43Z.**
 
+### WP-024 — Engineering Harness Retrofit And Enforcement Baseline
+
+**Status: completed and archived (`.handoff/archive/WP-024-done.md`) on 2026-03-25T16:58:41Z.**
+
 ## Next Packet
 
 No next packet is drafted yet.

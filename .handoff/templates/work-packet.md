@@ -4,7 +4,7 @@
 
 - Packet ID:
 - Title:
-- Status: draft | approved | in-progress | review-requested | done
+- Status: draft | approved | in-progress | review-requested | review-complete | done
 - Gate:
 - Owner:
 - Driver agent:
@@ -19,6 +19,10 @@
 
 What problem are we solving?
 
+## User / Job To Be Done
+
+Who needs this change and what job are they trying to complete?
+
 ## Vision Link
 
 Which product or doctrine goals does this work serve?
@@ -26,6 +30,24 @@ Which product or doctrine goals does this work serve?
 ## Hypothesis
 
 What do we believe this change will improve?
+
+## User Outcome / UX Constraint
+
+What user-facing outcome should improve, and what workflow or UX constraint must
+remain true?
+
+## Root Constraint / Invariant
+
+What trust boundary, runtime rule, or non-negotiable constraint must remain
+true?
+
+## Assumptions To Test
+
+Which assumptions is this slice testing directly?
+
+## Smallest Learning Slice
+
+What is the narrowest reversible change that teaches something important?
 
 ## Thin-Slice Scope
 
@@ -52,7 +74,7 @@ What is intentionally deferred?
 ### External
 
 - Official docs:
-- Reference repos or examples:
+- Reference implementations / repos / examples:
 - Other supporting sources:
 
 ## Acceptance Criteria
@@ -63,6 +85,7 @@ What is intentionally deferred?
 
 - Tests to add or update:
 - Evals or scenarios to add or run:
+- Integration or boundary checks:
 - Manual smoke checks:
 
 ## Deployment Impact

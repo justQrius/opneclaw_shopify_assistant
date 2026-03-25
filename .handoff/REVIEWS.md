@@ -355,3 +355,30 @@ Use this file to record durable review outcomes for active and completed work.
     returning the hardened host to the steady-state baseline afterward
 - Required follow-up:
   - none required for `WP-023`
+
+### R013 - WP-024 harness retrofit review (2026-03-25T16:58:41Z)
+
+- Packet: `WP-024`
+- Reviewer: `Codex`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - the retrofit completes the missing harness layer for this repo: implementation-phase doctrine, first-principles/design-thinking doctrine, and the first repo-local enforcement layer
+  - packet/template/doctrine vocabulary is now aligned around the stronger packet shape, including user job, UX constraint, root constraint, assumptions, learning slice, and integration checks
+  - review-identified enforcement gaps were fixed before close-out: nested untracked harness files are now detected at file granularity, the CI workflow is part of the required baseline, and the packet template now matches the status vocabulary accepted by the scripts
+  - the remaining `audit_harness.py` inconsistency from the temporary scaffold smoke test is documented honestly as upstream tooling behavior rather than overclaimed as a full pass
+- Required follow-up:
+  - none required for `WP-024`
+
+### R014 - WP-024 close-out acceptance (2026-03-25T16:58:41Z)
+
+- Packet: `WP-024`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner directed review and close-out after the enforcement-layer findings were addressed
+  - repo-local audit and scope checks pass with the retrofitted baseline
+  - no packet-blocking issues remain for this harness slice
+- Required follow-up:
+  - none required for `WP-024`

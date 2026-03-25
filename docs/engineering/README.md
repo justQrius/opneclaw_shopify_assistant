@@ -22,6 +22,12 @@ Then use the supporting checklists:
 - `docs/engineering/13-review-checklist.md`
 - `docs/engineering/14-release-and-versioning.md`
 
+Use these when implementation or harness discipline needs to be stricter:
+
+- `docs/engineering/15-implementation-development-principles.md`
+- `docs/engineering/16-first-principles-and-design-thinking.md`
+- `docs/engineering/17-mechanical-enforcement.md`
+
 Canonical research anchors:
 
 - `research/05-full-product-vision.md`

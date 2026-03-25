@@ -56,6 +56,12 @@ Read these shared workflow files before non-trivial work:
 2. `docs/engineering/02-engineering-doctrine.md`
 3. `docs/engineering/10-development-loop.md`
 
+Implementation / enforcement support docs:
+
+- `docs/engineering/15-implementation-development-principles.md`
+- `docs/engineering/16-first-principles-and-design-thinking.md`
+- `docs/engineering/17-mechanical-enforcement.md`
+
 Canonical research anchors:
 
 - `research/05-full-product-vision.md`
@@ -72,6 +78,8 @@ Execution rules:
 - record durable reviews in `.handoff/REVIEWS.md`
 - record meaningful deployable changes in `.handoff/RELEASES.md`
 - record durable architectural choices in `.handoff/DECISIONS.md`
+- run `python scripts/audit_repo.py .` and `python scripts/check_packet_scope.py .`
+  for harness-sensitive changes
 
 ## Development Workflow
 
