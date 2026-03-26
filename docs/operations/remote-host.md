@@ -279,6 +279,9 @@ Container runtime requirement for the automated lifecycle:
 - the onboarding container must include `--add-host host.docker.internal:host-gateway`
   so host-local tenant ports (`127.0.0.1:19789+`) remain reachable through
   `TENANT_GATEWAY_HOST=host.docker.internal`
+- the onboarding container must also include `bash` and `python3`; both are
+  required by the lifecycle command path (`approve-onboarding.sh`,
+  `tenant-status.sh`, `tenant-remove.sh`)
 
 Tenant creation now also expects the host env:
 
@@ -315,6 +318,13 @@ Interpretation:
   failed; inspect `lastFailure`
 - `status: "provisioned"` means tenant create, cron install, sync, and the
   metadata close-out succeeded
+
+Model validation note:
+
+- `ollama/minimax-m2.7` produced repeated upstream `503 Service Temporarily
+  Unavailable` responses during live Telegram runs on March 26, 2026. Keep
+  `ollama/gpt-oss:20b` as the provisioning default unless a candidate model is
+  explicitly validated on the hardened host first.
 - `lastWarning` means the tenant is healthy but the first brief delivery did
   not complete cleanly
 - retry from `failed` is safe only when the tenant does not already exist
