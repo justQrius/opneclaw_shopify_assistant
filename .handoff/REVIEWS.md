@@ -382,3 +382,33 @@ Use this file to record durable review outcomes for active and completed work.
   - no packet-blocking issues remain for this harness slice
 - Required follow-up:
   - none required for `WP-024`
+
+### R015 - WP-025 NemoClaw runtime evaluation review (2026-03-25T19:17:15Z)
+
+- Packet: `WP-025`
+- Reviewer: `Claude Code` (recorded by `Codex`)
+- Review type: packet / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - packet conclusion is explicit and decision-grade: `adopt later` for a bounded bridge-runtime or self-hosted/private-tier experiment, `do not adopt now` for hosted managed-beta core, and `do not treat NemoClaw as a platform pivot`
+  - recommendation is internally consistent with the scored rubric and thresholds: strong trust-boundary and self-hosted fit signals are outweighed by explicitly documented alpha / early-preview / not-production-ready maturity constraints for hosted-core adoption
+  - evidence grounding meets the packet gate: local canon anchors (`research/05`, `18`, `22`, `29`) plus primary-source NemoClaw runtime/security/maturity evidence are recorded, and the bridge-only architectural invariant is preserved
+  - required follow-up spike shape is explicitly specified (environment, baseline, success metrics, failure criteria, rollback, timebox, artifacts), enabling a future `later` packet without scope ambiguity
+- Required follow-up:
+  - owner close-out disposition for `WP-025` when ready
+
+### R016 - WP-025 close-out acceptance (2026-03-25T23:59:27Z)
+
+- Packet: `WP-025`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - packet delivered a decision-grade NemoClaw recommendation without weakening
+    the repo canon that OpenClaw remains bridge-runtime territory
+  - close-out accepts the `adopt later` conclusion only as guidance for a
+    future narrow experiment; no hosted-beta core change or platform pivot is
+    authorized from this packet alone
+  - no packet-blocking review items remain after `R015`
+- Required follow-up:
+  - none required for `WP-025`

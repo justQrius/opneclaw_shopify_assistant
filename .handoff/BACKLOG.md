@@ -69,11 +69,15 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-024-done.md`) on 2026-03-25T16:58:41Z.**
 
+### WP-025 — NemoClaw Secure Bridge Runtime Evaluation
+
+**Status: completed and archived (`.handoff/archive/WP-025-done.md`) on 2026-03-25T23:59:27Z.**
+
 ## Next Packet
 
-No next packet is drafted yet.
+No packet is currently active in `CURRENT.md`.
 
-Suggested next focus:
+Suggested follow-on focus after `WP-025`:
 
 - learning-host decommission planning if the soak criteria remain satisfied through `2026-03-24`
 - post-`WP-023` operator feedback and failure-notification refinement if real merchant onboarding exposes new friction
