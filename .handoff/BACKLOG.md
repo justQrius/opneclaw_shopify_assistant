@@ -102,16 +102,38 @@ Closed after repo implementation, review approval (`R017`), and owner close-out
 (`R018`). Remaining operational follow-up moved out of packet scope: hardened-host
 redeploy, Telegram `/start` chat-id handler, and owner-tenant persona dogfood.
 
-### WP-028 — Stripe Billing and Paid Beta Onboarding
+### WP-028 — Onboarding Runtime Hardening — Post-Dogfood Fix Slice
 
-**Status: not yet drafted. Queued after WP-027.**
+**Status: active in `CURRENT.md` as of 2026-03-26T22:30:00Z.**
 
-After the owner validates the merchant-zero beta flow (WP-027), the next
-commercial gate is paid beta validation (G3): Stripe subscription, trial period,
-webhook handling, and billing lifecycle. This is out of scope for WP-027.
+Closes operational gaps exposed in the WP-027 merchant-zero proof run:
+Telegram `/start` circular dependency, onboarding container missing `bash`/`python3`,
+brittle `approve-onboarding.sh` path, and `minimax-m2.7` 503 root-cause diagnosis.
+Required before the first external beta merchant.
+
+### WP-029 — Shopify App Distribution Unlock For Multi-Store Beta
+
+**Status: draft candidate. Queued immediately after WP-028 close-out.**
+
+WP-028 proved hosted onboarding/runtime reliability for the current app identity,
+but the first external-store attempt surfaced a Shopify-side install boundary:
+the active app registration is constrained to the current org/store context, so
+outside stores cannot complete install/onboarding. This is now the real pre-beta
+blocker and must land before Stripe billing work.
+
+Thin-slice intent for WP-029:
+- verify the current `OPENCLAW_ASSISTANT` app registration/distribution shape in
+  Shopify Partner/Admin (custom-app vs partner-managed direct-install)
+- if constrained, establish a partner-managed app identity intended for
+  multi-store direct-install SaaS
+- rotate onboarding config to that app's client ID/secret and re-run a
+  non-owner store onboarding proof
+
+Commercial billing packet (Stripe) is deferred until this distribution unlock is
+validated.
 
 ## Next Packet
 
-No active packet. WP-026 (learning host decision memo) remains deferred. WP-028
-(billing) is the next undrafted commercial slice once the hardened-host
-deployment and merchant-zero validation steps from WP-027 are complete.
+`WP-028` is active in `CURRENT.md`. WP-026 (learning host decision memo) remains
+deferred. WP-029 (Shopify app distribution unlock) follows WP-028. Stripe
+billing moves to the next packet after WP-029.

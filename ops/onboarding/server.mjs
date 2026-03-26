@@ -150,6 +150,62 @@ async function findRequestLocation(config, shop) {
   return null;
 }
 
+async function findMerchantStatusLocation(config, shop) {
+  const pendingPath = metadataPathForShop(config.pendingRoot, shop);
+  const provisionedPath = metadataPathForShop(config.provisionedRoot, shop);
+
+  const pendingExists = await fileExists(pendingPath);
+  const provisionedExists = await fileExists(provisionedPath);
+
+  const pending = pendingExists
+    ? {
+        root: config.pendingRoot,
+        dir: path.dirname(pendingPath),
+        metadataPath: pendingPath,
+        metadata: await readJson(pendingPath, null),
+      }
+    : null;
+  const provisioned = provisionedExists
+    ? {
+        root: config.provisionedRoot,
+        dir: path.dirname(provisionedPath),
+        metadataPath: provisionedPath,
+        metadata: await readJson(provisionedPath, null),
+      }
+    : null;
+
+  if (!pending?.metadata) return provisioned;
+  if (!provisioned?.metadata) return pending;
+
+  const pendingStatus = pending.metadata.status ?? "pending";
+  if (pendingStatus === "pending" || pendingStatus === "provisioning") {
+    return pending;
+  }
+
+  return provisioned;
+}
+
+export { findMerchantStatusLocation };
+
+function isActiveProvisionedRecord(metadata) {
+  if (!metadata || metadata.status !== "provisioned") return false;
+  if (metadata.disconnectedAt || metadata.status === "disconnected") return false;
+  return Boolean(metadata.tenant ?? metadata.provisioning?.tenant);
+}
+
+async function findActiveProvisionedLocation(config, shop) {
+  const provisionedPath = metadataPathForShop(config.provisionedRoot, shop);
+  if (!(await fileExists(provisionedPath))) return null;
+  const metadata = await readJson(provisionedPath, null);
+  if (!isActiveProvisionedRecord(metadata)) return null;
+  return {
+    root: config.provisionedRoot,
+    dir: path.dirname(provisionedPath),
+    metadataPath: provisionedPath,
+    metadata,
+  };
+}
+
 async function updateMetadataAt(metadataPath, updater) {
   const current = (await readJson(metadataPath, {})) ?? {};
   const next = await updater(current);
@@ -406,19 +462,21 @@ function renderStatusPage(title, message, extra = "") {
   return renderShell(title, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${extra}`);
 }
 
-function renderTelegramConnectPage(config, shop, errorMessage = "") {
+export function renderTelegramConnectPage(config, shop, errorMessage = "") {
   const errorBlock = errorMessage ? `<p class="error">${escapeHtml(errorMessage)}</p>` : "";
-  const botUrl = `https://t.me/${encodeURIComponent(config.telegramBotUsername)}`;
+  const userInfoBotUrl = "https://t.me/userinfobot";
+  const deliveryBotUrl = `https://t.me/${encodeURIComponent(config.telegramBotUsername)}`;
   return renderShell(
     "Connect Telegram",
     `<h1>Connect Telegram</h1>
      <p class="muted">Telegram is the only beta delivery channel in this slice.</p>
      <div class="hint stack">
-       <strong>1. Open the bot</strong>
-       <a class="button secondary" href="${botUrl}" target="_blank" rel="noreferrer">Open Telegram bot</a>
+       <strong>1. Find your chat ID</strong>
+       <a class="button secondary" href="${userInfoBotUrl}" target="_blank" rel="noreferrer">Open @userinfobot</a>
        <strong>2. Send <code>/start</code></strong>
-       <span>The bot should reply with your chat ID.</span>
+       <span><code>@userinfobot</code> will reply with your Telegram chat ID.</span>
        <strong>3. Paste the chat ID here</strong>
+       <span>After setup, your assistant will deliver messages through <a href="${deliveryBotUrl}" target="_blank" rel="noreferrer">@${escapeHtml(config.telegramBotUsername)}</a>.</span>
      </div>
      ${errorBlock}
      <form method="post" action="/onboard/complete">
@@ -538,12 +596,11 @@ function spawnDetached(command, args, options = {}) {
     detached: true,
     stdio: "ignore",
   });
-  child.unref();
   return child;
 }
 
 async function readProvisioningState(config, shop) {
-  const location = await findRequestLocation(config, shop);
+  const location = await findMerchantStatusLocation(config, shop);
   if (!location || !location.metadata) return { status: "missing", shop, lastError: "shop_not_found" };
   let metadata = location.metadata;
   if (
@@ -640,6 +697,18 @@ export function createApp(config = loadConfig()) {
         return sendHtml(res, 400, renderStatusPage("Permissions incomplete", `Missing required scopes: ${missingScopes.join(", ")}.`));
       }
       await verifyShopIdentity(config, shop, tokenResponse.access_token);
+      const activeProvisioned = await findActiveProvisionedLocation(config, shop);
+      if (activeProvisioned) {
+        const tokenPath = activeProvisioned.metadata.shopifyTokenPath || path.join(activeProvisioned.dir, "shopify-token.txt");
+        await writeSecretFile(tokenPath, tokenResponse.access_token);
+        await updateMetadataAt(activeProvisioned.metadataPath, (current) => ({
+          ...current,
+          scopes: [...grantedScopes],
+          shopifyTokenPath: tokenPath,
+          updatedAt: new Date().toISOString(),
+        }));
+        return redirect(res, `/status/auth?shop=${encodeURIComponent(shop)}`);
+      }
       await storePendingToken(config, shop, tokenResponse.access_token, [...grantedScopes]);
       return sendHtml(res, 200, renderTelegramConnectPage(config, shop));
     } catch (error) {
@@ -657,7 +726,10 @@ export function createApp(config = loadConfig()) {
         status: "provisioning",
         updatedAt: new Date().toISOString(),
         provisioningStartedAt: new Date().toISOString(),
+        provisioningSpawnedAt: undefined,
+        failedAt: undefined,
         lastError: undefined,
+        lastFailure: undefined,
       };
     });
     if (next.status === "provisioned" || next.provisioningSpawnedAt) return;
@@ -665,7 +737,28 @@ export function createApp(config = loadConfig()) {
     const [command, ...baseArgs] = config.approveCommand;
     try {
       await updateMetadataAt(metadataPath, (current) => ({ ...current, provisioningSpawnedAt: new Date().toISOString() }));
-      spawnDetached(command, [...baseArgs, "--store", path.basename(path.dirname(metadataPath))]);
+      const child = spawnDetached(command, [...baseArgs, "--store", path.basename(path.dirname(metadataPath))]);
+      child.on("error", async (error) => {
+        console.error("[onboarding] provisioning spawn failed", { metadataPath, error: String(error) });
+        try {
+          await updateMetadataAt(metadataPath, (current) => ({
+            ...current,
+            status: "failed",
+            updatedAt: new Date().toISOString(),
+            failedAt: new Date().toISOString(),
+            lastError: "provisioning_spawn_failed",
+            lastFailure: {
+              step: "spawn",
+              exitCode: 1,
+              stderrSummary: String(error),
+              tenantCreated: false,
+            },
+          }));
+        } catch (updateError) {
+          console.error("[onboarding] failed to persist spawn failure", { metadataPath, error: String(updateError) });
+        }
+      });
+      child.unref();
     } catch (error) {
       await updateMetadataAt(metadataPath, (current) => ({
         ...current,
@@ -720,6 +813,10 @@ export function createApp(config = loadConfig()) {
     if (!chatId) {
       return sendHtml(res, 400, renderTelegramConnectPage(config, shop, "Enter a valid non-zero integer chat ID."));
     }
+    const activeProvisioned = await findActiveProvisionedLocation(config, shop);
+    if (activeProvisioned) {
+      return redirect(res, `/status/auth?shop=${encodeURIComponent(shop)}`);
+    }
     let location = await findRequestLocation(config, shop);
     if (!location) {
       return sendHtml(res, 404, renderStatusPage("Connection expired", "Your onboarding request was not found. Please start again."));
@@ -753,7 +850,7 @@ export function createApp(config = loadConfig()) {
     const shop = sanitizeShopDomain(url.searchParams.get("shop") ?? "");
     if (!shop) return sendHtml(res, 400, renderStatusPage("Missing store", "A valid shop domain is required."));
     if (!(await requireStatusSession(shop, req, res))) return;
-    const location = await findRequestLocation(config, shop);
+    const location = await findMerchantStatusLocation(config, shop);
     if (!location || !location.metadata) {
       return sendHtml(res, 404, renderStatusPage("Not found", "No merchant record exists for this store."));
     }

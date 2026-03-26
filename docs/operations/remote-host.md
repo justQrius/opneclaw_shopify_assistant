@@ -282,6 +282,21 @@ Container runtime requirement for the automated lifecycle:
 - the onboarding container must also include `bash` and `python3`; both are
   required by the lifecycle command path (`approve-onboarding.sh`,
   `tenant-status.sh`, `tenant-remove.sh`)
+- the onboarding container must mount both `/srv/openclaw-tenants` and
+  `/var/run/docker.sock`; the lifecycle scripts need tenant env/state and the
+  Docker daemon to create, inspect, and remove tenant containers
+
+Redeploy the onboarding container from the repo-managed Dockerfile:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/onboarding/deploy.sh
+```
+
+This script rebuilds `ops/onboarding/Dockerfile`, recreates the `onboarding`
+container, mounts `/srv/openclaw-onboarding`, `/srv/openclaw-tenants`, and
+`/var/run/docker.sock`, and verifies `bash` + `python3` inside the running
+container.
 
 Tenant creation now also expects the host env:
 
@@ -325,6 +340,16 @@ Model validation note:
   Unavailable` responses during live Telegram runs on March 26, 2026. Keep
   `ollama/gpt-oss:20b` as the provisioning default unless a candidate model is
   explicitly validated on the hardened host first.
+- Direct Ollama Cloud verification on March 26, 2026:
+  - `GET https://ollama.com/api/tags` with the active API key listed
+    `minimax-m2.7`
+  - `POST https://ollama.com/api/chat` with `model=gpt-oss:20b` returned `200`
+  - `POST https://ollama.com/api/chat` with `model=minimax-m2.7` returned `503`
+  - `POST https://ollama.com/api/chat` with `model=minimax/minimax-m2.7`
+    returned `404`
+- Conclusion: the key and native API path are valid; `minimax-m2.7` currently
+  fails as an upstream model-serving issue (or unavailable entitlement) rather
+  than a missing auth or wrong base URL.
 - `lastWarning` means the tenant is healthy but the first brief delivery did
   not complete cleanly
 - retry from `failed` is safe only when the tenant does not already exist

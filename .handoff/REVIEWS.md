@@ -452,3 +452,18 @@ Use this file to record durable review outcomes for active and completed work.
   - no packet-blocking review items remain after `R015`
 - Required follow-up:
   - none required for `WP-025`
+
+### R019 - WP-028 onboarding runtime hardening review (2026-03-26T15:40:31Z)
+
+- Packet: `WP-028`
+- Reviewer: `Codex`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - prior P1 retry-wedge issue is resolved in `ops/onboarding/server.mjs`: retry paths now clear stale spawn/failure markers before guard evaluation, so failed requests can reprovision without manual operator cleanup
+  - prior P2 close-out ordering issue is resolved in `ops/approve-onboarding.sh`: request archival move and post-move `shopifyTokenPath` rewrite happen before final `status: provisioned` metadata write
+  - prior P3 coverage gap is resolved for critical server paths: `ops/onboarding/server.test.mjs` now includes direct regression tests for spawn-failure retry behavior and merchant-status precedence
+  - packet verification commands pass on current tree: `node --test ops/onboarding/server.test.mjs`, `node --check ops/onboarding/server.mjs`, `bash -n` for `ops/approve-onboarding.sh` and `ops/onboarding/deploy.sh`, plus `python scripts/audit_repo.py .` and `python scripts/check_packet_scope.py .`
+  - host validation evidence in packet notes is consistent with acceptance intent: fresh approve flow reached `provisioned` and authenticated merchant status rendered live tenant details
+- Required follow-up:
+  - owner-run clean-browser merchant-zero pass remains the final acceptance item before packet close-out
