@@ -397,6 +397,46 @@ Use this file to record durable review outcomes for active and completed work.
 - Required follow-up:
   - owner close-out disposition for `WP-025` when ready
 
+### R017 - WP-027 closed beta end-to-end merchant experience review (2026-03-26T22:00:00Z)
+
+- Packet: `WP-027`
+- Reviewer: `Claude Code`
+- Review type: implementation review
+- Outcome: `approve`
+- Key findings:
+  - All five work areas land as specified: onboarding Telegram connect flow, idempotency state machine, persona injection, brief/alert tone upgrade, merchant status page with HMAC session cookie, and disconnect/uninstall chain.
+  - Security-critical paths are correct: `verifyShopifyHmac` unchanged and intact; `verifySessionCookie` compares base64url cookie strings with `timingSafeEqual` after a length guard; `isMalformedStoreKey` + `isWithinPluginRoot` double-fence the uninstall path traversal; the `/internal/tenant-remove` endpoint is 404 when `lifecycleApiToken` is unset.
+  - CLAUDE.md execute signature convention is followed throughout; `watchlistAdd` registration in `index.ts` uses `(_toolCallId, args)` correctly.
+  - Stale provisioning recovery is passive and correctly placed in `readProvisioningState` (called on every `/onboard/status` poll).
+  - `triggerProvisioning` idempotency guard is functional: the state machine prevents re-entry via the atomic metadata write; `provisioningSpawnedAt` is written before spawn.
+  - Persona template renders `{{STORE_DOMAIN}}` and produces `SOUL.md`; correctly injected via `tenant-create.sh` for every new tenant, not only the owner.
+  - Brief tone matches `research/05` vision example: "Good morning! ☀️ Here's your overnight summary…", "Anything you want to dig into?". Warm and Telegram-friendly.
+  - Lifecycle callback chain is wired: `app/uninstalled` webhook → `handleUninstall` → `notifyLifecycleRemoval` → `/internal/tenant-remove`.
+- P2 items (non-blocking, tracked):
+  1. `/onboard/complete` has no CSRF token binding the Telegram connect form submission to the OAuth session. An attacker who knows the shop domain could POST during the onboarding window to redirect the first brief to their own chat ID. Acceptable for single-owner controlled beta; should be hardened before multi-merchant rollout.
+  2. `triggerProvisioning` has a narrow double-spawn race between the `provisioningSpawnedAt` check and the write. Node.js async mitigates this significantly but does not eliminate it. Acceptable for single-host beta; use a mutex or advisory lock at scale.
+  3. `executeDisconnect` awaits the tenant-remove shell script synchronously on the HTTP response thread. For beta with a single user and a fast Docker remove, this is fine; at scale, move to fire-and-poll.
+- Required follow-up:
+  - Hardened host redeployment: onboarding container must be redeployed with `SESSION_SECRET`, `TELEGRAM_BOT_USERNAME`, `LIFECYCLE_API_TOKEN` (optional), and updated command wiring (see `docs/operations/remote-host.md`).
+  - Telegram bot `/start` handler must be configured to reply with the user's chat ID (bot configuration, not a code change).
+  - Owner-tenant dogfood persona apply: one-time manual step on the hardened host to copy `system-prompt.txt` rendering to the owner tenant's `SOUL.md`.
+  - P2 CSRF and double-spawn items are deferred to a post-beta hardening packet.
+
+### R018 - WP-027 close-out acceptance (2026-03-26T01:57:19Z)
+
+- Packet: `WP-027`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - packet implementation is accepted for archive after `R017` with no remaining packet-blocking findings
+  - repo-level verification is complete: automated tests passed and harness checks are clean
+  - remaining work is operational deployment and merchant-zero validation on the hardened host, not further repo implementation before close-out
+- Required follow-up:
+  - redeploy onboarding with the required env and command wiring
+  - configure the Telegram bot `/start` handler to return the chat ID
+  - apply the persona once to the owner tenant and run the merchant-zero beta flow
+
 ### R016 - WP-025 close-out acceptance (2026-03-25T23:59:27Z)
 
 - Packet: `WP-025`

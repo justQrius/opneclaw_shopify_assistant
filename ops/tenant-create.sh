@@ -25,6 +25,7 @@ webhook_public_url=""
 ollama_api_key_file=""
 ollama_model_id="gpt-oss:20b"
 ollama_base_url="https://ollama.com"
+persona_template_path="$SCRIPT_DIR/templates/system-prompt.txt"
 
 usage() {
   cat <<'EOF'
@@ -116,11 +117,14 @@ config_file="$(tenant_config_file "$tenant")"
 delivery_to="${delivery_to:-$tenant}"
 
 mkdir -p "$tenant_home_path/.openclaw" "$tenant_home_path/tmp"
+[[ -f "$persona_template_path" ]] || die "persona template not found: $persona_template_path"
 
 {
   printf 'OPENCLAW_GATEWAY_TOKEN=%s\n' "$gateway_token"
   printf 'OPENCLAW_GATEWAY_PORT=%s\n' "$CONTAINER_GATEWAY_PORT"
   printf 'TENANT_HOST_PORT=%s\n' "$host_port"
+  printf 'SHOPIFY_ASSISTANT_TENANT_ID=%s\n' "$tenant"
+  printf 'SHOPIFY_ASSISTANT_STORE_DOMAIN=%s\n' "$store_domain"
   printf 'SHOPIFY_ADMIN_TOKEN=%s\n' "$shopify_token"
   if [[ -n "$telegram_bot_token" ]]; then
     printf 'TELEGRAM_BOT_TOKEN=%s\n' "$telegram_bot_token"
@@ -130,6 +134,12 @@ mkdir -p "$tenant_home_path/.openclaw" "$tenant_home_path/tmp"
   fi
   if [[ -n "$ollama_api_key" ]]; then
     printf 'OLLAMA_CLOUD_API_KEY=%s\n' "$ollama_api_key"
+  fi
+  if [[ -n "${ONBOARDING_LIFECYCLE_URL:-}" ]]; then
+    printf 'SHOPIFY_ASSISTANT_LIFECYCLE_URL=%s\n' "$ONBOARDING_LIFECYCLE_URL"
+  fi
+  if [[ -n "${ONBOARDING_LIFECYCLE_TOKEN:-}" ]]; then
+    printf 'SHOPIFY_ASSISTANT_LIFECYCLE_TOKEN=%s\n' "$ONBOARDING_LIFECYCLE_TOKEN"
   fi
 } | write_text_lf "$env_file"
 
@@ -146,6 +156,18 @@ OLLAMA_API_KEY_ENABLED="$([[ -n "$ollama_api_key" ]] && printf '1' || printf '0'
 OLLAMA_MODEL_ID="$ollama_model_id" \
 OLLAMA_BASE_URL="$ollama_base_url" \
 python3 "$SCRIPT_DIR/render-tenant-config.py" | write_text_lf "$config_file"
+
+python3 - "$persona_template_path" "$tenant_home_path/SOUL.md" "$store_domain" <<'PY'
+from pathlib import Path
+import sys
+
+template_path = Path(sys.argv[1])
+output_path = Path(sys.argv[2])
+store_domain = sys.argv[3]
+template = template_path.read_text(encoding="utf-8")
+rendered = template.replace("{{STORE_DOMAIN}}", store_domain)
+output_path.write_text(rendered.rstrip() + "\n", encoding="utf-8", newline="\n")
+PY
 
 chown -R 1000:1000 "$tenant_home_path"
 ensure_shared_image

@@ -22,6 +22,7 @@ import {
   pickKpiForDate,
   safeArray,
 } from "./utils.js";
+import { formatWatchlistEntry, readWatchlist } from "./watchlist.js";
 
 type ToolContext = {
   pluginConfig?: unknown;
@@ -38,6 +39,7 @@ export type QueryIntent =
   | "top_products_yesterday"
   | "top_products_7d"
   | "restock_suggestions"
+  | "show_restock_watchlist"
   | "show_alerts"
   | "last_refresh_status"
   | "sync_now_instructions"
@@ -151,6 +153,9 @@ function routeIntent(rawQuestion: unknown): { intent: QueryIntent; normalized: s
   const isAlerts = matchesAny(q, ["alerts", "alert", "warnings", "issues", "problems"]);
   if (isAlerts) return { intent: "show_alerts", normalized: q };
 
+  const isWatchlist = matchesAny(q, ["watchlist", "restock watchlist", "my watchlist"]);
+  if (isWatchlist) return { intent: "show_restock_watchlist", normalized: q };
+
   const isRestock = matchesAny(q, ["restock", "low stock", "running low", "out of stock", "inventory low", "low on inventory", "low inventory", "need to reorder"]);
   if (isRestock) return { intent: "restock_suggestions", normalized: q };
 
@@ -219,6 +224,7 @@ function supportedQuestionsText(): string {
     "- Top products yesterday (top 3)",
     "- Top products last 7 days (top 5)",
     "- Restock suggestions (low stock)",
+    "- Show my restock watchlist",
     "- Show alerts",
     "- Last refresh status",
     "- How to sync now",
@@ -280,7 +286,7 @@ function buildSalesDropAlertText(params: { dailyKpis: DailyKpiSnapshot[]; timezo
   ].join("\n");
 }
 
-function answerForIntent(params: {
+async function answerForIntent(params: {
   intent: QueryIntent;
   storeDomain: string;
   timezone: string;
@@ -520,6 +526,23 @@ function answerForIntent(params: {
     return { ok: true, intent: params.intent, answerText: `${text}${warningBlock}`.trim(), asOf, warnings };
   }
 
+  if (params.intent === "show_restock_watchlist") {
+    const watchlist = await readWatchlist(params.storeDomain);
+    const lines =
+      watchlist.items.length === 0
+        ? ["(empty)"]
+        : watchlist.items.map((entry, index) => `${index + 1}. ${formatWatchlistEntry(entry)}`);
+    const text = [
+      header,
+      "Restock watchlist:",
+      "",
+      ...lines,
+      "",
+      `Data as of: ${asOfText}`,
+    ].join("\n");
+    return { ok: true, intent: params.intent, answerText: text, asOf, warnings };
+  }
+
   return { ok: true, intent: "help_supported_questions", answerText: supportedQuestionsText(), asOf, warnings: [] };
 }
 
@@ -539,7 +562,7 @@ export async function query(args: QueryArgs, context?: ToolContext) {
   }
 
   const { container, exists } = await loadLatestSnapshots(parsed.storeDomain);
-  const details = answerForIntent({
+  const details = await answerForIntent({
     intent: routed.intent,
     storeDomain: parsed.storeDomain,
     timezone: parsed.timezone,

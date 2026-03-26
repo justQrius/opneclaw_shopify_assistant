@@ -13,6 +13,33 @@ type UninstallLogger = {
   info?: (...args: unknown[]) => void;
 };
 
+async function notifyLifecycleRemoval(storeKey: string, logger?: UninstallLogger): Promise<void> {
+  const lifecycleUrl = process.env.SHOPIFY_ASSISTANT_LIFECYCLE_URL?.trim();
+  const lifecycleToken = process.env.SHOPIFY_ASSISTANT_LIFECYCLE_TOKEN?.trim();
+  if (!lifecycleUrl || !lifecycleToken) {
+    return;
+  }
+
+  try {
+    const response = await fetch(lifecycleUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${lifecycleToken}`,
+      },
+      body: JSON.stringify({ shop: storeKey }),
+    });
+    if (!response.ok) {
+      logger?.warn?.("[shopify-assistant] Lifecycle removal callback returned non-OK", {
+        storeKey,
+        status: response.status,
+      });
+    }
+  } catch (error) {
+    logger?.warn?.("[shopify-assistant] Lifecycle removal callback failed", { storeKey, error });
+  }
+}
+
 function isMalformedStoreKey(value: string): boolean {
   return value.includes("..") || value.includes("/") || value.includes("\\");
 }
@@ -81,6 +108,7 @@ export async function handleUninstall(
 
   try {
     await rm(tenantRoot, { recursive: true, force: true });
+    await notifyLifecycleRemoval(normalizedStoreKey, logger);
     logger?.info?.("[shopify-assistant] Tenant state removed after app/uninstalled", {
       storeKey: normalizedStoreKey,
       tenantRoot,

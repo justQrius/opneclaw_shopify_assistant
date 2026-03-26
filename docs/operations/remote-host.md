@@ -48,6 +48,11 @@ during `WP-013`.
   - public onboarding URL: `https://143.110.219.117.sslip.io/onboard`
   - host-loopback pending queue: `127.0.0.1:19801`
   - onboarding storage root: `/srv/openclaw-onboarding/`
+  - current beta flow now also serves:
+    - `/onboard/complete`
+    - `/onboard/status?shop=<shop>`
+    - `/status?shop=<shop>`
+    - `/status/disconnect?shop=<shop>`
 - `WP-021` added repo-managed public owner webhook ingress on the same host:
   - public webhook URL: `https://143.110.219.117.sslip.io/webhooks/shopify`
   - public non-POST probe result: `405`
@@ -241,13 +246,43 @@ curl -i https://143.110.219.117.sslip.io/webhooks/shopify
 
 ### After a merchant completes OAuth onboarding
 
-Inspect the queue from the hardened host:
+The intended beta path is now:
+
+- merchant completes Shopify OAuth
+- merchant connects Telegram on the web page and submits their chat ID
+- onboarding server writes `metadata.json`, transitions the request into
+  `provisioning`, and triggers `approve-onboarding.sh` automatically
+- progress page polls `/onboard/status?shop=<shop>` until the request becomes
+  `provisioned` or `failed`
+- merchant reaches `/status?shop=<shop>` via Shopify re-auth and an HMAC-signed
+  session cookie
+
+Operator queue inspection still exists as a recovery/debug path:
 
 ```bash
 curl -s http://127.0.0.1:19801/onboard/pending
 ```
 
-Approve a request from the workstation:
+Host env required for the automated lifecycle:
+
+- `TELEGRAM_BOT_USERNAME`
+- `SESSION_SECRET`
+- `APPROVE_ONBOARDING_COMMAND_JSON`
+- `TENANT_STATUS_COMMAND_JSON`
+- `TENANT_REMOVE_COMMAND_JSON`
+- `LIFECYCLE_API_TOKEN`
+- optional: `PROVISIONING_TIMEOUT_MS`
+
+Tenant creation now also expects the host env:
+
+- `ONBOARDING_LIFECYCLE_URL`
+- `ONBOARDING_LIFECYCLE_TOKEN`
+
+These are injected into tenant env files so `app/uninstalled` can call back into
+the onboarding service and trigger the same tenant removal path used by the
+merchant disconnect button.
+
+Manual approve remains the fallback path from the workstation:
 
 ```powershell
 pwsh -NoProfile -File ops/provision.ps1 `
@@ -269,9 +304,12 @@ cat /srv/openclaw-onboarding/provisioned/<pending-dir>/metadata.json
 
 Interpretation:
 
-- `status: "failed"` means create or smoke failed; inspect `lastFailure`
-- `status: "succeeded"` with `lastWarning` means the tenant is healthy and the
-  first ready-state message must be re-sent manually
+- `status: "failed"` means tenant create, webhook setup, cron install, or sync
+  failed; inspect `lastFailure`
+- `status: "provisioned"` means tenant create, cron install, sync, and the
+  metadata close-out succeeded
+- `lastWarning` means the tenant is healthy but the first brief delivery did
+  not complete cleanly
 - retry from `failed` is safe only when the tenant does not already exist
 
 ### Routine health check

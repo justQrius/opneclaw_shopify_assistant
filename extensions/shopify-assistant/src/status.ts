@@ -23,6 +23,7 @@ import {
 import { readNotificationPolicyLastApplyReport } from "./notification-policy-ops.js";
 import type { InventoryWatchSnapshot, SnapshotMeta, SnapshotsContainer } from "./snapshots.js";
 import { ensureStorageLayout, readJsonFile, resolveStateDir } from "./storage.js";
+import { formatWatchlistEntry, readWatchlist } from "./watchlist.js";
 
 type ToolContext = {
   pluginConfig?: unknown;
@@ -111,6 +112,10 @@ type StatusDetails = {
       oldestQueuedAt?: string;
       totalSuppressed: number;
     };
+  };
+  watchlist?: {
+    count: number;
+    preview: string[];
   };
   error?: string;
 };
@@ -498,6 +503,8 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
   const inventoryWatch = safeArray<InventoryWatchSnapshot>(snapshotsRead.value?.inventoryWatch);
   const activeLowStockCount =
     parsed.alertsEnabled && snapshotsAvailable ? countLowStock(inventoryWatch, parsed.lowStockThreshold) : 0;
+  const watchlist = await readWatchlist(parsed.storeDomain);
+  const watchlistPreview = watchlist.items.slice(0, 3).map((entry) => formatWatchlistEntry(entry));
 
   const policy = parsed.policy;
   const auditWindowEnd = new Date(nowMs);
@@ -653,6 +660,10 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
     `- Enabled: ${alertEnabledText}`,
     `- Evaluation Cadence: ${policy.alertsEvaluate.everyMinutes} minutes`,
     `- Low Stock Threshold: ${parsed.lowStockThreshold}`,
+    "",
+    "Restock Watchlist:",
+    `- Count: ${watchlist.items.length}`,
+    ...(watchlistPreview.length > 0 ? [`- Preview: ${watchlistPreview.join(", ")}`] : ["- Preview: (empty)"]),
   ].join("\n");
 
   const details: StatusDetails = {
@@ -716,6 +727,10 @@ export async function status(args: StatusArgs = {}, context?: ToolContext) {
             },
           }
         : {}),
+    },
+    watchlist: {
+      count: watchlist.items.length,
+      preview: watchlistPreview,
     },
   };
 

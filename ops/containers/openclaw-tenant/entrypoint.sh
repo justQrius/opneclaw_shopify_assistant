@@ -16,6 +16,7 @@ fi
 
 mkdir -p "$HOME/.openclaw" "$HOME/tmp"
 rm -rf /tmp/tsx-* "$HOME/tmp/tsx-"*
+cd "$HOME"
 
 exec openclaw gateway run \
   --allow-unconfigured \

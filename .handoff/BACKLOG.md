@@ -73,11 +73,45 @@ and commits `2609507` and `9e37b3f`.
 
 **Status: completed and archived (`.handoff/archive/WP-025-done.md`) on 2026-03-25T23:59:27Z.**
 
+### WP-026 — Learning Host Decommission Decision Memo
+
+**Status: deferred — draft, not approved. Narrowed from original scope on 2026-03-26T01:00:00Z.**
+
+Moved out of `CURRENT.md` to unblock WP-027 (beta experience). Not discarded —
+soak criteria are satisfied (2026-03-24) and the $12/month cost is real — but
+the decommission is cleanup, not the main event. Beta UX work takes priority.
+
+**Narrowed scope (per Codex review):** This packet must only:
+- inventory the learning host (config, env, logs, cron jobs)
+- prove nothing critical lives only there
+- document the hardened-host rebuild/restore path
+- produce a go/no-go recommendation with a pre-flight checklist
+
+It must NOT snapshot, destroy, remove the droplet, or alter active infrastructure.
+Actual teardown, if authorized, becomes a separate execution packet (WP-028 or later).
+
+**Gate to activate:** WP-027 (beta experience) must be complete or explicitly
+deprioritized before this moves to CURRENT.md, unless the operator determines
+infra ambiguity is actively distracting operations.
+
+### WP-027 — Closed Beta End-to-End Merchant Experience
+
+**Status: completed and archived (`.handoff/archive/WP-027-done.md`) on 2026-03-26T01:57:19Z.**
+
+Closed after repo implementation, review approval (`R017`), and owner close-out
+(`R018`). Remaining operational follow-up moved out of packet scope: hardened-host
+redeploy, Telegram `/start` chat-id handler, and owner-tenant persona dogfood.
+
+### WP-028 — Stripe Billing and Paid Beta Onboarding
+
+**Status: not yet drafted. Queued after WP-027.**
+
+After the owner validates the merchant-zero beta flow (WP-027), the next
+commercial gate is paid beta validation (G3): Stripe subscription, trial period,
+webhook handling, and billing lifecycle. This is out of scope for WP-027.
+
 ## Next Packet
 
-No packet is currently active in `CURRENT.md`.
-
-Suggested follow-on focus after `WP-025`:
-
-- learning-host decommission planning if the soak criteria remain satisfied through `2026-03-24`
-- post-`WP-023` operator feedback and failure-notification refinement if real merchant onboarding exposes new friction
+No active packet. WP-026 (learning host decision memo) remains deferred. WP-028
+(billing) is the next undrafted commercial slice once the hardened-host
+deployment and merchant-zero validation steps from WP-027 are complete.

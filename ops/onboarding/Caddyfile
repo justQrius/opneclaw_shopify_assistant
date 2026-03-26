@@ -1,6 +1,6 @@
 {$ONBOARD_PUBLIC_HOST} {
   @shopifyWebhook path /webhooks/shopify
-  @onboard path /onboard /onboard/ /onboard/auth /onboard/callback
+  @onboard path /onboard /onboard/ /onboard/auth /onboard/callback /onboard/complete /onboard/status /status /status/auth /status/disconnect /internal/tenant-remove
 
   handle @shopifyWebhook {
     reverse_proxy proof-owner:18789

@@ -27,6 +27,8 @@ request_shop=""
 request_status=""
 request_suggested_tenant=""
 request_token_path=""
+request_delivery_channel=""
+request_delivery_to=""
 resolved_tenant=""
 resolved_delivery_to=""
 
@@ -74,6 +76,7 @@ done
 
 require_root
 require_command bash
+require_command curl
 require_command docker
 require_command python3
 
@@ -116,8 +119,7 @@ def sanitize_store_dir(value: str) -> str:
         elif not previous_dash:
             cleaned.append("-")
             previous_dash = True
-    result = "".join(cleaned).strip("-")
-    return result
+    return "".join(cleaned).strip("-")
 
 suggested_tenant = str(data.get("suggestedTenant") or "").strip()
 if not suggested_tenant:
@@ -128,6 +130,7 @@ if not shopify_token_path:
     shopify_token_path = str(request_dir / "shopify-token.txt")
 
 status = str(data.get("status") or "").strip() or "pending"
+delivery = data.get("delivery") if isinstance(data.get("delivery"), dict) else {}
 
 changed = False
 if data.get("suggestedTenant") != suggested_tenant:
@@ -139,7 +142,6 @@ if data.get("shopifyTokenPath") != shopify_token_path:
 if data.get("status") != status:
     data["status"] = status
     changed = True
-
 if changed:
     metadata_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
 
@@ -148,6 +150,8 @@ values = {
     "request_status": status,
     "request_suggested_tenant": suggested_tenant,
     "request_token_path": shopify_token_path,
+    "request_delivery_channel": str(delivery.get("channel") or "").strip(),
+    "request_delivery_to": str(delivery.get("chatId") or "").strip(),
 }
 for key, value in values.items():
     print(f"{key}={shlex.quote(value)}")
@@ -155,22 +159,14 @@ PY
   )"
 }
 
-update_metadata_approved() {
-  local tenant="$1"
+write_metadata_state() {
+  local state="$1"
   local timestamp="$2"
+  local extra_json="${3:-{}}"
 
-  APPROVED_TENANT="$tenant" \
-  APPROVED_AT="$timestamp" \
-  APPROVED_TIMEZONE="${timezone:-}" \
-  APPROVED_DELIVERY_CHANNEL="${delivery_channel:-}" \
-  APPROVED_DELIVERY_TO="${resolved_delivery_to:-}" \
-  APPROVED_HOST_PORT="${host_port:-}" \
-  APPROVED_WEBHOOK_PUBLIC_URL="${webhook_public_url:-}" \
-  APPROVED_OLLAMA_MODEL_ID="${ollama_model_id:-}" \
-  APPROVED_OLLAMA_BASE_URL="${ollama_base_url:-}" \
-  APPROVED_HAS_TELEGRAM_TOKEN="$([[ -n "$telegram_bot_token_file" ]] && printf 'true' || printf 'false')" \
-  APPROVED_HAS_WEBHOOK_SECRET="$([[ -n "$webhook_secret_file" ]] && printf 'true' || printf 'false')" \
-  APPROVED_HAS_OLLAMA_KEY="$([[ -n "$ollama_api_key_file" ]] && printf 'true' || printf 'false')" \
+  STATE_NAME="$state" \
+  STATE_AT="$timestamp" \
+  STATE_EXTRA_JSON="$extra_json" \
   python3 - "$metadata_path" <<'PY'
 import json
 import os
@@ -179,102 +175,24 @@ from pathlib import Path
 
 path = Path(sys.argv[1])
 data = json.loads(path.read_text(encoding="utf-8"))
+extra = json.loads(os.environ.get("STATE_EXTRA_JSON", "{}"))
 
-def set_if_present(target, key, value):
-    if value:
-        target[key] = value
+data["status"] = os.environ["STATE_NAME"]
+data["updatedAt"] = os.environ["STATE_AT"]
 
-data["status"] = "approved"
-data["approvedAt"] = os.environ["APPROVED_AT"]
-data["updatedAt"] = os.environ["APPROVED_AT"]
-data["provisioning"] = {
-    "tenant": os.environ["APPROVED_TENANT"],
-    "storeDomain": data.get("shop", ""),
-}
-set_if_present(data["provisioning"], "timezone", os.environ.get("APPROVED_TIMEZONE", ""))
-set_if_present(data["provisioning"], "deliveryChannel", os.environ.get("APPROVED_DELIVERY_CHANNEL", ""))
-set_if_present(data["provisioning"], "deliveryTo", os.environ.get("APPROVED_DELIVERY_TO", ""))
-set_if_present(data["provisioning"], "hostPort", os.environ.get("APPROVED_HOST_PORT", ""))
-set_if_present(data["provisioning"], "webhookPublicUrl", os.environ.get("APPROVED_WEBHOOK_PUBLIC_URL", ""))
-set_if_present(data["provisioning"], "ollamaModelId", os.environ.get("APPROVED_OLLAMA_MODEL_ID", ""))
-set_if_present(data["provisioning"], "ollamaBaseUrl", os.environ.get("APPROVED_OLLAMA_BASE_URL", ""))
-data["provisioning"]["hasTelegramBotTokenFile"] = os.environ.get("APPROVED_HAS_TELEGRAM_TOKEN", "false") == "true"
-data["provisioning"]["hasWebhookSecretFile"] = os.environ.get("APPROVED_HAS_WEBHOOK_SECRET", "false") == "true"
-data["provisioning"]["hasOllamaApiKeyFile"] = os.environ.get("APPROVED_HAS_OLLAMA_KEY", "false") == "true"
-for key in ("failedAt", "lastFailure", "lastWarning", "succeededAt", "tenant", "hostPort"):
-    data.pop(key, None)
-path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
-PY
-}
+if os.environ["STATE_NAME"] == "provisioning":
+    data["provisioningStartedAt"] = os.environ["STATE_AT"]
+elif os.environ["STATE_NAME"] == "provisioned":
+    data["provisionedAt"] = os.environ["STATE_AT"]
+elif os.environ["STATE_NAME"] == "failed":
+    data["failedAt"] = os.environ["STATE_AT"]
 
-update_metadata_failed() {
-  local step="$1"
-  local exit_code="$2"
-  local stderr_summary="$3"
-  local tenant_created="$4"
-  local timestamp="$5"
+for key, value in extra.items():
+    if value is None:
+        data.pop(key, None)
+    else:
+        data[key] = value
 
-  FAILED_STEP="$step" \
-  FAILED_EXIT_CODE="$exit_code" \
-  FAILED_STDERR="$stderr_summary" \
-  FAILED_TENANT_CREATED="$tenant_created" \
-  FAILED_AT="$timestamp" \
-  python3 - "$metadata_path" <<'PY'
-import json
-import os
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-data = json.loads(path.read_text(encoding="utf-8"))
-data["status"] = "failed"
-data["failedAt"] = os.environ["FAILED_AT"]
-data["updatedAt"] = os.environ["FAILED_AT"]
-data["lastFailure"] = {
-    "step": os.environ["FAILED_STEP"],
-    "exitCode": int(os.environ["FAILED_EXIT_CODE"]),
-    "stderrSummary": os.environ["FAILED_STDERR"],
-    "tenantCreated": os.environ["FAILED_TENANT_CREATED"] == "true",
-}
-path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
-PY
-}
-
-update_metadata_succeeded() {
-  local timestamp="$1"
-  local tenant="$2"
-  local resolved_host_port="$3"
-  local warning_exit_code="${4:-}"
-  local warning_summary="${5:-}"
-
-  SUCCEEDED_AT="$timestamp" \
-  SUCCEEDED_TENANT="$tenant" \
-  SUCCEEDED_HOST_PORT="$resolved_host_port" \
-  WARNING_EXIT_CODE="$warning_exit_code" \
-  WARNING_SUMMARY="$warning_summary" \
-  python3 - "$metadata_path" <<'PY'
-import json
-import os
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-data = json.loads(path.read_text(encoding="utf-8"))
-data["status"] = "succeeded"
-data["succeededAt"] = os.environ["SUCCEEDED_AT"]
-data["updatedAt"] = os.environ["SUCCEEDED_AT"]
-data["tenant"] = os.environ["SUCCEEDED_TENANT"]
-data["hostPort"] = os.environ["SUCCEEDED_HOST_PORT"]
-data.pop("failedAt", None)
-data.pop("lastFailure", None)
-if os.environ.get("WARNING_EXIT_CODE"):
-    data["lastWarning"] = {
-        "step": "ready-state-message",
-        "exitCode": int(os.environ["WARNING_EXIT_CODE"]),
-        "stderrSummary": os.environ.get("WARNING_SUMMARY", ""),
-    }
-else:
-    data.pop("lastWarning", None)
 path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
 PY
 }
@@ -299,6 +217,27 @@ run_step_with_capture() {
   "$@" > >(tee "$stdout_file") 2> >(tee "$stderr_file" >&2)
 }
 
+details_field_from_payload() {
+  local payload_json="$1"
+  local field_name="$2"
+  python3 - "$payload_json" "$field_name" <<'PY'
+import json
+import sys
+
+payload = json.loads(sys.argv[1])
+field = sys.argv[2]
+result = payload.get("result", payload)
+details = result.get("details") if isinstance(result, dict) else None
+value = details.get(field) if isinstance(details, dict) else None
+if isinstance(value, bool):
+    print("true" if value else "false", end="")
+elif value is None:
+    print("", end="")
+else:
+    print(str(value), end="")
+PY
+}
+
 load_request_context
 
 resolved_tenant="${tenant_override:-$request_suggested_tenant}"
@@ -309,11 +248,13 @@ case "$request_status" in
     ;;
   failed)
     if tenant_exists "$resolved_tenant"; then
-      die "pending request '$request_id' previously failed, but tenant '$resolved_tenant' already exists; inspect/remove the tenant or use the manual fallback path before retrying"
+      die "request '$request_id' is failed but tenant '$resolved_tenant' already exists; inspect or remove it before retrying"
     fi
     ;;
-  approved|succeeded)
-    die "pending request '$request_id' is already $request_status"
+  provisioning)
+    ;;
+  provisioned|approved|succeeded)
+    die "request '$request_id' is already $request_status"
     ;;
   *)
     die "unsupported onboarding request status '$request_status' for '$request_id'"
@@ -322,12 +263,34 @@ esac
 
 [[ -f "$request_token_path" ]] || die "shopify token file not found for '$request_id': $request_token_path"
 
-if [[ -n "$delivery_channel" || -n "$delivery_to" ]]; then
-  resolved_delivery_to="${delivery_to:-$resolved_tenant}"
+delivery_channel="${delivery_channel:-$request_delivery_channel}"
+resolved_delivery_to="${delivery_to:-$request_delivery_to}"
+if [[ -n "$delivery_channel" && -z "$resolved_delivery_to" ]]; then
+  resolved_delivery_to="$resolved_tenant"
 fi
 
 timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-update_metadata_approved "$resolved_tenant" "$timestamp"
+write_metadata_state "provisioning" "$timestamp" "$(python3 - "$resolved_tenant" "$timezone" "$delivery_channel" "$resolved_delivery_to" "$host_port" "$webhook_public_url" <<'PY'
+import json
+import sys
+
+tenant, timezone, channel, delivery_to, host_port, webhook_public_url = sys.argv[1:7]
+payload = {
+    "provisioning": {
+        "tenant": tenant,
+        "storeDomain": None,
+        "timezone": timezone or None,
+        "deliveryChannel": channel or None,
+        "deliveryTo": delivery_to or None,
+        "hostPort": host_port or None,
+        "webhookPublicUrl": webhook_public_url or None,
+    },
+    "lastFailure": None,
+    "lastWarning": None,
+}
+print(json.dumps(payload), end="")
+PY
+)"
 
 command_args=(
   --tenant "$resolved_tenant"
@@ -352,9 +315,7 @@ trap 'rm -rf "$work_dir"' EXIT
 create_stdout="$work_dir/create.stdout"
 create_stderr="$work_dir/create.stderr"
 
-if run_step_with_capture "$create_stdout" "$create_stderr" "$SCRIPT_DIR/tenant-create.sh" "${command_args[@]}"; then
-  :
-else
+if ! run_step_with_capture "$create_stdout" "$create_stderr" "$SCRIPT_DIR/tenant-create.sh" "${command_args[@]}"; then
   exit_code=$?
   tenant_created="false"
   if tenant_exists "$resolved_tenant"; then
@@ -362,44 +323,156 @@ else
   fi
   stderr_summary="$(stderr_summary_from_file "$create_stderr")"
   timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-  update_metadata_failed "create" "$exit_code" "$stderr_summary" "$tenant_created" "$timestamp"
+  write_metadata_state "failed" "$timestamp" "$(python3 - "$stderr_summary" "$tenant_created" "$exit_code" <<'PY'
+import json
+import sys
+
+summary, tenant_created, exit_code = sys.argv[1:4]
+print(json.dumps({
+    "lastFailure": {
+        "step": "create",
+        "exitCode": int(exit_code),
+        "stderrSummary": summary,
+        "tenantCreated": tenant_created == "true",
+    }
+}), end="")
+PY
+)"
   exit "$exit_code"
 fi
 
-smoke_stdout="$work_dir/smoke.stdout"
-smoke_stderr="$work_dir/smoke.stderr"
+webhooks_registered="false"
+if [[ -n "$webhook_secret_file" && -n "$webhook_public_url" ]]; then
+  webhook_payload="$(invoke_tenant_tool "$resolved_tenant" "shopify.setupWebhooks" '{"dryRun":false}' "ops-onboarding-webhooks")" || {
+    timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+    write_metadata_state "failed" "$timestamp" '{"lastFailure":{"step":"setupWebhooks","exitCode":1,"stderrSummary":"shopify.setupWebhooks invocation failed","tenantCreated":true}}'
+    exit 1
+  }
+  if [[ "$(details_field_from_payload "$webhook_payload" "ok")" != "true" ]]; then
+    timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+    webhook_error="$(details_field_from_payload "$webhook_payload" "error")"
+    write_metadata_state "failed" "$timestamp" "$(python3 - "$webhook_error" <<'PY'
+import json
+import sys
 
-if run_step_with_capture "$smoke_stdout" "$smoke_stderr" "$SCRIPT_DIR/tenant-smoke.sh" --tenant "$resolved_tenant"; then
-  :
-else
-  exit_code=$?
-  stderr_summary="$(stderr_summary_from_file "$smoke_stderr")"
+print(json.dumps({
+    "lastFailure": {
+        "step": "setupWebhooks",
+        "exitCode": 1,
+        "stderrSummary": sys.argv[1],
+        "tenantCreated": True,
+    }
+}), end="")
+PY
+)"
+    exit 1
+  fi
+  webhooks_registered="true"
+fi
+
+policy_payload="$(invoke_tenant_tool "$resolved_tenant" "shopify.notificationPolicy" '{"action":"apply","confirm":true}' "ops-onboarding-policy")" || {
   timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-  update_metadata_failed "smoke" "$exit_code" "$stderr_summary" "true" "$timestamp"
-  exit "$exit_code"
+  write_metadata_state "failed" "$timestamp" '{"lastFailure":{"step":"notificationPolicy","exitCode":1,"stderrSummary":"shopify.notificationPolicy invocation failed","tenantCreated":true}}'
+  exit 1
+}
+if [[ "$(details_field_from_payload "$policy_payload" "ok")" != "true" ]]; then
+  timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+  policy_error="$(details_field_from_payload "$policy_payload" "error")"
+  write_metadata_state "failed" "$timestamp" "$(python3 - "$policy_error" <<'PY'
+import json
+import sys
+
+print(json.dumps({
+    "lastFailure": {
+        "step": "notificationPolicy",
+        "exitCode": 1,
+        "stderrSummary": sys.argv[1],
+        "tenantCreated": True,
+    }
+}), end="")
+PY
+)"
+  exit 1
+fi
+
+sync_payload="$(invoke_tenant_tool "$resolved_tenant" "shopify.syncNow" '{}' "ops-onboarding-sync")" || {
+  timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+  write_metadata_state "failed" "$timestamp" '{"lastFailure":{"step":"syncNow","exitCode":1,"stderrSummary":"shopify.syncNow invocation failed","tenantCreated":true}}'
+  exit 1
+}
+if [[ "$(details_field_from_payload "$sync_payload" "ok")" != "true" ]]; then
+  timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+  sync_error="$(details_field_from_payload "$sync_payload" "error")"
+  write_metadata_state "failed" "$timestamp" "$(python3 - "$sync_error" <<'PY'
+import json
+import sys
+
+print(json.dumps({
+    "lastFailure": {
+        "step": "syncNow",
+        "exitCode": 1,
+        "stderrSummary": sys.argv[1],
+        "tenantCreated": True,
+    }
+}), end="")
+PY
+)"
+  exit 1
 fi
 
 warning_exit_code=""
 warning_summary=""
+first_brief_sent="false"
 if [[ -n "$delivery_channel" ]]; then
-  message_stdout="$work_dir/message.stdout"
-  message_stderr="$work_dir/message.stderr"
-  if run_step_with_capture "$message_stdout" "$message_stderr" \
-    docker exec "$resolved_tenant" openclaw message send \
-      --channel "$delivery_channel" \
-      --target "$resolved_delivery_to" \
-      --message "Your Shopify assistant is connected and ready."; then
-    :
-  else
-    warning_exit_code="$?"
-    warning_summary="$(stderr_summary_from_file "$message_stderr")"
-    printf 'WARNING: ready-state message failed for %s (%s)\n' "$resolved_tenant" "$warning_summary" >&2
+  brief_payload="$(invoke_tenant_tool "$resolved_tenant" "shopify.dailyBrief" '{}' "ops-onboarding-brief" || true)"
+  brief_text=""
+  if [[ -n "$brief_payload" ]]; then
+    brief_text="$(tool_payload_text "$brief_payload")"
+  fi
+  if [[ -n "$brief_text" ]]; then
+    message_stdout="$work_dir/message.stdout"
+    message_stderr="$work_dir/message.stderr"
+    if run_step_with_capture "$message_stdout" "$message_stderr" \
+      docker exec "$resolved_tenant" openclaw message send \
+        --channel "$delivery_channel" \
+        --target "$resolved_delivery_to" \
+        --message "$brief_text"; then
+      first_brief_sent="true"
+    else
+      warning_exit_code="$?"
+      warning_summary="$(stderr_summary_from_file "$message_stderr")"
+      printf 'WARNING: first brief delivery failed for %s (%s)\n' "$resolved_tenant" "$warning_summary" >&2
+    fi
   fi
 fi
 
 resolved_host_port="$(resolve_tenant_host_port "$resolved_tenant")"
 timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-update_metadata_succeeded "$timestamp" "$resolved_tenant" "$resolved_host_port" "$warning_exit_code" "$warning_summary"
+write_metadata_state "provisioned" "$timestamp" "$(python3 - "$resolved_tenant" "$resolved_host_port" "$webhooks_registered" "$first_brief_sent" "$warning_exit_code" "$warning_summary" <<'PY'
+import json
+import sys
+
+tenant, host_port, webhooks_registered, first_brief_sent, warning_exit_code, warning_summary = sys.argv[1:7]
+payload = {
+    "tenant": tenant,
+    "hostPort": host_port,
+    "provisioning": {
+        "firstBriefSent": first_brief_sent == "true",
+        "webhooksRegistered": webhooks_registered == "true",
+    },
+    "lastFailure": None,
+}
+if warning_exit_code:
+    payload["lastWarning"] = {
+        "step": "first-brief-send",
+        "exitCode": int(warning_exit_code),
+        "stderrSummary": warning_summary,
+    }
+else:
+    payload["lastWarning"] = None
+print(json.dumps(payload), end="")
+PY
+)"
 
 mkdir -p "$ONBOARDING_PROVISIONED_ROOT"
 target_dir="$ONBOARDING_PROVISIONED_ROOT/$request_id"

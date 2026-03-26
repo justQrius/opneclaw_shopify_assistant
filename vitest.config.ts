@@ -20,6 +20,7 @@ export default defineConfig({
   test: {
     include: [
       "extensions/**/*.test.ts",
+      "ops/**/*.test.mjs",
     ],
     exclude: [
       "**/node_modules/**",

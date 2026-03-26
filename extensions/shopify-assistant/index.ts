@@ -30,6 +30,7 @@ import {
   setupWebhookSubscriptions,
   type SetupWebhookTopicResult,
 } from "./src/webhook-setup.js";
+import { watchlistAddTool } from "./src/watchlist.js";
 
 type TestConnectionDetails =
   | { ok: true; shop: string; apiVersion: string }
@@ -1217,6 +1218,17 @@ const plugin = {
       parameters: queryTool.parameters,
       async execute(_toolCallId: string, args: unknown) {
         return queryTool.execute(args as Parameters<typeof queryTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: watchlistAddTool.name,
+      label: watchlistAddTool.label,
+      description: watchlistAddTool.description,
+      parameters: watchlistAddTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return watchlistAddTool.execute(args as Parameters<typeof watchlistAddTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
       },

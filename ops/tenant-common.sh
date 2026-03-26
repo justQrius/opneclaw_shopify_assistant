@@ -227,3 +227,39 @@ tenant_summary() {
   printf 'network=%s\n' "$(tenant_network "$tenant")"
   printf 'host_port=%s\n' "$(resolve_tenant_host_port "$tenant")"
 }
+
+invoke_tenant_tool() {
+  local tenant="$1"
+  local tool_name="$2"
+  local args_json="${3:-{}}"
+  local session_key="${4:-ops-host}"
+  local host_port
+  local token
+
+  host_port="$(resolve_tenant_host_port "$tenant")" || die "unable to resolve host port for tenant: $tenant"
+  token="$(read_env_value "$(tenant_env_file "$tenant")" "OPENCLAW_GATEWAY_TOKEN")" || die "missing OPENCLAW_GATEWAY_TOKEN for tenant: $tenant"
+
+  curl -fsS -X POST "http://127.0.0.1:${host_port}/tools/invoke" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer ${token}" \
+    -d "{\"tool\":\"${tool_name}\",\"args\":${args_json},\"sessionKey\":\"${session_key}\"}"
+}
+
+tool_payload_text() {
+  local payload_json="$1"
+  python3 - "$payload_json" <<'PY'
+import json
+import sys
+
+payload = json.loads(sys.argv[1])
+result = payload.get("result", payload)
+content = result.get("content") if isinstance(result, dict) else None
+text = ""
+if isinstance(content, list):
+    for item in content:
+        if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str):
+            text = item["text"]
+            break
+print(text, end="")
+PY
+}

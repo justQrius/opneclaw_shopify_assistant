@@ -20,6 +20,7 @@ import {
   safeArray,
 } from "./utils.js";
 import { isLocalTimeInQuietWindow, type AlertsQuietMode } from "./notification-policy.js";
+import { formatWatchlistEntry } from "./watchlist.js";
 
 type ToolContext = {
   pluginConfig?: unknown;
@@ -198,10 +199,16 @@ function buildLowStockAlert(params: {
     };
   }
 
-  const header = `Low stock (<= ${formatInt(params.lowStockThreshold)}): ${formatInt(matches.length)} variant(s)`;
-  const lines = top.map((v) => `- ${formatVariantName(v)}: ${formatInt(v.onHand ?? 0)}`);
-  const more = matches.length > top.length ? `- (+${formatInt(matches.length - top.length)} more)` : "";
-  const message = [header, ...lines, more].filter(Boolean).join("\n");
+  const lead = top[0];
+  const leadName = formatWatchlistEntry({
+    productTitle: lead?.productTitle ?? "(unknown)",
+    variantTitle: lead?.variantTitle,
+  });
+  const message = [
+    `⚠️ Alert: ${leadName} is at ${formatInt(lead?.onHand ?? 0)} units, below your threshold of ${formatInt(params.lowStockThreshold)}.`,
+    matches.length > 1 ? `There are ${formatInt(matches.length)} low-stock variants in total.` : "This is the only low-stock variant right now.",
+    `Want me to add ${leadName} to your restock watchlist?`,
+  ].join("\n");
 
   return {
     triggered: true,
@@ -267,8 +274,9 @@ function buildSalesDropAlert(params: {
   const currency = y.currencyCode || baseline[0]?.currencyCode || "";
   const dropPct = (1 - ratio) * 100;
   const message = [
-    `Sales drop: ${yesterdayKey} revenue ${formatMoney(y.revenueAmount, currency)} is ${dropPct.toFixed(1)}% below baseline`,
-    `Baseline (avg of prior 4 same weekdays): ${formatMoney(baselineAvg, currency)}`,
+    `📉 Alert: yesterday's revenue was ${formatMoney(y.revenueAmount, currency)}, down ${dropPct.toFixed(1)}% from the same-weekday baseline.`,
+    `Baseline for comparison: ${formatMoney(baselineAvg, currency)}.`,
+    "Worth checking traffic, merchandising, or a missed campaign before the next trading window.",
   ].join("\n");
 
   return {

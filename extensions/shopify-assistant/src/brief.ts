@@ -217,22 +217,28 @@ export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolConte
 
   const asOfText = formatAsOf(meta, parsed.timezone);
   const warningBlock = warnings.length > 0 ? ["", `WARNING: ${warnings.join("; ")}`].join("\n") : "";
+  const weekToDateRevenue = dailyKpis
+    .filter((entry) => typeof entry?.date === "string" && entry.date >= addDaysIsoDate(yesterdayKey, -6) && entry.date <= yesterdayKey)
+    .reduce((sum, entry) => sum + (Number.isFinite(entry.revenueAmount) ? entry.revenueAmount : 0), 0);
 
   const text = [
-    `Daily Brief — ${parsed.storeDomain}`,
-    `Period: ${yesterdayKey} (vs ${lastWeekKey})`,
+    "Good morning! ☀️",
+    `Here's your overnight summary for ${parsed.storeDomain}.`,
     "",
     `Revenue: ${revenueLine}`,
     `Orders: ${ordersLine}`,
     `AOV: ${aovLine}`,
+    `WTD revenue: ${formatMoney(weekToDateRevenue, currency)}`,
     "",
-    "Top products (units):",
-    ...topProductsLines,
+    "Top products moving units:",
+    ...topProductsLines.map((line) => `- ${line.replace(/^\d+\.\s*/, "")}`),
     "",
-    `Low stock (<= ${formatInt(parsed.lowStockThreshold)}):`,
+    `Low stock to watch (<= ${formatInt(parsed.lowStockThreshold)}):`,
     ...lowStockLines,
     "",
     `Data as of: ${asOfText}`,
+    "",
+    "Anything you want to dig into?",
   ].join("\n");
 
   const details: DailyBriefDetails = {
