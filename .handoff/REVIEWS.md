@@ -467,3 +467,30 @@ Use this file to record durable review outcomes for active and completed work.
   - host validation evidence in packet notes is consistent with acceptance intent: fresh approve flow reached `provisioned` and authenticated merchant status rendered live tenant details
 - Required follow-up:
   - owner-run clean-browser merchant-zero pass remains the final acceptance item before packet close-out
+
+### R020 - WP-028 / WP-029 sequencing review (2026-03-26T16:08:25Z)
+
+- Packet: `WP-028`
+- Reviewer: `Codex`
+- Review type: workflow / sequencing review
+- Outcome: `approve`
+- Key findings:
+  - WP-028 implementation remains approved under `R019`; no new packet-blocking code findings were introduced while drafting next-step planning docs
+  - the next real blocker is Shopify app distribution scope for external stores, so drafting WP-029 as distribution unlock before Stripe billing is correct gate sequencing
+  - handoff continuity is preserved: CURRENT notes record the blocker transition and BACKLOG now contains a concrete WP-029 draft packet candidate
+- Required follow-up:
+  - owner close-out acceptance for WP-028 still requires the clean-browser merchant-zero pass
+
+### R021 - WP-028 close-out acceptance (2026-03-26T16:10:51Z)
+
+- Packet: `WP-028`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner completed the merchant-zero dogfood flow on `cleveruseful.myshopify.com`, confirming the hosted onboarding/runtime slice works end to end for the active app identity
+  - follow-up hardening for already-provisioned shops landed cleanly: the onboarding service now redirects active provisioned stores to status instead of attempting duplicate tenant creation
+  - the remaining external-store failure is correctly identified as a Shopify app distribution boundary, not a host/runtime regression inside WP-028
+  - WP-028 is complete enough to archive, and backlog sequencing is correctly shifted so WP-029 becomes the next blocker-removal packet
+- Required follow-up:
+  - activate WP-029 to unlock a partner-managed multi-store app identity before resuming external beta onboarding
