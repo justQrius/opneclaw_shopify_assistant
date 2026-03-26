@@ -217,24 +217,44 @@ async function verifyShopIdentity(config, expectedShop, accessToken) {
   }
 }
 
-async function storePendingToken(config, shop, accessToken, scopes) {
-  const existing = await findRequestLocation(config, shop);
-  const targetDir = metadataDirForShop(existing?.root ?? config.pendingRoot, shop);
-  await ensureDir(targetDir);
-  const prior = existing?.metadata ?? {};
-  const metadata = {
+function buildPendingMetadata(prior, targetDir, shop, scopes, options = {}) {
+  const now = new Date().toISOString();
+  const resetLifecycle = options.resetLifecycle === true;
+  const next = {
     ...prior,
     shop,
     scopes,
-    createdAt: prior.createdAt ?? new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: resetLifecycle ? now : prior.createdAt ?? now,
+    updatedAt: now,
     suggestedTenant: prior.suggestedTenant ?? sanitizeStoreDir(shop),
     shopifyTokenPath: path.join(targetDir, "shopify-token.txt"),
-    status:
-      prior.status === "provisioning" || prior.status === "provisioned" || prior.status === "disconnected"
-        ? prior.status
-        : "pending",
+    status: prior.status === "provisioning" && !resetLifecycle ? "provisioning" : "pending",
   };
+  if (resetLifecycle) {
+    delete next.tenant;
+    delete next.hostPort;
+    delete next.provisionedAt;
+    delete next.disconnectedAt;
+    delete next.disconnectSource;
+    delete next.failedAt;
+    delete next.lastError;
+    delete next.lastFailure;
+    delete next.lastWarning;
+    delete next.provisioningStartedAt;
+    delete next.provisioningSpawnedAt;
+    delete next.provisioning;
+  }
+  return next;
+}
+
+export async function storePendingToken(config, shop, accessToken, scopes) {
+  const existing = await findRequestLocation(config, shop);
+  const targetDir = metadataDirForShop(config.pendingRoot, shop);
+  await ensureDir(targetDir);
+  const prior = existing?.metadata ?? {};
+  const metadata = buildPendingMetadata(prior, targetDir, shop, scopes, {
+    resetLifecycle: existing?.root === config.provisionedRoot || prior.status === "provisioned" || prior.status === "disconnected",
+  });
   await writeSecretFile(path.join(targetDir, "shopify-token.txt"), accessToken);
   await writeJsonAtomic(path.join(targetDir, "metadata.json"), metadata);
   return metadata;
@@ -628,7 +648,7 @@ export function createApp(config = loadConfig()) {
     }
   }
 
-  async function triggerProvisioning(shop, metadataPath) {
+  async function triggerProvisioning(metadataPath) {
     const next = await updateMetadataAt(metadataPath, (current) => {
       const status = current.status ?? "pending";
       if (status === "provisioning" || status === "provisioned") return current;
@@ -645,7 +665,7 @@ export function createApp(config = loadConfig()) {
     const [command, ...baseArgs] = config.approveCommand;
     try {
       await updateMetadataAt(metadataPath, (current) => ({ ...current, provisioningSpawnedAt: new Date().toISOString() }));
-      spawnDetached(command, [...baseArgs, "--store", sanitizeStoreDir(shop)]);
+      spawnDetached(command, [...baseArgs, "--store", path.basename(path.dirname(metadataPath))]);
     } catch (error) {
       await updateMetadataAt(metadataPath, (current) => ({
         ...current,
@@ -700,9 +720,17 @@ export function createApp(config = loadConfig()) {
     if (!chatId) {
       return sendHtml(res, 400, renderTelegramConnectPage(config, shop, "Enter a valid non-zero integer chat ID."));
     }
-    const location = await findRequestLocation(config, shop);
+    let location = await findRequestLocation(config, shop);
     if (!location) {
       return sendHtml(res, 404, renderStatusPage("Connection expired", "Your onboarding request was not found. Please start again."));
+    }
+    if (location.root !== config.pendingRoot) {
+      const accessToken = await fs.readFile(location.metadata.shopifyTokenPath, "utf8");
+      await storePendingToken(config, shop, accessToken.trim(), Array.isArray(location.metadata.scopes) ? location.metadata.scopes : []);
+      location = await findRequestLocation(config, shop);
+      if (!location || location.root !== config.pendingRoot) {
+        return sendHtml(res, 500, renderStatusPage("Setup failed", "A fresh onboarding request could not be prepared. Please try again."));
+      }
     }
     const updated = await updateMetadataAt(location.metadataPath, (current) => {
       const status = current.status ?? "pending";
@@ -710,7 +738,7 @@ export function createApp(config = loadConfig()) {
       return { ...current, status: "pending", updatedAt: new Date().toISOString(), delivery: { channel: "telegram", chatId } };
     });
     if (updated.status !== "provisioned") {
-      await triggerProvisioning(shop, location.metadataPath);
+      await triggerProvisioning(location.metadataPath);
     }
     return sendHtml(res, 200, renderProgressPage(shop));
   }

@@ -7,6 +7,7 @@ TENANT_PORT_START="${TENANT_PORT_START:-19789}"
 TENANT_PORT_END="${TENANT_PORT_END:-19899}"
 DEFAULT_TIMEZONE="${DEFAULT_TIMEZONE:-America/New_York}"
 CONTAINER_GATEWAY_PORT="${CONTAINER_GATEWAY_PORT:-18789}"
+TENANT_GATEWAY_HOST="${TENANT_GATEWAY_HOST:-127.0.0.1}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SMOKE_SCRIPT="$REPO_ROOT/scripts/smoke-check.sh"
@@ -204,7 +205,7 @@ wait_for_tenant() {
   token="$(read_env_value "$env_file" "OPENCLAW_GATEWAY_TOKEN")"
 
   for attempt in $(seq 1 90); do
-    if curl -fsS -X POST "http://127.0.0.1:${host_port}/tools/invoke" \
+    if curl -fsS -X POST "http://${TENANT_GATEWAY_HOST}:${host_port}/tools/invoke" \
       -H "Content-Type: application/json" \
       -H "Authorization: Bearer ${token}" \
       -d '{"tool":"shopify.ping","args":{},"sessionKey":"tenant-wait"}' >/dev/null 2>&1; then
@@ -231,15 +232,19 @@ tenant_summary() {
 invoke_tenant_tool() {
   local tenant="$1"
   local tool_name="$2"
-  local args_json="${3:-{}}"
+  local args_json="${3-}"
   local session_key="${4:-ops-host}"
   local host_port
   local token
 
+  if [[ -z "$args_json" ]]; then
+    args_json='{}'
+  fi
+
   host_port="$(resolve_tenant_host_port "$tenant")" || die "unable to resolve host port for tenant: $tenant"
   token="$(read_env_value "$(tenant_env_file "$tenant")" "OPENCLAW_GATEWAY_TOKEN")" || die "missing OPENCLAW_GATEWAY_TOKEN for tenant: $tenant"
 
-  curl -fsS -X POST "http://127.0.0.1:${host_port}/tools/invoke" \
+  curl -fsS -X POST "http://${TENANT_GATEWAY_HOST}:${host_port}/tools/invoke" \
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer ${token}" \
     -d "{\"tool\":\"${tool_name}\",\"args\":${args_json},\"sessionKey\":\"${session_key}\"}"

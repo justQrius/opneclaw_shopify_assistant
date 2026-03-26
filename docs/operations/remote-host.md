@@ -270,8 +270,15 @@ Host env required for the automated lifecycle:
 - `APPROVE_ONBOARDING_COMMAND_JSON`
 - `TENANT_STATUS_COMMAND_JSON`
 - `TENANT_REMOVE_COMMAND_JSON`
+- `TENANT_GATEWAY_HOST` (`host.docker.internal` when the onboarding service runs in a container)
 - `LIFECYCLE_API_TOKEN`
 - optional: `PROVISIONING_TIMEOUT_MS`
+
+Container runtime requirement for the automated lifecycle:
+
+- the onboarding container must include `--add-host host.docker.internal:host-gateway`
+  so host-local tenant ports (`127.0.0.1:19789+`) remain reachable through
+  `TENANT_GATEWAY_HOST=host.docker.internal`
 
 Tenant creation now also expects the host env:
 

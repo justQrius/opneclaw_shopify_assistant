@@ -25,7 +25,6 @@ webhook_public_url=""
 ollama_api_key_file=""
 ollama_model_id="gpt-oss:20b"
 ollama_base_url="https://ollama.com"
-persona_template_path="$SCRIPT_DIR/templates/system-prompt.txt"
 
 usage() {
   cat <<'EOF'
@@ -117,7 +116,6 @@ config_file="$(tenant_config_file "$tenant")"
 delivery_to="${delivery_to:-$tenant}"
 
 mkdir -p "$tenant_home_path/.openclaw" "$tenant_home_path/tmp"
-[[ -f "$persona_template_path" ]] || die "persona template not found: $persona_template_path"
 
 {
   printf 'OPENCLAW_GATEWAY_TOKEN=%s\n' "$gateway_token"
@@ -156,18 +154,7 @@ OLLAMA_API_KEY_ENABLED="$([[ -n "$ollama_api_key" ]] && printf '1' || printf '0'
 OLLAMA_MODEL_ID="$ollama_model_id" \
 OLLAMA_BASE_URL="$ollama_base_url" \
 python3 "$SCRIPT_DIR/render-tenant-config.py" | write_text_lf "$config_file"
-
-python3 - "$persona_template_path" "$tenant_home_path/SOUL.md" "$store_domain" <<'PY'
-from pathlib import Path
-import sys
-
-template_path = Path(sys.argv[1])
-output_path = Path(sys.argv[2])
-store_domain = sys.argv[3]
-template = template_path.read_text(encoding="utf-8")
-rendered = template.replace("{{STORE_DOMAIN}}", store_domain)
-output_path.write_text(rendered.rstrip() + "\n", encoding="utf-8", newline="\n")
-PY
+python3 "$SCRIPT_DIR/seed-tenant-workspace.py" --tenant-home "$tenant_home_path" --store-domain "$store_domain"
 
 chown -R 1000:1000 "$tenant_home_path"
 ensure_shared_image

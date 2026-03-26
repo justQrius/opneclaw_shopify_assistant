@@ -68,11 +68,21 @@ def main() -> None:
     render_env["DELIVERY_TO"] = delivery.get("to", "")
     render_env["WEBHOOK_PUBLIC_URL"] = plugin_config.get("webhookPublicUrl", "")
     render_env["WEBHOOK_ENABLED"] = "1" if webhook_config.get("enabled") else "0"
-    render_env["OLLAMA_API_KEY_ENABLED"] = "1" if ollama_provider.get("apiKey") else "0"
-    render_env["OLLAMA_MODEL_ID"] = (
-        ollama_models[0].get("id", "gpt-oss:20b") if ollama_models else "gpt-oss:20b"
+
+    # Preserve Ollama-backed tenants even when an older config shape omitted the
+    # provider block, as long as the tenant env still has the shared key.
+    has_ollama_key = bool(raw_env.get("OLLAMA_CLOUD_API_KEY", "").strip())
+    render_env["OLLAMA_API_KEY_ENABLED"] = (
+        "1" if ollama_provider.get("apiKey") or has_ollama_key else "0"
     )
-    render_env["OLLAMA_BASE_URL"] = ollama_provider.get("baseUrl", "https://ollama.com")
+    render_env["OLLAMA_MODEL_ID"] = (
+        ollama_models[0].get("id")
+        if ollama_models and ollama_models[0].get("id")
+        else raw_env.get("OLLAMA_MODEL_ID", "gpt-oss:20b")
+    )
+    render_env["OLLAMA_BASE_URL"] = ollama_provider.get(
+        "baseUrl", raw_env.get("OLLAMA_BASE_URL", "https://ollama.com")
+    )
     render_env["REFRESH_EVERY_HOURS"] = str(refresh.get("everyHours", ""))
     render_env["BRIEF_AT_LOCAL_TIME"] = str(brief.get("atLocalTime", ""))
     if "enabled" in alerts:
