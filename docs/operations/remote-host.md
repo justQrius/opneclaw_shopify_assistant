@@ -146,6 +146,121 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
 Use this as the single operator checklist for the post-`WP-021` / post-`WP-022`
 steady state.
 
+## WP-029 App Identity Transition Model
+
+`WP-029` uses explicit dual-app coexistence:
+
+- `proof-owner` remains on the legacy Shopify app identity during this packet.
+- New external beta merchants onboard through the new partner-managed
+  multi-store app identity.
+- The onboarding host is the only component rotated during WP-029.
+- Owner-tenant reinstall/cutover is deferred until external-store proof is
+  green.
+
+Why this matters:
+
+- The Shopify app client secret is also the webhook trust secret for tenants
+  provisioned through that app identity.
+- Rotating onboarding to a new app does not migrate the owner tenant's existing
+  install state or token.
+- External-store unlock should not put the already-working owner tenant at risk.
+
+### Rotate the onboarding app identity
+
+Once the new partner-managed Shopify app exists and you have its client id and
+client secret:
+
+1. Save the new client secret to a temporary file on the host.
+2. Run:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/onboarding/rotate-shopify-app.sh \
+  --client-id <new-client-id> \
+  --client-secret-file /path/to/new-client-secret.txt \
+  --label wp029
+```
+
+This updates both:
+
+- `SHOPIFY_CLIENT_ID` / `SHOPIFY_CLIENT_SECRET` in
+  `/srv/openclaw-onboarding/onboarding.env`
+- `/srv/openclaw-onboarding/secrets/shopify-webhook-secret.txt`
+
+It then redeploys the onboarding container via `ops/onboarding/deploy.sh`,
+probes `/onboard`, and writes a rollback bundle under:
+
+```text
+/srv/openclaw-onboarding/backups/shopify-app-rotation-<timestamp>-wp029
+```
+
+### Roll back the onboarding app identity
+
+If external-store install, OAuth callback, or webhook proof fails under the new
+app identity:
+
+```bash
+cd /root/openclaw_assistant_business
+bash ops/onboarding/rotate-shopify-app.sh \
+  --rollback \
+  --rollback-dir /srv/openclaw-onboarding/backups/shopify-app-rotation-<timestamp>-wp029
+```
+
+Then verify:
+
+```bash
+curl -fsS http://127.0.0.1:19801/onboard >/dev/null
+```
+
+and confirm the owner-store status flow still works.
+
+WP-029 proof of mechanism:
+
+- no-op rotation executed successfully on 2026-03-26 against the current live
+  app identity
+- rollback bundle created at:
+  `/srv/openclaw-onboarding/backups/shopify-app-rotation-20260326T163151Z-wp029-noop`
+- rollback executed successfully from that bundle
+- `/onboard` returned healthy after both the forward no-op rotation and the rollback
+
+### Distinguish app-distribution failures from host-runtime failures
+
+- If Shopify shows
+  `This app can't be installed on this store... same organization`
+  before redirecting back to `/onboard/callback`, that is an app-distribution
+  boundary, not a host/runtime failure.
+- If Shopify returns to `/onboard/callback` and the onboarding host logs an
+  HMAC or token-exchange error, that is a host/app-config issue.
+- If onboarding reaches `provisioning` and later fails, that is a host/runtime
+  or tenant-lifecycle issue, not an app install-eligibility issue.
+
+### WP-029 2026 Shopify distribution/testing constraints
+
+During WP-029 execution we confirmed the following practical constraints in the
+current Shopify Dev Dashboard / Partner Dashboard model:
+
+- `Public distribution` plus `limited visibility` is still a real Shopify App
+  Store listing/review path. Limited visibility reduces discoverability; it
+  does not avoid listing content or review requirements.
+- Partner-created draft/custom app install surfaces currently bias toward
+  Dev Dashboard development stores and the allowed store picker for the owning
+  organization. This is consistent with the observed install picker behavior on
+  the workstation during WP-029.
+- `Custom distribution` is documented by Shopify for a single store, multiple
+  stores in the same Plus organization, or transfer-disabled development stores
+  only. It is not the path for a broader unrelated-merchant beta.
+- Dev Dashboard development stores remain the clean official path for internal
+  QA and app-development testing.
+
+Operational implication:
+
+- Internal QA / demos: use Dev Dashboard development stores.
+- One-off single-merchant proof: custom distribution can be considered, but do
+  not treat it as a scalable multi-merchant beta path.
+- Unrelated-merchant beta cohort: public distribution likely implies review /
+  listing readiness and should be treated as a separate go-to-market decision,
+  not just a credential rotation task.
+
 ### After recreating `onboarding-caddy`
 
 Reattach the public Caddy container to the owner tenant network so

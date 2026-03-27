@@ -111,102 +111,90 @@ approval (`R019`), sequencing continuity (`R020`), and owner close-out (`R021`).
 The remaining external-store onboarding blocker is Shopify app distribution scope,
 which is now the focus of WP-029.
 
-### WP-029 — Shopify App Distribution Unlock For Multi-Store Beta
+### WP-029 — Shopify Public App Review Readiness And Submission
 
-**Status: draft (not approved). Queued immediately after WP-028 close-out.**
+**Status: active in `CURRENT.md` as of 2026-03-26T19:04:25Z.**
+
+Reframed from the earlier technical cutover concept. This packet now closes on:
+
+- explicit distribution decision
+- public-app review readiness
+- Shopify review submission
+
+The actual credential rotation and non-owner production-store proof move to
+WP-030 after review approval.
+
+### WP-030 — Shopify Public App Cutover And External-Store Proof
+
+**Status: draft (not approved). Queued after WP-029 closes and Shopify review is green.**
 
 #### Header
 
-- Packet ID: `WP-029`
-- Title: Shopify App Distribution Unlock For Multi-Store Beta
-- Gate: Phase B — G1 reliability/operability prerequisite for external beta cohort onboarding
+- Packet ID: `WP-030`
+- Title: Shopify Public App Cutover And External-Store Proof
+- Gate: Phase B — post-review implementation proof for unrelated-merchant beta
 - Owner: `Owner`
 - Driver agent: `Codex`
 - Reviewer agent: `Claude Code`
-- Parallel support agent: optional `OpenCode` research lane for Shopify Partner dashboard runbook capture
+- Parallel support agent: optional `OpenCode`
+- Parallel scope: review-approved app install evidence and runbook validation
 
 #### Problem
 
-WP-028 proved hosted onboarding/runtime reliability for the current app identity,
-but the next-store onboarding attempt failed at Shopify install authorization. The
-active app registration appears constrained to the owner org/store context
-(store-specific custom app or org-scoped distribution), which blocks onboarding
-for external beta merchants even when host/runtime paths are healthy.
+The repo and host already have a proven onboarding app-credential rotation
+mechanism, but that mechanism cannot unlock unrelated-merchant installs until a
+review-approved public Shopify app identity exists.
 
 #### User / Job To Be Done
 
-An operator should be able to onboard any approved beta merchant store via one
-direct-install app identity, without creating per-store app credentials or doing
-manual partner-admin reconfiguration for each merchant.
+The operator should be able to rotate the hardened host to the new review-approved
+public app identity, onboard a non-owner production store end to end, and prove
+webhook trust under that new app identity without breaking the owner tenant.
 
 #### Hypothesis
 
-If we move onboarding to a partner-managed direct-install app identity and rotate
-the runtime to that app's credentials, external-store install/onboarding will
-complete through the existing WP-028 flow with no host-side special handling.
+Once Shopify review is green, the existing rotation script and dual-app
+coexistence model will allow a non-owner production store to complete install,
+OAuth, provisioning, status, and webhook proof with no new architectural work.
 
 #### Thin-Slice Scope
 
-1. Confirm actual registration/distribution shape of `OPENCLAW_ASSISTANT` in
-   Shopify Partner/Admin and record exact install constraints.
-2. Create or migrate to a partner-managed app intended for multi-store SaaS
-   direct install (not store-specific custom-app identity).
-3. Rotate onboarding runtime config to the new app `client_id/client_secret`.
-4. Re-run one non-owner store end-to-end onboarding proof through
-   OAuth → Telegram connect → progress → status page.
-5. Capture operator runbook updates for app identity management and rollback.
+1. Rotate hardened-host onboarding credentials to the new public app identity.
+2. Keep the owner tenant on the legacy app identity during this packet.
+3. Run one non-owner production-store proof:
+   OAuth → Telegram connect → provisioning → status page.
+4. Prove webhook registration and signed delivery under the new app identity.
+5. Verify rollback to the legacy app credentials if any step fails.
 
 #### Out Of Scope
 
-- Stripe subscriptions, billing webhooks, and paid beta packaging
-- Feature-level onboarding UX redesign unrelated to app install eligibility
-- Broad platform extraction or control-plane redesign
+- owner-tenant migration to the new app identity
+- Stripe billing and paid beta packaging
+- broader App Store/listing optimization work
 
 #### Affected Areas
 
-- Files/docs likely touched:
-  - `docs/operations/remote-host.md`
-  - `extensions/shopify-assistant/SKILL.md` (credential/runbook updates if needed)
-  - onboarding env/runbook references under `ops/onboarding/` (only if credential wiring changes)
-  - `.handoff/CURRENT.md`, `.handoff/REVIEWS.md`, `.handoff/RELEASES.md`
-- Systems:
-  - Shopify Partner Dashboard app configuration/distribution
-  - Hardened-host onboarding service OAuth config
-  - Beta merchant install path
+- `ops/onboarding/rotate-shopify-app.sh`
+- `docs/operations/remote-host.md`
+- hardened-host onboarding env + webhook secret
+- non-owner production-store beta proof path
 
 #### Acceptance Criteria
 
-- [ ] Shopify app distribution mode is documented with concrete evidence of why the
-      previous identity was org/store constrained.
-- [ ] A partner-managed direct-install app identity is configured for multi-store beta usage.
-- [ ] Onboarding runtime uses the new app credentials without regressing WP-028 behavior.
-- [ ] A non-owner store completes install + onboarding flow to `status: provisioned`.
+- [ ] Hardened-host onboarding runtime uses the new review-approved app credentials.
+- [ ] Owner tenant continuity remains intact on the legacy app identity during this packet.
+- [ ] A non-owner production store completes install + onboarding to `status: provisioned`.
 - [ ] Authenticated `/status?shop=<external-store>` renders live tenant details.
-- [ ] Rollback path (restore previous app credentials) is documented and tested.
-
-#### Tests And Evals
-
-- Integration checks:
-  - OAuth install from non-owner store succeeds and callback validates.
-  - Fresh approve/provision run completes for the external store.
-- Manual smoke checks:
-  - `/onboard/status?shop=<external-store>` returns `provisioned`.
-  - authenticated `/status?shop=<external-store>` returns live merchant details.
-- Safety checks:
-  - existing owner store still authenticates and renders status correctly post-rotation.
-
-#### Deployment Impact / Rollback
-
-- Runtime/config impact: Shopify app `client_id/client_secret` rotation for onboarding service.
-- Observability impact: add explicit log markers distinguishing install-denied vs host-runtime failures.
-- Rollback: restore prior credentials/env and restart onboarding service; verify owner-store flow.
+- [ ] Webhook registration and signed delivery are proven under the new app identity.
+- [ ] Rollback to legacy app credentials is documented and tested.
 
 #### Sequence Note
 
-Stripe billing packet is deferred until this distribution unlock is complete.
+Stripe billing remains deferred until public-app distribution and external-store
+proof are both green.
 
 ## Next Packet
 
-`WP-028` is active in `CURRENT.md`. WP-026 (learning host decision memo) remains
-deferred. WP-029 (Shopify app distribution unlock) follows WP-028. Stripe
-billing moves to the next packet after WP-029.
+`WP-029` is active in `CURRENT.md`. `WP-030` is queued after Shopify review
+approval. `WP-026` remains deferred. Stripe billing stays behind the
+distribution decision and external-store proof packets.

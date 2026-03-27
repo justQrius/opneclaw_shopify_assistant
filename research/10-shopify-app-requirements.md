@@ -1,9 +1,11 @@
 # Shopify Integration Requirements & Platform Compliance
 
-*Technical and platform compliance requirements for the Shopify AI Assistant,
-operating as a direct-install SaaS. App Store listing deferred as a future
-option if distribution via Shopify's marketplace ever justifies the revenue
-share cost.*
+*Technical and platform compliance requirements for the Shopify AI Assistant.*
+*This document originally assumed a clean direct-install SaaS path with no*
+*Shopify review for unrelated merchants. The 2026 Partner/Dev Dashboard reality*
+*check below narrows that assumption: internal QA and constrained custom paths*
+*still exist, but broader unrelated-merchant installs likely require a public*
+*distribution app and Shopify review.*
 
 Sources:
 - https://shopify.dev/docs/apps/launch/shopify-app-store/app-store-requirements
@@ -11,29 +13,64 @@ Sources:
 
 ---
 
-## Decision: Direct-Install SaaS (Not App Store)
+## Decision: Website-First SaaS, With Shopify Distribution As A Separate Constraint
 
 > **"Shopify app" and "listed on the Shopify App Store" are different things.**
+> But as of the 2026 dashboard model, "not broadly listed" does not necessarily
+> mean "no review required" for unrelated merchants.
 
-We are building a Shopify app (OAuth integration, API access). We are **not**
-listing on the Shopify App Store. This is a deliberate choice:
+We are building a Shopify app (OAuth integration, API access). The product goal
+is still a website-first SaaS, not a Shopify-App-Store-first business. That
+remains a deliberate choice. What changed is the operational constraint:
+Shopify's public distribution path may still require review even when visibility
+is limited and installs are driven by direct links from our own site.
 
-| | Direct-Install SaaS (our path) | App Store Listing (deferred) |
+| | Website-first SaaS intent | Public App Store path |
 |---|---|---|
-| Billing | Stripe or any external processor | Must use Shopify Billing API only |
+| Billing | Stripe or any external processor | Depends on distribution/listing path |
 | Revenue share | 0% | ~15–20% to Shopify |
-| App review | None | Required (can take weeks) |
-| Iteration speed | Fast | Gated by each review cycle |
+| App review | Not needed for internal/dev-store testing; may still be required for unrelated merchants | Required |
+| Iteration speed | Fast for internal and constrained pilots | Gated by review/submission cycles |
 | Pricing control | Full (annual plans, custom deals) | Constrained by Billing API |
 | Discovery | Own channels (SEO, content, outreach) | Shopify App Store search |
 
-**Why this makes sense for our product:** A premium AI assistant at $99–299/month
-is better sold through targeted outreach and content than App Store browsing.
-The economics of forfeiting 15–20% on that price point are hard to justify
-unless App Store organic traffic demonstrably exceeds your own channel volume.
+**Why the website-first posture still makes sense for our product:** A premium
+AI assistant at $99–299/month is better sold through targeted outreach and
+content than App Store browsing. The economics of forfeiting 15–20% on that
+price point are hard to justify unless App Store organic traffic demonstrably
+exceeds your own channel volume.
 
-The App Store path is documented in [§9](#9-future-app-store-listing-deferred) for
-reference if we ever revisit this decision.
+The important correction is that Shopify's distribution controls may still force
+review before unrelated merchants can install, even if our acquisition funnel
+starts on our own site. Treat Shopify review as a platform/distribution
+constraint, not as proof that the company should become App-Store-led.
+
+The App Store path is documented in [§9](#9-future-app-store-listing-deferred)
+for reference if we ever revisit a fully listed App Store strategy.
+
+### 2026 distribution reality check
+
+The newer Dev Dashboard / Partner Dashboard model makes the boundary sharper
+than earlier assumptions:
+
+- `Public distribution` is the path for apps intended for many unrelated
+  merchants.
+- `Limited visibility` still means an App Store listing with listing content and
+  review obligations; it only reduces discoverability.
+- `Custom distribution` is documented for one store, multiple stores in the
+  same Plus organization, or transfer-disabled development stores. It is not a
+  general "private public beta" path for many unrelated merchants.
+- Dev Dashboard development stores are still the canonical low-friction path for
+  internal QA and pre-review testing.
+
+Practical consequence for this repo:
+
+- "Direct-install SaaS" remains the desired product posture.
+- But if Shopify requires public distribution for unrelated-merchant installs,
+  then multi-store beta and "no App Store review yet" may no longer coexist as
+  cleanly as earlier planning assumed.
+- This must be treated as a product/distribution strategy decision, not just an
+  implementation detail in the onboarding host.
 
 ---
 

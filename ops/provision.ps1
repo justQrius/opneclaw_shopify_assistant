@@ -128,6 +128,7 @@ function Sync-RepoWorkingTree {
             "chmod +x $RemoteRepoPath/ops/tenant-smoke.sh",
             "chmod +x $RemoteRepoPath/ops/onboarding/attach-tenant-network.sh",
             "chmod +x $RemoteRepoPath/ops/onboarding/deploy.sh",
+            "chmod +x $RemoteRepoPath/ops/onboarding/rotate-shopify-app.sh",
             "chmod +x $RemoteRepoPath/ops/containers/openclaw-tenant/entrypoint.sh"
         ) -join " && "
 

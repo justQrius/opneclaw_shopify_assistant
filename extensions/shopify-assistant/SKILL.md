@@ -57,6 +57,15 @@ Before setting up Shopify Assistant, you need:
 3. Add `https://localhost` as an allowed redirect URI (exact spelling, no trailing slash)
 4. Save. Note your **Client ID** and **Client Secret** (`shpss_...`) from the Credentials tab
 
+> For a hosted multi-store beta/SaaS flow, the app identity must be eligible for
+> install across the merchant stores you plan to onboard. An org- or
+> store-constrained app identity can produce:
+>
+> `This app can't be installed on this store ... can only be installed on stores that are part of the same organization.`
+>
+> If you hit that message, the blocker is Shopify app distribution/registration
+> shape, not the OAuth callback code in this repo.
+
 #### 1b. Do a one-time OAuth exchange to get the access token
 
 **Step 1 — Open this URL in your browser** (replace `CLIENT_ID` and `YOUR_STORE`):
