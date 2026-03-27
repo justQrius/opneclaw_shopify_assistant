@@ -50,14 +50,7 @@ require_command() {
 
 write_text_lf() {
   local target="$1"
-  python3 - "$target" <<'PY'
-import sys
-from pathlib import Path
-
-target = Path(sys.argv[1])
-data = sys.stdin.read().replace("\r\n", "\n").replace("\r", "\n")
-target.write_text(data, encoding="utf-8", newline="\n")
-PY
+  python3 -c 'from pathlib import Path; import sys; target = Path(sys.argv[1]); data = sys.stdin.read().replace("\r\n", "\n").replace("\r", "\n"); target.write_text(data, encoding="utf-8", newline="\n")' "$target"
 }
 
 secret_from_file() {

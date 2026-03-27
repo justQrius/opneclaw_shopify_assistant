@@ -143,8 +143,8 @@ substantially.
 | Use GraphQL Admin API | `client.ts` uses GraphQL | ✅ Already compliant |
 | Valid TLS/SSL certificate | Required for any public endpoint | Infrastructure task |
 | Minimal access scopes | 4 standard read scopes (see §4) | ✅ Already minimal |
-| HMAC validation on OAuth callback | Verifies request is genuinely from Shopify | Missing — needed before beta |
-| CSRF state token in OAuth URL | Prevents cross-site request forgery | Missing — needed before beta |
+| HMAC validation on OAuth callback | Verifies request is genuinely from Shopify | ✅ Implemented in onboarding server |
+| CSRF state token in OAuth URL | Prevents cross-site request forgery | ✅ Implemented in onboarding server |
 | Merchant can disconnect the app | Self-serve, no support ticket needed | Needs UI (see §5) |
 | Privacy policy | Required when handling customer/order data | Needed before public launch |
 | app/uninstalled webhook | Stop agent + delete data on uninstall | Designed in 08 §3 |
@@ -214,10 +214,10 @@ policy, email the merchant.
 ## 3. OAuth & Installation Flow
 
 Our OAuth design (from [08 §1](./08-production-deployment.md#1-onboarding-web-app))
-is mostly correct. Two security items are still missing and must be added before
-any public launch:
+now has the critical callback and launch-entry protections in place. The most
+important implemented items are:
 
-### Missing: CSRF state token
+### Implemented: CSRF state token
 
 The `state` parameter prevents an attacker from tricking a merchant into
 authorising your app for a different store.
@@ -242,7 +242,7 @@ if (req.query.state !== req.session.oauthState) {
 }
 ```
 
-### Missing: HMAC validation
+### Implemented: HMAC validation
 
 Verify the callback is genuinely from Shopify before exchanging the code.
 See [09 §7](./09-security-and-access.md#7-hooks-and-prompt-injection) for the
@@ -263,13 +263,17 @@ if (!validateShopifyHmac(req.query, CLIENT_SECRET)) {
 }
 ```
 
+The same HMAC verification pattern should also be applied to Shopify-signed
+launch parameters on the post-install entry path before consuming `shop` from
+`/onboard?shop=...&timestamp=...&hmac=...`.
+
 ### Full OAuth checklist
 
 ```
-[ ] Generate random state token, store in server-side session
-[ ] Include state= in OAuth URL
-[ ] On callback: verify state matches session value (CSRF check)
-[ ] On callback: validate hmac parameter before exchanging code (HMAC check)
+[x] Generate random state token, store in server-side session
+[x] Include state= in OAuth URL
+[x] On callback: verify state matches session value (CSRF check)
+[x] On callback: validate hmac parameter before exchanging code (HMAC check)
 [ ] Exchange code for access token immediately
 [ ] Redirect to app dashboard after successful exchange
 [ ] Store token encrypted per-tenant (see 09 §1)
@@ -406,8 +410,8 @@ Technical
 [x] GraphQL Admin API in client.ts
 [x] Minimal scope set (4 read scopes)
 [x] OAuth flow designed (08 §1)
-[ ] CSRF state token in OAuth flow
-[ ] HMAC validation on callback
+[x] CSRF state token in OAuth flow
+[x] HMAC validation on callback
 [ ] TLS/SSL on all public endpoints
 [ ] app/uninstalled webhook (stop agent + data cleanup)
 [ ] Stripe billing integration (subscribe, manage, webhook)

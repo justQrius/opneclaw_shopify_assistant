@@ -372,6 +372,21 @@ The intended beta path is now:
 - merchant reaches `/status?shop=<shop>` via Shopify re-auth and an HMAC-signed
   session cookie
 
+For developer-owned app installs, `/onboard` is now install-aware:
+
+- if Shopify launches the app with signed query parameters (`shop`,
+  `timestamp`, `hmac`), the onboarding service validates that launch context
+  first
+- valid launch context skips the generic store-domain form and continues
+  automatically with the configured backend app identity
+- already-provisioned stores reached through that signed launch path are routed
+  directly to `/status?shop=<shop>` instead of restarting onboarding
+- invalid or mismatched launch context returns a clear error page instead of
+  redirecting or re-prompting for the store domain
+
+Operational implication: Partner Dashboard App URL remains `/onboard`; no
+second post-install entry path is required.
+
 Operator queue inspection still exists as a recovery/debug path:
 
 ```bash

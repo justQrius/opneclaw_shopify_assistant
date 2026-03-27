@@ -1,4 +1,5 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createHmac } from "node:crypto";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +16,14 @@ import {
   storePendingToken,
   verifySessionCookie,
 } from "./server.mjs";
+
+function signShopifyParams(params, clientSecret) {
+  const message = [...params.entries()]
+    .sort(([leftKey, leftValue], [rightKey, rightValue]) => `${leftKey}=${leftValue}`.localeCompare(`${rightKey}=${rightValue}`))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("&");
+  return createHmac("sha256", clientSecret).update(message).digest("hex");
+}
 
 describe("onboarding server helpers", () => {
   it("accepts only valid shop domains", () => {
@@ -48,6 +57,155 @@ describe("onboarding server helpers", () => {
     expect(html).toContain("@userinfobot");
     expect(html).toContain("https://t.me/CleverBetabot");
     expect(html).toContain("@CleverBetabot");
+  });
+});
+
+describe("install-aware /onboard entry", () => {
+  const tempRoots = [];
+  const servers = [];
+
+  afterEach(async () => {
+    for (const server of servers.splice(0, servers.length)) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    for (const root of tempRoots.splice(0, tempRoots.length)) {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  async function makeServer(configOverrides = {}, setup = async () => undefined) {
+    const root = await mkdtemp(path.join(os.tmpdir(), "onboarding-launch-"));
+    tempRoots.push(root);
+    const pendingRoot = path.join(root, "pending");
+    const provisionedRoot = path.join(root, "provisioned");
+    await mkdir(pendingRoot, { recursive: true });
+    await mkdir(provisionedRoot, { recursive: true });
+    await setup({ root, pendingRoot, provisionedRoot });
+
+    const config = {
+      ...loadConfig({
+        HOST: "127.0.0.1",
+        PORT: "3000",
+        SHOPIFY_CLIENT_ID: "client-id",
+        SHOPIFY_CLIENT_SECRET: "client-secret",
+        PUBLIC_ORIGIN: "https://example.test",
+        TELEGRAM_BOT_USERNAME: "CleverBetabot",
+        SESSION_SECRET: "session-secret",
+      }),
+      pendingRoot,
+      provisionedRoot,
+      approveCommand: ["echo"],
+      tenantStatusCommand: ["echo"],
+      tenantRemoveCommand: ["echo"],
+      ...configOverrides,
+    };
+
+    const server = http.createServer(createApp(config));
+    servers.push(server);
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    return { config, baseUrl: `http://127.0.0.1:${address.port}`, pendingRoot, provisionedRoot };
+  }
+
+  function buildLaunchPath(config, params = {}) {
+    const searchParams = new URLSearchParams({
+      shop: "example.myshopify.com",
+      timestamp: "1711411200",
+      ...params,
+    });
+    if (!searchParams.has("hmac")) {
+      const paramsWithoutHmac = new URLSearchParams(searchParams);
+      paramsWithoutHmac.delete("hmac");
+      searchParams.set("hmac", signShopifyParams(paramsWithoutHmac, config.clientSecret));
+    }
+    return `/onboard?${searchParams.toString()}`;
+  }
+
+  it("falls through to the website-first form when no Shopify launch context exists", async () => {
+    const { baseUrl } = await makeServer();
+    const response = await fetch(`${baseUrl}/onboard`);
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain("Connect your Shopify assistant");
+    expect(html).toContain('name="shop"');
+  });
+
+  it("keeps stray non-signed params on the website-first form path", async () => {
+    const { baseUrl } = await makeServer();
+    const response = await fetch(`${baseUrl}/onboard?host=admin.shopify.com%2Fstore%2Fexample&embedded=1`);
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain("Connect your Shopify assistant");
+    expect(html).toContain('name="shop"');
+  });
+
+  it("starts OAuth automatically for a valid Shopify launch", async () => {
+    const { config, baseUrl } = await makeServer();
+
+    const response = await fetch(`${baseUrl}${buildLaunchPath(config)}`, { redirect: "manual" });
+    const location = response.headers.get("location");
+
+    expect(response.status).toBe(302);
+    expect(location).toContain("https://example.myshopify.com/admin/oauth/authorize");
+    expect(location).toContain("client_id=client-id");
+    expect(location).not.toContain("/onboard/auth");
+  });
+
+  it("redirects an already-provisioned store straight to status with a session cookie", async () => {
+    const { config, baseUrl } = await makeServer({}, async ({ provisionedRoot }) => {
+      const provisionedDir = path.join(provisionedRoot, "example-myshopify-com");
+      await mkdir(provisionedDir, { recursive: true });
+      await writeFile(
+        path.join(provisionedDir, "metadata.json"),
+        `${JSON.stringify(
+          {
+            shop: "example.myshopify.com",
+            status: "provisioned",
+            tenant: "example-myshopify-com",
+            shopifyTokenPath: path.join(provisionedDir, "shopify-token.txt"),
+          },
+          null,
+          2,
+        )}\n`,
+        "utf8",
+      );
+      await writeFile(path.join(provisionedDir, "shopify-token.txt"), "shpat_live\n", "utf8");
+    });
+
+    const response = await fetch(`${baseUrl}${buildLaunchPath(config)}`, { redirect: "manual" });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/status?shop=example.myshopify.com");
+    expect(response.headers.get("set-cookie")).toContain("shopify_assistant_session=");
+  });
+
+  it("returns a clear error on launch HMAC failure", async () => {
+    const { baseUrl } = await makeServer();
+    const response = await fetch(`${baseUrl}/onboard?shop=example.myshopify.com&timestamp=1711411200&hmac=bad-signature`, {
+      redirect: "manual",
+    });
+    const html = await response.text();
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("location")).toBeNull();
+    expect(html).toContain("Launch verification failed");
+    expect(html).toContain("could not be verified");
+  });
+
+  it("returns a clear error on app-identity mismatch", async () => {
+    const { config, baseUrl } = await makeServer();
+    const response = await fetch(
+      `${baseUrl}${buildLaunchPath(config, { client_id: "wrong-client-id" })}`,
+      { redirect: "manual" },
+    );
+    const html = await response.text();
+
+    expect(response.status).toBe(409);
+    expect(response.headers.get("location")).toBeNull();
+    expect(html).toContain("App mismatch");
+    expect(html).toContain("does not match the configured app identity");
   });
 });
 
@@ -196,7 +354,7 @@ describe("triggerProvisioning retry path", () => {
     const config = {
       ...loadConfig({
         HOST: "127.0.0.1",
-        PORT: "0",
+        PORT: "3000",
         SHOPIFY_CLIENT_ID: "client-id",
         SHOPIFY_CLIENT_SECRET: "client-secret",
         PUBLIC_ORIGIN: "https://example.test",
@@ -311,7 +469,7 @@ describe("existing provisioned tenant flow", () => {
     const config = {
       ...loadConfig({
         HOST: "127.0.0.1",
-        PORT: "0",
+        PORT: "3000",
         SHOPIFY_CLIENT_ID: "client-id",
         SHOPIFY_CLIENT_SECRET: "client-secret",
         PUBLIC_ORIGIN: "https://example.test",

@@ -113,16 +113,23 @@ which is now the focus of WP-029.
 
 ### WP-029 — Shopify Public App Review Readiness And Submission
 
-**Status: active in `CURRENT.md` as of 2026-03-26T19:04:25Z.**
+**Status: ready to resume after WP-031 closed on 2026-03-27T04:30:00Z.**
 
-Reframed from the earlier technical cutover concept. This packet now closes on:
+Reframed from the earlier technical cutover concept. This packet closes on:
 
 - explicit distribution decision
 - public-app review readiness
 - Shopify review submission
 
-The actual credential rotation and non-owner production-store proof move to
-WP-030 after review approval.
+WP-031 closed the post-install UX gap: `/onboard` now consumes Shopify-signed
+launch context correctly, the constrained custom-distribution proof succeeded on
+`agentpi.myshopify.com`, and onboarding was rolled back cleanly to the original
+app identity after proof. The actual credential rotation and non-owner
+production-store proof still move to WP-030 after review approval.
+
+### WP-031 — Install-Aware Onboarding Continuation For Developer-Owned Apps
+
+**Status: completed and archived (`.handoff/archive/WP-031-done.md`) on 2026-03-27T04:30:00Z.**
 
 ### WP-030 — Shopify Public App Cutover And External-Store Proof
 
@@ -195,6 +202,6 @@ proof are both green.
 
 ## Next Packet
 
-`WP-029` is active in `CURRENT.md`. `WP-030` is queued after Shopify review
-approval. `WP-026` remains deferred. Stripe billing stays behind the
-distribution decision and external-store proof packets.
+`WP-029` is now the next active candidate. `WP-030` remains queued after WP-029
+closes and Shopify review approval is confirmed. `WP-026` remains deferred.
+Stripe billing stays behind distribution decision and external-store proof.

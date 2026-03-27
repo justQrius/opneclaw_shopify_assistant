@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 const DEFAULT_SESSION_COOKIE = "shopify_assistant_session";
 const DEFAULT_PROVISIONING_TIMEOUT_MS = 15 * 60 * 1000;
 
-export function requireEnv(name) {
-  const value = process.env[name]?.trim();
+export function requireEnv(name, env = process.env) {
+  const value = env[name]?.trim();
   if (!value) throw new Error(`Missing required environment variable: ${name}`);
   return value;
 }
@@ -37,17 +37,17 @@ export function loadConfig(env = process.env) {
   const value = {
     host: env.HOST ?? "0.0.0.0",
     port: parseInt(env.PORT ?? "3000", 10),
-    clientId: requireEnv("SHOPIFY_CLIENT_ID"),
-    clientSecret: requireEnv("SHOPIFY_CLIENT_SECRET"),
-    publicOrigin: trimTrailingSlash(requireEnv("PUBLIC_ORIGIN")),
+    clientId: requireEnv("SHOPIFY_CLIENT_ID", env),
+    clientSecret: requireEnv("SHOPIFY_CLIENT_SECRET", env),
+    publicOrigin: trimTrailingSlash(requireEnv("PUBLIC_ORIGIN", env)),
     requiredScopes,
     pendingRoot: env.PENDING_ROOT ?? "/srv/openclaw-onboarding/pending",
     provisionedRoot: env.PROVISIONED_ROOT ?? "/srv/openclaw-onboarding/provisioned",
     stateTtlMs: parseInt(env.STATE_TTL_MS ?? "600000", 10),
     provisioningTimeoutMs: parseInt(env.PROVISIONING_TIMEOUT_MS ?? `${DEFAULT_PROVISIONING_TIMEOUT_MS}`, 10),
     shopApiVersion: env.SHOPIFY_API_VERSION ?? "2026-01",
-    telegramBotUsername: requireEnv("TELEGRAM_BOT_USERNAME"),
-    sessionSecret: requireEnv("SESSION_SECRET"),
+    telegramBotUsername: requireEnv("TELEGRAM_BOT_USERNAME", env),
+    sessionSecret: requireEnv("SESSION_SECRET", env),
     sessionCookieName: env.SESSION_COOKIE_NAME?.trim() || DEFAULT_SESSION_COOKIE,
     sessionTtlMs: parseInt(env.SESSION_TTL_MS ?? `${60 * 60 * 1000}`, 10),
     lifecycleApiToken: env.LIFECYCLE_API_TOKEN?.trim() || "",
@@ -462,6 +462,46 @@ function renderStatusPage(title, message, extra = "") {
   return renderShell(title, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${extra}`);
 }
 
+function hasShopifyLaunchContext(url) {
+  return url.searchParams.has("hmac");
+}
+
+function validateShopifyLaunch(config, url) {
+  const shop = sanitizeShopDomain(url.searchParams.get("shop") ?? "");
+  const timestamp = url.searchParams.get("timestamp") ?? "";
+  const hmac = url.searchParams.get("hmac") ?? "";
+
+  if (!shop || !timestamp || !hmac) {
+    return {
+      ok: false,
+      statusCode: 400,
+      title: "Invalid launch",
+      message: "The Shopify launch request was missing required signed parameters. Please restart from the install link.",
+    };
+  }
+
+  if (!verifyShopifyHmac(url.searchParams, config.clientSecret, hmac)) {
+    return {
+      ok: false,
+      statusCode: 401,
+      title: "Launch verification failed",
+      message: "The Shopify launch request could not be verified. Please restart from the install link.",
+    };
+  }
+
+  const requestedClientId = url.searchParams.get("client_id")?.trim() ?? "";
+  if (requestedClientId && requestedClientId !== config.clientId) {
+    return {
+      ok: false,
+      statusCode: 409,
+      title: "App mismatch",
+      message: "This install link does not match the configured app identity. Please restart from the current install link.",
+    };
+  }
+
+  return { ok: true, shop };
+}
+
 export function renderTelegramConnectPage(config, shop, errorMessage = "") {
   const errorBlock = errorMessage ? `<p class="error">${escapeHtml(errorMessage)}</p>` : "";
   const userInfoBotUrl = "https://t.me/userinfobot";
@@ -658,14 +698,38 @@ function makeStateMap(config) {
 export function createApp(config = loadConfig()) {
   const pendingStates = makeStateMap(config);
 
-  async function handleAuth(url, res, mode = "onboard") {
-    const shop = sanitizeShopDomain(url.searchParams.get("shop") ?? "");
+  async function startAuth(shop, res, mode = "onboard") {
     if (!shop) {
       return sendHtml(res, 400, renderFormPage("Enter a valid *.myshopify.com store domain."));
     }
     const state = randomBytes(24).toString("hex");
     pendingStates.set(state, { shop, mode, createdAt: Date.now() });
     return redirect(res, buildAuthorizeUrl(config, shop, state));
+  }
+
+  async function handleAuth(url, res, mode = "onboard") {
+    const shop = sanitizeShopDomain(url.searchParams.get("shop") ?? "");
+    return startAuth(shop, res, mode);
+  }
+
+  async function handleOnboardEntry(url, res) {
+    if (!hasShopifyLaunchContext(url)) {
+      return sendHtml(res, 200, renderFormPage(""));
+    }
+
+    const launch = validateShopifyLaunch(config, url);
+    if (!launch.ok) {
+      return sendHtml(res, launch.statusCode, renderStatusPage(launch.title, launch.message));
+    }
+
+    const activeProvisioned = await findActiveProvisionedLocation(config, launch.shop);
+    if (activeProvisioned) {
+      return redirect(res, `/status?shop=${encodeURIComponent(launch.shop)}`, {
+        "Set-Cookie": sessionCookieHeader(config, launch.shop),
+      });
+    }
+
+    return startAuth(launch.shop, res, "onboard");
   }
 
   async function handleCallback(url, res) {
@@ -917,7 +981,7 @@ export function createApp(config = loadConfig()) {
   return async function handler(req, res) {
     try {
       const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
-      if (req.method === "GET" && (url.pathname === "/onboard" || url.pathname === "/onboard/")) return sendHtml(res, 200, renderFormPage(""));
+      if (req.method === "GET" && (url.pathname === "/onboard" || url.pathname === "/onboard/")) return await handleOnboardEntry(url, res);
       if (req.method === "GET" && url.pathname === "/onboard/auth") return await handleAuth(url, res, "onboard");
       if (req.method === "GET" && url.pathname === "/onboard/callback") return await handleCallback(url, res);
       if (req.method === "POST" && url.pathname === "/onboard/complete") return await handleCompleteSetup(req, res);

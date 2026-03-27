@@ -481,6 +481,39 @@ Use this file to record durable review outcomes for active and completed work.
 - Required follow-up:
   - owner close-out acceptance for WP-028 still requires the clean-browser merchant-zero pass
 
+### R022 - WP-031 install-aware onboarding review (2026-03-27T02:30:00Z)
+
+- Packet: `WP-031`
+- Reviewer: `Claude Code`
+- Review type: implementation review
+- Outcome: `approve`
+- Key findings:
+  - `validateShopifyLaunch` initially checked `client_id` mismatch before HMAC validation, allowing unsigned requests to probe app identity via differentiated 409 vs 401 responses; fixed in second pass: HMAC validation now runs first, `client_id` check is only reachable after HMAC passes
+  - `hasShopifyLaunchContext` initially triggered on any single param from a broad set (`shop`, `timestamp`, `hmac`, `host`, `embedded`, `client_id`), causing `/onboard?host=X` to error instead of showing the website-first form; fixed: now gates on `hmac` presence only
+  - regression test added confirming that stray non-signed params (`host`, `embedded`) keep `/onboard` on the website-first form path
+  - `verifyShopifyHmac` is correctly implemented: timing-safe equal, correct sort algorithm, `hmac` and `signature` excluded from message
+  - `findActiveProvisionedLocation` is correctly narrow for the launch redirect path: only `status: "provisioned"` with no `disconnectedAt` triggers skip-to-status
+  - already-provisioned redirect sets a session cookie so the merchant lands at `/status` without re-auth-gating
+  - `startAuth` receives the `sanitizeShopDomain`-validated shop value from `validateShopifyLaunch`, not the raw URL param
+  - `loadConfig` bug fix (env parameter threaded through `requireEnv`) is correct; tests use explicit env objects and do not read `process.env`
+  - all required test branches present: launch continuation, already-provisioned redirect, HMAC failure, app-identity mismatch, website-first fallback
+- Required follow-up:
+  - manual dogfood with constrained custom-distribution app on the allowed store to confirm real Shopify-signed launch params validate correctly end-to-end (unit tests use an internally consistent HMAC helper; Shopify API compatibility requires live proof)
+
+### R023 - WP-031 close-out acceptance (2026-03-27T04:30:00Z)
+
+- Packet: `WP-031`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the packet after the live constrained custom-distribution proof succeeded on `agentpi.myshopify.com`
+  - install-aware `/onboard` behavior was proven against real Shopify-signed launch parameters, eliminating the post-install store-domain re-entry loop
+  - the temporary onboarding app-identity rotation and rollback path both worked on the hardened host, and the owner-approved rollback restored the original app identity cleanly
+  - a real operator bug in `ops/onboarding/rotate-shopify-app.sh` was exposed and fixed during the proof, strengthening the later WP-030 cutover path
+- Required follow-up:
+  - resume `WP-029` as the next packet for public-app review readiness and submission
+
 ### R021 - WP-028 close-out acceptance (2026-03-26T16:10:51Z)
 
 - Packet: `WP-028`
