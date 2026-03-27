@@ -231,3 +231,26 @@ used a valid HMAC-signed synthetic Shopify callback after the hardened-host
 subscriptions were registered.
 
 **Participants:** Codex, Owner
+
+### D013 — Shopify onboarding uses developer-owned app OAuth as the mainline path; merchant-created custom-app credentials are fallback-only for constrained pilots (2026-03-26)
+
+**Decision:** Keep the long-term onboarding architecture centered on a
+developer-owned Shopify app identity (custom-distribution in constrained cases,
+public-distribution after review for broader merchant installs) with backend-held
+`client_id` / `client_secret` and normal install/OAuth continuation. Do not make
+merchant-pasted app credentials the primary product flow. Allow a separate,
+high-touch fallback lane where a constrained design partner creates a custom app
+in their own store and provides credentials manually, but treat that only as a
+temporary pilot tactic.
+
+**Rationale:** The product vision is website-first onboarding with Shopify as a
+permission/trust gateway, not a setup wizard that teaches each merchant to build
+their own app integration. In the scalable path, the merchant should click
+install/connect, Shopify should launch or return with the store context, and the
+backend should continue OAuth using our app identity automatically. That keeps
+the UX coherent and matches the long-term public-beta shape. The custom-app
+credential lane is still useful for founder dogfooding, technical design
+partners, and tiny constrained pilots, but it is operationally heavy, easy to
+misconfigure, and not a valid substitute for the real distribution strategy.
+
+**Participants:** Codex, Owner

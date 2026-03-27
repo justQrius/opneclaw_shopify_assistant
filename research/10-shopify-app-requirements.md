@@ -72,6 +72,61 @@ Practical consequence for this repo:
 - This must be treated as a product/distribution strategy decision, not just an
   implementation detail in the onboarding host.
 
+### Constrained pilot fallback: merchant-created custom app
+
+For a tiny, high-touch pilot, there is still a fallback lane that does not
+depend on our public app identity: the merchant creates an app in their own
+Shopify organization for their own store, installs it there, and shares the
+resulting credentials with us through an operator-managed secure channel.
+
+This is explicitly **not** the mainline product flow. It is useful only for:
+
+- founder dogfooding when the normal install path is blocked
+- technical design partners willing to follow setup instructions
+- one-off constrained pilots where speed matters more than polish
+
+It is **not** acceptable as the long-term onboarding shape because it is
+support-heavy, easy to misconfigure, and does not scale to a broader beta.
+
+#### Operator procedure
+
+1. Ask the merchant to create an app in Shopify Dev Dashboard for **their own
+   store**.
+2. Configure the required Admin API scopes only:
+   - `read_orders`
+   - `read_products`
+   - `read_inventory`
+   - add `read_customers` only if the pilot truly needs it
+3. Have the merchant install the app to that same store.
+4. Collect securely:
+   - store domain (`<store>.myshopify.com`)
+   - client ID
+   - client secret
+5. Exchange those credentials server-side using Shopify's client credentials
+   grant for apps developed by the same organization and installed in stores it
+   owns.
+6. Store the resulting access token as tenant secret material and provision the
+   tenant through the normal hosted path.
+7. Refresh the token on the cadence required by Shopify for this grant type.
+
+#### Why this works
+
+Shopify's current client-credentials flow is documented for apps developed by
+your own organization and installed in stores that your organization owns. That
+fits a merchant-created custom app for the merchant's own store, but it does
+not generalize to unrelated-merchant self-serve installs.
+
+Operational rules:
+
+- never ask the merchant to paste credentials into the public onboarding form
+- never treat this as evidence that the broad beta distribution problem is
+  solved
+- always keep this lane manual/operator-mediated so misconfiguration is caught
+  before provisioning
+
+Reference doc:
+- https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant
+
 ---
 
 ## 1. What Applies to Us (Our Product Type)
