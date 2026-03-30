@@ -1,9 +1,17 @@
 # Research & Strategy Index
 
-This folder contains all research, concept, and architecture documents for the
-Shopify AI Assistant product and its broader multi-vertical platform direction.
-Documents are numbered to reflect the logical reading order — from market
-discovery through to production deployment.
+This folder contains the repo's research canon and several durable bridge-stage
+planning, design, and architecture documents that predate the newer harness
+layer split. Documents are numbered to reflect the logical reading order — from
+market discovery through to production deployment.
+
+Harness layering note:
+- `research/` remains the source of truth for exploratory synthesis, external
+  evidence, and any still-unpromoted canon.
+- `docs/planning/`, `docs/design/`, and `docs/architecture/` now exist as the
+  promotion targets for future ratified docs in those layers.
+- Until those promotions happen, the numbered docs below remain authoritative
+  where referenced.
 
 Canonical reading note:
 - The current source-of-truth platform set is anchored by [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md), [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md), and [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md).
