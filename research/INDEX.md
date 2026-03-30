@@ -59,6 +59,10 @@ Canonical reading note:
 - [31](./31-landing-page-messaging-and-structure.md)
 - [32](./32-beta-funnel-and-design-partner-application.md)
 
+### Runtime Evaluation
+
+- [33 — Hermes Agent Runtime Evaluation](./33-hermes-agent-runtime-evaluation.md)
+
 ### External Research Inputs / Synthesis Aids
 
 - [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md)
@@ -461,6 +465,9 @@ read as working research notes rather than a durable repo decision document.
 **"I need to define the managed beta itself: the offer, the landing page, and the design-partner funnel."**
 → Read [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md) → [12](./12-execution-gates-beta-learning-ai-agents.md)
 
+**"I need to evaluate Hermes Agent or other OpenClaw successor runtimes."**
+→ Read [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md) → [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md) → [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md) → [33](./33-hermes-agent-runtime-evaluation.md)
+
 **"I want the current external market research inputs that informed the beta-launch docs."**
 → Read [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md) → [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md) → [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md)
 
@@ -499,5 +506,6 @@ read as working research notes rather than a durable repo decision document.
 | 30 | Beta Vision and Offer | Analysis complete |
 | 31 | Landing Page Messaging and Structure | Analysis complete |
 | 32 | Beta Funnel and Design-Partner Application | Analysis complete |
+| 33 | Hermes Agent Runtime Evaluation | Analysis complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
