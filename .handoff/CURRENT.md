@@ -4,7 +4,7 @@
 
 - Packet ID: `WP-033`
 - Title: Hermes Native Brokered Shopify Integration
-- Status: in-progress
+- Status: review-requested
 - Gate: Phase C — composite runtime continuation; requires WP-032 proof host and services running
 - Owner: `Owner`
 - Driver agent: `Codex`
@@ -13,7 +13,7 @@
 - Support scope: Hermes plugin API investigation, MCP feasibility spike, or Temporal schedule research
 - Research/design support: `research/35` (composite architecture, Phase 1 integration), `D014`, `D015`, `R030` items 1–2
 - Created: `2026-03-31T20:00:00Z`
-- Updated: `2026-03-31T22:23:53Z`
+- Updated: `2026-03-31T23:55:22Z`
 
 ## Problem
 
@@ -194,18 +194,18 @@ mechanical extensions.
 
 ## Acceptance Criteria
 
-- [ ] A Hermes tool `shopify_status` is registered and visible to the LLM during conversation
-- [ ] Owner asks a store question in Telegram → LLM calls the tool → broker mediates → store status returned in conversation
-- [ ] A Hermes tool `shopify_sync` is registered and visible to the LLM
-- [ ] Owner asks to sync in Telegram → LLM calls the tool → broker returns `pending` → workflow runs → brief delivered
-- [ ] Tool handlers use the same `/v1/policy/execute` request format as the existing Python clients
-- [ ] All tool calls appear in the broker's JSONL audit trail
-- [ ] Policy deny decisions produce a graceful user-facing message, not a raw error
-- [ ] A Temporal Schedule is registered for the daily `refresh-and-brief` workflow
-- [ ] The schedule fires at the configured time and the workflow completes with Telegram delivery
-- [ ] The SOUL persona instructs the LLM to use Shopify tools when the owner asks about their store
-- [ ] No new business logic in Python — handlers are HTTP clients only
-- [ ] Rollback to OpenClaw (stop Hermes host, restart hardened host) remains viable
+- [x] A Hermes tool `shopify_status` is registered and visible to the LLM during conversation
+- [x] Owner asks a store question in Telegram → LLM calls the tool → broker mediates → store status returned in conversation
+- [x] A Hermes tool `shopify_sync` is registered and visible to the LLM
+- [x] Owner asks to sync in Telegram → LLM calls the tool → broker returns `pending` → workflow runs → brief delivered
+- [x] Tool handlers use the same `/v1/policy/execute` request format as the existing Python clients
+- [x] All tool calls appear in the broker's JSONL audit trail
+- [x] Policy deny decisions produce a graceful user-facing message, not a raw error
+- [x] A Temporal Schedule is registered for the daily `refresh-and-brief` workflow
+- [x] The schedule fires at the configured time and the workflow completes with Telegram delivery
+- [x] The SOUL persona instructs the LLM to use Shopify tools when the owner asks about their store
+- [x] No new business logic in Python — handlers are HTTP clients only
+- [x] Rollback to OpenClaw (stop Hermes host, restart hardened host) remains viable
 
 ## Tests And Evals
 
@@ -252,3 +252,6 @@ mechanical extensions.
 - `[Codex] 2026-03-31T22:18:57Z` Scope tightening for safe execution: M0 should prove one read-only tool (`shopify_status`) in a real Telegram conversation before any schedule work. M1 can add `shopify_sync` using the existing broker `pending` handoff. M2 should prove Temporal Schedule with a short test interval first, then switch to the owner's intended daily cron once delivery is verified. M3 is appropriate for persona/error polish only after the native tool path is proven. This keeps the packet aligned with D014: runtime adapter work only, zero new business logic in Python, no new services, and no expansion into general Hermes platform exploration.`
 - `[Owner] 2026-03-31T22:23:53Z` Approved. Begin implementation.`
 - `[Codex] 2026-03-31T22:23:53Z` Starting implementation. First slice is Hermes-native tool registration via the upstream Hermes plugin system rather than patching Hermes core module imports. This keeps the adapter repo-owned and reversible while preserving the in-chain broker boundary. The first technical risk to close is extracting stable actor metadata from Telegram conversation context so broker policy decisions and audit records remain meaningful.`
+- `[Codex] 2026-03-31T23:55:22Z` Implementation complete through M3. M0/M1 were closed by the repo-owned Hermes plugin at `runtime/hermes/plugins/shopify_broker/`, which registers `shopify_status` and `shopify_sync` as thin HTTP clients to the broker on `:8788`; no Shopify business logic moved into Python. Live owner-chat proof on the Hermes host showed `shopify_status` and `shopify_sync` being invoked during normal Telegram conversation rather than via manual SSH scripts.`
+- `[Codex] 2026-03-31T23:55:22Z` M2 was closed with the Temporal schedule installers in `ops/hosts/hermes-proof/install-refresh-schedule.sh` and `.ps1`. A one-minute proof schedule fired `ownerRefreshAndBriefWorkflow`, after which the steady daily schedule was installed for the owner timezone. M3 was closed by tightening the Telegram tool surface to `clarify`, `shopify`, and `tts`, and by updating `runtime/hermes/SOUL.owner-template.md` so unsupported Shopify asks fail plainly instead of falling back to terminal/file inspection.`
+- `[Codex] 2026-03-31T23:55:22Z` Validation for review: `python -m unittest discover -s runtime/hermes/tests -p "test_*.py"` passed (`6` tests); `python scripts/audit_repo.py .` passed; `python scripts/check_packet_scope.py .` passed. Packet is ready for Claude review.`
