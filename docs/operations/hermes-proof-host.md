@@ -83,6 +83,25 @@ Install the first policy broker and prove allow/pending mediation:
 powershell -NoProfile -ExecutionPolicy Bypass -File ops\hosts\hermes-proof\install-policy-broker-service.ps1
 ```
 
+Install Temporal dev server + the durable owner workflow service and prove the
+first Temporal-backed owner flow:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\hosts\hermes-proof\install-workflow-service.ps1
+```
+
+Stop the Hermes proof-host services for rollback:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\hosts\hermes-proof\stop-services.ps1
+```
+
+Restart the Hermes proof-host services after rollback:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\hosts\hermes-proof\start-services.ps1
+```
+
 Measure host viability against the actual Hermes runtime user:
 
 ```powershell
@@ -128,8 +147,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ops\hermes\check-host-viabil
 - `M3` policy mediation is closed:
   - `policy-broker.service` binds locally on `127.0.0.1:8788`
   - `POST /v1/policy/execute` allows `shopify.status` for the owner Telegram actor
-  - `POST /v1/policy/execute` returns `pending` for `shopify.syncNow`
+  - `POST /v1/policy/execute` submits `shopify.syncNow` into the Temporal-backed
+    owner workflow and returns a real workflow ID / run ID payload
   - structured policy audit events are written under `/home/hermes/.policy-broker/audit/`
+- `M4` durable owner flow is closed:
+  - `temporal-dev.service` runs the official single-node Temporal dev server on
+    `127.0.0.1:7233` with local state persisted at
+    `/home/hermes/.temporal/dev.db`
+  - `workflow-service.service` binds locally on `127.0.0.1:8789`
+  - `POST /v1/workflows/refresh-and-brief/start` starts the first durable owner
+    flow and returns a workflow ID plus run ID
+  - `POST /v1/workflows/refresh-and-brief/status` returns typed workflow progress
+  - the Hermes-side client `runtime/hermes/shopify_sync_client.py --wait`
+    completed the full `owner refresh-and-brief` flow on the proof host
+  - the workflow sends the owner a Telegram start message and completion brief
+    using the same live bot identity
 
 ## Temporal Proof Mode
 
@@ -141,6 +173,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ops\hermes\check-host-viabil
   - no need for a multi-service cluster during the first owner durable flow
   - easier rollback than a broader self-hosted Temporal stack
   - fits the packet's host-safe proof requirement while preserving real workflow semantics
+
+Current proof-host install result:
+
+- Temporal CLI: `1.6.2`
+- Embedded Temporal server: `1.30.2`
+- Embedded UI: `2.45.3`
 
 ## Current Local Service Surface
 
@@ -156,6 +194,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ops\hermes\check-host-viabil
 - First mediation endpoint: `POST /v1/policy/execute`
 - Runtime owner: `hermes`
 
+- Service: `temporal-dev.service`
+- Bind: `127.0.0.1:7233`
+- UI: `http://127.0.0.1:8233`
+- Persistence: `/home/hermes/.temporal/dev.db`
+- Runtime owner: `hermes`
+
+- Service: `workflow-service.service`
+- Bind: `127.0.0.1:8789`
+- Health check: `GET /healthz`
+- Start endpoint: `POST /v1/workflows/refresh-and-brief/start`
+- Status endpoint: `POST /v1/workflows/refresh-and-brief/status`
+- Runtime owner: `hermes`
+
 Manual proof commands on the host:
 
 ```bash
@@ -164,7 +215,10 @@ curl -sS -X POST http://127.0.0.1:8787/v1/shopify/status -H 'Content-Type: appli
 curl -sS http://127.0.0.1:8788/healthz
 curl -sS -X POST http://127.0.0.1:8788/v1/policy/execute -H 'Content-Type: application/json' -d '{"operation":"shopify.status","actor":{"runtime":"hermes","channel":"telegram","subject":"8370336410"},"input":{}}'
 curl -sS -X POST http://127.0.0.1:8788/v1/policy/execute -H 'Content-Type: application/json' -d '{"operation":"shopify.syncNow","actor":{"runtime":"hermes","channel":"telegram","subject":"8370336410"},"input":{"triggeredBy":"manual"}}'
+curl -sS http://127.0.0.1:8789/healthz
+curl -sS -X POST http://127.0.0.1:8789/v1/workflows/refresh-and-brief/status -H 'Content-Type: application/json' -d '{"workflowId":"owner-refresh-and-brief:8370336410:..."}'
 sudo -u hermes -H env HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes python3 /srv/openclaw_assistant_business/runtime/hermes/shopify_status_client.py
+sudo -u hermes -H env HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes python3 /srv/openclaw_assistant_business/runtime/hermes/shopify_sync_client.py --wait
 ```
 
 ## Known Gaps
@@ -173,6 +227,32 @@ sudo -u hermes -H env HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes python3
   browser dependency failure during Chromium setup. That does not block the
   Telegram-first `WP-032` path, but browser-backed Hermes tools are not yet part
   of the trusted proof surface.
-- Temporal workflow code is not yet deployed. This document now captures
-  host/runtime foundation, the first read-only HTTP seam, and the first brokered
-  trust-boundary slice, but not the durable owner flow yet.
+- Hermes browser-backed tools are still outside the trusted proof surface until
+  the upstream Playwright install issue is resolved.
+
+## M5 Rollback Drill
+
+`WP-032` exercised the rollback path on `2026-03-31`:
+
+- Hermes proof-host services were stopped before rollback cutover.
+- The hardened OpenClaw rollback host (`143.110.219.117`) was restarted with
+  `ops/hosts/openclaw-rollback/start-services.ps1`.
+- `proof-owner` passed `bash ops/tenant-smoke.sh --tenant proof-owner` after a
+  short startup grace period while the gateway finished binding on port
+  `19789`.
+- A real owner Telegram delivery was sent from the rollback host with
+  `docker exec proof-owner openclaw message send --channel telegram --target 8370336410 ...`
+  and returned `Message ID: 264`.
+- The rollback host was then stopped again with
+  `ops/hosts/openclaw-rollback/stop-services.ps1`.
+- Hermes proof-host services were restored and re-proven with a successful
+  `runtime/hermes/shopify_sync_client.py --wait` run.
+
+Operator notes from the drill:
+
+- stopping `shopify-domain.service` and `policy-broker.service` leaves them in
+  `failed (status=143)` unless `systemctl reset-failed` is run after stop; the
+  Hermes proof-host wrappers now handle that automatically
+- the rollback OpenClaw tenant may reset the first smoke request if the gateway
+  has not finished binding yet; wait briefly and rerun the smoke instead of
+  treating the first reset as a deployment failure

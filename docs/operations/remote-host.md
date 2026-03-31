@@ -69,6 +69,12 @@ during `WP-013`.
 This host now carries the active owner runtime. The original learning host is
 retained only as a rollback target.
 
+`WP-032` exercised the hardened host as a real rollback target on
+`2026-03-31`: the container set was restarted from the repo wrappers,
+`proof-owner` passed smoke after a short boot grace period, a real Telegram
+message was sent successfully from the rollback baseline, and the host was then
+stopped again after Hermes was restored on the proof host.
+
 ## Access Model
 
 - Shared operator workstation context

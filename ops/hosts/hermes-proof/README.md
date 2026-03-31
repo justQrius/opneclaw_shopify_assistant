@@ -37,6 +37,11 @@ Follow-on operator scripts:
   secrets in git
 - `install-gateway.ps1`
   installs the Hermes gateway as a system service running as the `hermes` user
+- `stop-services.ps1` / `start-services.ps1`
+  perform the `WP-032` proof-host rollback cutover by stopping or starting the
+  local Hermes composite stack (`shopify-domain`, `policy-broker`,
+  `temporal-dev`, `workflow-service`, `hermes-gateway`) and clearing any
+  stop-time `failed` state before restart
 
 DigitalOcean note:
 
