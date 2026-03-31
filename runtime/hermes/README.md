@@ -26,3 +26,5 @@ Current `WP-032` slices here:
 - `SOUL.owner-template.md` defines the Hermes-native owner persona
 - `shopify_status_client.py` is the first Hermes-side client for the local
   brokered Shopify status path
+- `shopify_sync_client.py` submits the brokered `owner refresh-and-brief` flow
+  and can optionally poll the workflow service until completion

@@ -112,8 +112,23 @@ describe("policy broker HTTP server", () => {
       loadConfig: async () => config,
       executeRequest: async () => ({
         decision: "pending",
-        reason: "Manual refresh requires workflow mediation",
-        forwarded: false,
+        reason: "Manual refresh accepted and handed to the durable workflow",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          accepted: true,
+          workflowId: "owner-refresh-and-brief:test",
+          runId: "run-1",
+          progress: {
+            workflowId: "owner-refresh-and-brief:test",
+            runId: "run-1",
+            status: "running",
+            stage: "queued",
+            message: "Owner refresh accepted and queued.",
+            startedAt: "2026-03-31T03:10:00.000Z",
+            updatedAt: "2026-03-31T03:10:00.000Z",
+          },
+        },
       }),
     });
     const handle = await listen(server);
@@ -133,7 +148,21 @@ describe("policy broker HTTP server", () => {
     expect(await response.json()).toEqual({
       decision: "pending",
       operation: "shopify.syncNow",
-      message: "Manual refresh requires workflow mediation",
+      message: "Manual refresh accepted and handed to the durable workflow",
+      result: {
+        accepted: true,
+        workflowId: "owner-refresh-and-brief:test",
+        runId: "run-1",
+        progress: {
+          workflowId: "owner-refresh-and-brief:test",
+          runId: "run-1",
+          status: "running",
+          stage: "queued",
+          message: "Owner refresh accepted and queued.",
+          startedAt: "2026-03-31T03:10:00.000Z",
+          updatedAt: "2026-03-31T03:10:00.000Z",
+        },
+      },
     });
   });
 

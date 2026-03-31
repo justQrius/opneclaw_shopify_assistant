@@ -34,7 +34,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function parsePolicyActor(raw: unknown): ParseSuccess<PolicyActor> | ParseFailure {
+export function parsePolicyActor(raw: unknown): ParseSuccess<PolicyActor> | ParseFailure {
   if (!isRecord(raw)) {
     return { ok: false, error: "actor must be a JSON object" };
   }

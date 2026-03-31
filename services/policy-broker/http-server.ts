@@ -11,11 +11,16 @@ import {
   type PolicyExecuteRequest,
   type PolicyExecuteResponse,
 } from "../../shared/contracts/policy-broker.js";
+import {
+  parseRefreshAndBriefStartInput,
+  parseRefreshAndBriefStartResponse,
+} from "../../shared/contracts/refresh-and-brief.js";
 import { writePolicyAuditEvent } from "./audit.js";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 8788;
 const DEFAULT_DOMAIN_SERVICE_URL = "http://127.0.0.1:8787";
+const DEFAULT_WORKFLOW_SERVICE_URL = "http://127.0.0.1:8789";
 const MAX_BODY_BYTES = 64 * 1024;
 
 type PolicyRule = {
@@ -197,10 +202,50 @@ async function callShopifyStatus(domainServiceBaseUrl: string, input: unknown): 
   };
 }
 
+async function callRefreshAndBriefWorkflow(
+  workflowServiceBaseUrl: string,
+  actor: PolicyActor,
+  input: unknown,
+): Promise<PolicyOutcome> {
+  const parsedInput = parseRefreshAndBriefStartInput(input);
+  if (!parsedInput.ok) {
+    return {
+      decision: "deny",
+      reason: parsedInput.error,
+      forwarded: false,
+    };
+  }
+
+  const response = await fetch(`${workflowServiceBaseUrl}/v1/workflows/refresh-and-brief/start`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      actor,
+      input: parsedInput.value,
+    }),
+  });
+
+  const json = await response.json();
+  const parsedResult = parseRefreshAndBriefStartResponse(json);
+  if (!parsedResult.ok) {
+    throw new Error(`Workflow service returned invalid refresh-and-brief result: ${parsedResult.error}`);
+  }
+
+  return {
+    decision: "pending",
+    reason: "Manual refresh accepted and handed to the durable workflow",
+    forwarded: true,
+    result: parsedResult.value,
+    resultOk: true,
+  };
+}
+
 export async function executePolicyRequest(
   request: PolicyExecuteRequest,
   config: PolicyBrokerConfig,
-  options?: { domainServiceBaseUrl?: string },
+  options?: { domainServiceBaseUrl?: string; workflowServiceBaseUrl?: string },
 ): Promise<PolicyOutcome> {
   const rule = resolveRule(config, request.operation);
   const actorScopeFailure = enforceActorScope(rule, request.actor);
@@ -208,7 +253,7 @@ export async function executePolicyRequest(
     return actorScopeFailure;
   }
 
-  if (rule.decision === "deny" || rule.decision === "pending") {
+  if (rule.decision === "deny") {
     return {
       decision: rule.decision,
       reason: rule.reason,
@@ -217,8 +262,26 @@ export async function executePolicyRequest(
   }
 
   const domainServiceBaseUrl = options?.domainServiceBaseUrl ?? DEFAULT_DOMAIN_SERVICE_URL;
+  const workflowServiceBaseUrl = options?.workflowServiceBaseUrl ?? DEFAULT_WORKFLOW_SERVICE_URL;
   if (request.operation === "shopify.status") {
     return callShopifyStatus(domainServiceBaseUrl, request.input);
+  }
+  if (request.operation === "shopify.syncNow") {
+    if (rule.decision !== "pending") {
+      return {
+        decision: "deny",
+        reason: `shopify.syncNow must remain pending-gated for workflow mediation, not ${rule.decision}`,
+        forwarded: false,
+      };
+    }
+    return callRefreshAndBriefWorkflow(workflowServiceBaseUrl, request.actor, request.input);
+  }
+  if (rule.decision === "pending") {
+    return {
+      decision: "pending",
+      reason: rule.reason,
+      forwarded: false,
+    };
   }
 
   return {
@@ -288,11 +351,12 @@ async function main() {
   const port = Number.parseInt(process.env.POLICY_BROKER_PORT ?? "", 10);
   const bindPort = Number.isFinite(port) ? port : DEFAULT_PORT;
   const domainServiceBaseUrl = process.env.SHOPIFY_DOMAIN_SERVICE_URL?.trim() || DEFAULT_DOMAIN_SERVICE_URL;
+  const workflowServiceBaseUrl = process.env.WORKFLOW_SERVICE_URL?.trim() || DEFAULT_WORKFLOW_SERVICE_URL;
 
   const server = createPolicyBrokerServer({
     loadConfig: () => loadPolicyBrokerConfig(configPath),
     executeRequest: (request, config) =>
-      executePolicyRequest(request, config, { domainServiceBaseUrl }),
+      executePolicyRequest(request, config, { domainServiceBaseUrl, workflowServiceBaseUrl }),
   });
 
   server.listen(bindPort, host, () => {

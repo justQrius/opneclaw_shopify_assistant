@@ -154,6 +154,7 @@ MESSAGING_CWD=/srv/openclaw_assistant_business
 POLICY_BROKER_URL=http://127.0.0.1:8788
 POLICY_BROKER_DEFAULT_CHANNEL=telegram
 POLICY_BROKER_DEFAULT_SUBJECT=$($allowedSubjects[0])
+WORKFLOW_SERVICE_URL=http://127.0.0.1:8789
 "@
     [System.IO.File]::WriteAllText($hermesEnvLocal, $hermesEnvContent.Trim() + "`n")
 
