@@ -1,0 +1,9 @@
+name: shopify-broker
+version: 0.1.0
+description: Brokered Shopify tools for the owner-facing Hermes runtime
+author: OpenClaw Assistant Business
+requires_env:
+  - POLICY_BROKER_URL
+provides_tools:
+  - shopify_status
+  - shopify_sync

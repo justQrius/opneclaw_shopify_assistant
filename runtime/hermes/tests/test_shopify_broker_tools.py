@@ -1,0 +1,116 @@
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+MODULE_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "plugins"
+    / "shopify_broker"
+    / "broker_tools.py"
+)
+SPEC = importlib.util.spec_from_file_location("shopify_broker_tools", MODULE_PATH)
+broker_tools = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(broker_tools)
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self._payload = json.dumps(payload).encode("utf-8")
+
+    def read(self):
+        return self._payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+class ShopifyBrokerToolsTests(unittest.TestCase):
+    def test_build_actor_uses_default_subject_and_session(self):
+        with patch.dict(
+            broker_tools.os.environ,
+            {
+                "POLICY_BROKER_DEFAULT_CHANNEL": "telegram",
+                "POLICY_BROKER_DEFAULT_SUBJECT": "8370336410",
+            },
+            clear=True,
+        ):
+            actor = broker_tools.build_actor(task_id="task-123", honcho_session_key=None)
+
+        self.assertEqual(actor["runtime"], "hermes")
+        self.assertEqual(actor["channel"], "telegram")
+        self.assertEqual(actor["subject"], "8370336410")
+        self.assertEqual(actor["sessionId"], "task-123")
+
+    def test_execute_policy_operation_posts_expected_payload(self):
+        captured = {}
+
+        def fake_urlopen(request, timeout=0):
+            captured["url"] = request.full_url
+            captured["timeout"] = timeout
+            captured["body"] = json.loads(request.data.decode("utf-8"))
+            return FakeResponse({"decision": "allow", "message": "ok", "result": {"text": "healthy"}})
+
+        with patch.dict(
+            broker_tools.os.environ,
+            {
+                "POLICY_BROKER_URL": "http://127.0.0.1:8788",
+                "POLICY_BROKER_DEFAULT_CHANNEL": "telegram",
+                "POLICY_BROKER_DEFAULT_SUBJECT": "8370336410",
+            },
+            clear=True,
+        ):
+            with patch.object(broker_tools.urllib.request, "urlopen", side_effect=fake_urlopen):
+                response = broker_tools.execute_policy_operation(
+                    "shopify.status",
+                    input_payload={},
+                    task_id="task-456",
+                    honcho_session_key="session-789",
+                )
+
+        self.assertEqual(captured["url"], "http://127.0.0.1:8788/v1/policy/execute")
+        self.assertEqual(captured["timeout"], 60)
+        self.assertEqual(captured["body"]["operation"], "shopify.status")
+        self.assertEqual(captured["body"]["actor"]["subject"], "8370336410")
+        self.assertEqual(captured["body"]["actor"]["sessionId"], "session-789")
+        self.assertEqual(response["decision"], "allow")
+
+    def test_render_status_result_returns_text_for_allow(self):
+        result = broker_tools.render_status_result(
+            {"decision": "allow", "message": "ok", "result": {"text": "Store is healthy."}}
+        )
+        self.assertEqual(result, "Store is healthy.")
+
+    def test_render_sync_result_hides_workflow_ids(self):
+        result = broker_tools.render_sync_result(
+            {
+                "decision": "pending",
+                "message": "Manual refresh accepted",
+                "result": {"workflowId": "wf-123", "runId": "run-456"},
+            }
+        )
+        self.assertIn("durable workflow now owns the run", result)
+        self.assertNotIn("wf-123", result)
+        self.assertNotIn("run-456", result)
+
+    def test_render_status_result_denies_gracefully(self):
+        result = broker_tools.render_status_result(
+            {"decision": "deny", "message": "Actor subject is not allowed"}
+        )
+        self.assertIn("I can't check the store status right now.", result)
+
+    def test_render_sync_result_denies_gracefully(self):
+        result = broker_tools.render_sync_result(
+            {"decision": "deny", "message": "Manual refresh is blocked"}
+        )
+        self.assertIn("I can't start a store refresh right now.", result)
+
+
+if __name__ == "__main__":
+    unittest.main()
