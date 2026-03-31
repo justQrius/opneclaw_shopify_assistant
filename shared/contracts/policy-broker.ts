@@ -1,0 +1,119 @@
+import {
+  parseShopifyStatusRequest,
+  parseShopifyStatusResponse,
+  type ShopifyStatusRequest,
+  type ShopifyStatusResponse,
+} from "./shopify-status.js";
+
+export type PolicyDecision = "allow" | "deny" | "pending";
+
+export type PolicyActor = {
+  runtime: string;
+  channel?: string;
+  subject?: string;
+  sessionId?: string;
+};
+
+export type PolicyExecuteRequest = {
+  operation: string;
+  actor: PolicyActor;
+  input?: unknown;
+};
+
+export type PolicyExecuteResponse = {
+  decision: PolicyDecision;
+  operation: string;
+  message: string;
+  result?: unknown;
+};
+
+type ParseSuccess<T> = { ok: true; value: T };
+type ParseFailure = { ok: false; error: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function parsePolicyActor(raw: unknown): ParseSuccess<PolicyActor> | ParseFailure {
+  if (!isRecord(raw)) {
+    return { ok: false, error: "actor must be a JSON object" };
+  }
+  if (typeof raw.runtime !== "string" || !raw.runtime.trim()) {
+    return { ok: false, error: "actor.runtime is required" };
+  }
+  if (raw.channel !== undefined && typeof raw.channel !== "string") {
+    return { ok: false, error: "actor.channel must be a string when provided" };
+  }
+  if (raw.subject !== undefined && typeof raw.subject !== "string") {
+    return { ok: false, error: "actor.subject must be a string when provided" };
+  }
+  if (raw.sessionId !== undefined && typeof raw.sessionId !== "string") {
+    return { ok: false, error: "actor.sessionId must be a string when provided" };
+  }
+
+  return {
+    ok: true,
+    value: {
+      runtime: raw.runtime.trim(),
+      ...(typeof raw.channel === "string" && raw.channel.trim() ? { channel: raw.channel.trim() } : {}),
+      ...(typeof raw.subject === "string" && raw.subject.trim() ? { subject: raw.subject.trim() } : {}),
+      ...(typeof raw.sessionId === "string" && raw.sessionId.trim() ? { sessionId: raw.sessionId.trim() } : {}),
+    },
+  };
+}
+
+export function parsePolicyExecuteRequest(raw: unknown): ParseSuccess<PolicyExecuteRequest> | ParseFailure {
+  if (!isRecord(raw)) {
+    return { ok: false, error: "Request body must be a JSON object" };
+  }
+  if (typeof raw.operation !== "string" || !raw.operation.trim()) {
+    return { ok: false, error: "operation is required" };
+  }
+
+  const actor = parsePolicyActor(raw.actor);
+  if (!actor.ok) {
+    return actor;
+  }
+
+  return {
+    ok: true,
+    value: {
+      operation: raw.operation.trim(),
+      actor: actor.value,
+      ...(Object.prototype.hasOwnProperty.call(raw, "input") ? { input: raw.input } : {}),
+    },
+  };
+}
+
+export function parsePolicyExecuteResponse(raw: unknown): ParseSuccess<PolicyExecuteResponse> | ParseFailure {
+  if (!isRecord(raw)) {
+    return { ok: false, error: "Response body must be a JSON object" };
+  }
+  if (raw.decision !== "allow" && raw.decision !== "deny" && raw.decision !== "pending") {
+    return { ok: false, error: "decision must be allow, deny, or pending" };
+  }
+  if (typeof raw.operation !== "string" || !raw.operation.trim()) {
+    return { ok: false, error: "operation is required" };
+  }
+  if (typeof raw.message !== "string") {
+    return { ok: false, error: "message must be a string" };
+  }
+
+  return {
+    ok: true,
+    value: {
+      decision: raw.decision,
+      operation: raw.operation.trim(),
+      message: raw.message,
+      ...(Object.prototype.hasOwnProperty.call(raw, "result") ? { result: raw.result } : {}),
+    },
+  };
+}
+
+export function parsePolicyBrokerShopifyStatusInput(raw: unknown): ParseSuccess<ShopifyStatusRequest> | ParseFailure {
+  return parseShopifyStatusRequest(raw);
+}
+
+export function parsePolicyBrokerShopifyStatusResult(raw: unknown): ParseSuccess<ShopifyStatusResponse> | ParseFailure {
+  return parseShopifyStatusResponse(raw);
+}
