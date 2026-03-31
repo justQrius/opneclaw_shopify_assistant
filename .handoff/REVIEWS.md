@@ -527,3 +527,336 @@ Use this file to record durable review outcomes for active and completed work.
   - WP-028 is complete enough to archive, and backlog sequencing is correctly shifted so WP-029 becomes the next blocker-removal packet
 - Required follow-up:
   - activate WP-029 to unlock a partner-managed multi-store app identity before resuming external beta onboarding
+
+### R024 - WP-032 composite runtime foundation draft review (2026-03-30T23:59:00Z)
+
+- Packet: `WP-032`
+- Reviewer: `Claude Code`
+- Review type: draft / feasibility review
+- Outcome: `approve with notes`
+- Key findings:
+  - packet is well-scoped and tightly linked to D014; hypothesis is testable
+    and "done" is unambiguous
+  - root constraint is explicit: "the runtime surface must not own final
+    authority for durable or side-effectful work"
+  - rollback is real: OpenClaw stays frozen, not removed; rollback is a config
+    cutback, not a rebuild
+  - out-of-scope is disciplined: no full codebase port, no LangGraph adoption,
+    no distribution work, no full control plane
+  - assumptions-to-test section is honest, especially "Hermes plugin hooks are
+    sufficient for first-slice tool mediation" and "one owner-first durable
+    flow is enough to evaluate whether the composite architecture is actually
+    a better product"
+- Notes for implementation:
+  1. **Scope is large for one packet.** Four major infrastructure deliverables
+     (Hermes deployment, policy mediation, typed contracts, Temporal + first
+     workflow). Recommend explicit sub-milestones so partial progress is visible
+     and the packet can fail fast at milestone 1 (Hermes stability on host)
+     instead of sinking time into downstream layers on an unstable foundation.
+  2. **"First owner flow" is unspecified.** The driver should name the specific
+     flow before implementation starts. Candidates in order of increasing
+     complexity: store status check, data sync + brief delivery, full daily
+     brief pipeline.
+  3. **Two-language boundary needs early validation.** Existing Shopify domain
+     logic is TypeScript, Hermes is Python. The integration shape (HTTP service
+     boundary, full Python port, or MCP adapter) should be decided early as it
+     affects everything downstream.
+  4. **Temporal resource requirements on the current host.** The hardened host
+     is a small DigitalOcean VM. Temporal single-node has real resource needs
+     (Java runtime + persistence). Confirm headroom or evaluate `temporalite`
+     / Temporal Cloud free tier as alternatives.
+- Security notes:
+  - policy mediation via Hermes hooks is correctly framed as Phase 1 risk
+    reduction, not the final trust boundary (per Codex synthesis on research/35)
+  - Hermes gateway auth model (DM pairing with cryptographic codes) should be
+    validated as active and not bypassed on the cloud host
+  - existing owner Shopify credentials must not be exposed through Hermes'
+    broader tool surface; policy mediation layer should explicitly deny any
+    tools not in the owner allowlist
+- Required follow-up:
+  - driver should address the four implementation notes before moving to
+    approved status
+  - owner approval to move from draft to approved
+
+### R025 - WP-032 M0/M1 implementation review (2026-03-31T02:00:00Z)
+
+- Packet: `WP-032`
+- Reviewer: `Claude Code`
+- Review type: implementation review (M0 close + M1 partial)
+- Outcome: `approve with notes`
+- Key findings:
+  - **M0 is closed.** Dedicated proof host `hermes-proof-wp032` provisioned on
+    DigitalOcean (`s-4vcpu-8gb`, Ubuntu 24.04, `142.93.157.121`). Measured
+    headroom (4 vCPU, ~7.4 GiB available RAM, ~153 GiB disk) comfortably
+    passes the viability thresholds. D015 host-separation requirement is
+    satisfied: Hermes runs on the proof host, OpenClaw hardened host is stopped
+    cleanly.
+  - **M1 is partially proven.** `hermes-gateway.service` is installed and
+    running under the `hermes` user as a systemd service. External dependency
+    probes all passed (Telegram bot auth 200, Ollama `/v1/models` 200,
+    `/v1/chat/completions` 200). A direct non-interactive Hermes query returned
+    OK. The remaining gap is real Telegram inbound/outbound smoke through the
+    live owner chat.
+  - **Provisioning is repeatable.** Five PowerShell wrapper scripts
+    (`provision-droplet.ps1`, `bootstrap-system.ps1`, `install-hermes.ps1`,
+    `configure-owner-runtime.ps1`, `install-gateway.ps1`) each follow the
+    established `scp` + `tr -d '\r'` + remote bash pattern, correctly handling
+    CRLF line-ending drift from Windows→Linux transfer. Tag-creation permission
+    fallback in `provision-droplet.ps1` is a good defensive touch.
+  - **Credential migration is handled safely.** `configure-owner-runtime.ps1`
+    pulls the owner `.env`, `SOUL.md`, and `openclaw.json` from the frozen
+    OpenClaw host, extracts the relevant values (Telegram bot token, allowlist,
+    home channel, Ollama API key), renders a Hermes-native `.env`, and installs
+    it with `0600` permissions under the `hermes` user home. Secrets never
+    appear in CLI arguments or script output. Pre-existing config files are
+    backed up with `.wp032.bak` suffix.
+  - **Repo structure enforces D014.** `runtime/hermes/` and
+    `runtime/openclaw/` directories with README boundary contracts codify the
+    one-primary-runtime / one-frozen-reference split. The READMEs are
+    essentially architectural guard rails, not just documentation.
+  - **Hermes config template is minimal and correct.**
+    `config.owner-template.yaml` sets Docker terminal backend, security
+    redaction, and custom model provider pointing at Ollama Cloud. No
+    unnecessary surface area.
+  - **Host viability check is well-designed.** `check-host-viability.sh`
+    supports a `RUNTIME_USER` parameter that resolves commands through the
+    runtime user's PATH (not just root), which is exactly what caught the
+    initial M0 failure on the hardened host and what makes it pass correctly
+    on the proof host.
+  - **Operations doc is comprehensive.** `hermes-proof-host.md` documents host
+    shape, access model, provisioning surface, M0 findings, Temporal proof
+    mode, and known gaps. This is the kind of operational documentation that
+    makes rollback and re-provisioning possible without tribal knowledge.
+- Notes for M1 completion and M2 readiness:
+  1. **Complete M1 with live Telegram smoke.** Send and receive a real message
+     through the owner Telegram chat. Until this is observed, M1 is "API probe
+     proven" but not "product surface proven."
+  2. **Playwright browser dependency failure** is correctly documented as a
+     known gap and correctly scoped as non-blocking for the Telegram-first
+     path. Do not attempt to fix this until browser-backed tools are in scope.
+  3. **Container memory limit in config template.** `container_memory: 5120`
+     (5 GiB) in `config.owner-template.yaml` would consume most of the host's
+     available RAM if Hermes actually allocates a Docker container at that
+     limit. Verify that the terminal backend container is only created on
+     demand and that this limit is a ceiling, not a reservation. If it's a
+     reservation, lower it for the proof phase.
+  4. **Temporal proof mode is sound.** `temporal server start-dev` is the right
+     choice for the proof phase — no Java runtime dependency (the Go binary
+     embeds everything), minimal resource footprint, and real workflow
+     semantics. Confirm the Go binary is installable on the proof host before
+     M4.
+  5. **Rollback path integrity.** The hardened OpenClaw host is stopped, not
+     destroyed. R024 note 4 (confirm Temporal fits host resources) is now
+     resolved by D015's dedicated-host decision. The rollback plan simplifies
+     to: stop proof host services, restart hardened host services.
+- Security observations:
+  - `OPENAI_API_KEY` in the Hermes `.env` is mapped from the Ollama Cloud key,
+    not an actual OpenAI key. The naming follows Hermes convention but could
+    confuse operators. Consider adding a comment in the `.env` template.
+  - `install-gateway.sh` exports `HOME=/home/hermes` before running the
+    installer as root. Verify that the `hermes gateway install` command does
+    not write root-owned files into `/home/hermes/.hermes/` that would later
+    block the `hermes` user. The `--run-as-user hermes` flag should handle
+    this, but worth confirming.
+  - SSH `StrictHostKeyChecking=accept-new` in all wrappers is appropriate for
+    first-time provisioning but should be tightened to `yes` once the host
+    fingerprint is known, to prevent MITM on re-runs.
+- Required follow-up:
+  - complete M1 with live Telegram smoke test
+  - verify container memory ceiling vs. reservation behavior
+  - move to M2 (runtime-neutral HTTP seam) once M1 is fully closed
+
+### R026 - WP-032 M1 closure confirmation (2026-03-31T02:15:00Z)
+
+- Packet: `WP-032`
+- Reviewer: `Claude Code`
+- Review type: milestone closure review
+- Outcome: `approve`
+- Key findings:
+  - **M1 is closed.** Live Telegram smoke confirmed: owner sent messages through
+    `@Clawownerbot`, Hermes gateway processed them, and replies were delivered
+    back at `2026-03-31 02:11:14 UTC` and `2026-03-31 02:11:46 UTC`. This
+    closes the gap between "API probe proven" and "product surface proven."
+  - R025 machine-side notes are resolved: `container_memory` lowered to `3072`
+    (confirmed as a hard `docker run --memory` cap, not a reservation), and
+    `hermes:hermes` ownership under `/home/hermes/.hermes` is clean after the
+    gateway/bootstrap re-run.
+  - Stale persona content (SOUL.md still says "OpenClaw Assistant") is a
+    cosmetic issue from the migrated baseline, not a runtime or delivery
+    problem. Bot identity at the Telegram surface level is correct
+    (`Ownerbot` / `@Clawownerbot`). Persona cleanup is approved to proceed
+    in parallel with M2 without blocking it.
+- Required follow-up:
+  - proceed to M2 (runtime-neutral HTTP seam from Hermes into TypeScript
+    domain logic)
+  - clean up SOUL.md identity line (cosmetic, non-blocking)
+
+### R027 - WP-032 M2 runtime-neutral seam review (2026-03-31T02:45:00Z)
+
+- Packet: `WP-032`
+- Reviewer: `Claude Code`
+- Review type: implementation review (M2 + persona fix)
+- Outcome: `approve`
+- Key findings:
+  - **M2 is proven.** The first runtime-neutral HTTP seam is live on the proof
+    host. `POST /v1/shopify/status` on `127.0.0.1:8787` returned a valid
+    `connectionOk=true` payload, and the Python client called it end-to-end
+    successfully. This validates the core D014 thesis: Hermes (Python) can call
+    into existing TypeScript domain logic through a typed boundary without
+    porting business logic.
+  - **Zero duplicated business logic.** `http-server.ts` imports `status`
+    directly from `extensions/shopify-assistant/src/status.ts`. The HTTP server
+    is a thin adapter (136 lines), not a reimplementation. This is exactly the
+    design pattern D014 mandates.
+  - **Contract-first typed boundary.** `shared/contracts/shopify-status.ts`
+    defines `ShopifyStatusRequest` and `ShopifyStatusResponse` types with
+    explicit `parse*` validation functions that produce discriminated
+    `ParseSuccess | ParseFailure` unions. Both sides of the seam can validate
+    independently. The contract is runtime-neutral — no Hermes or OpenClaw
+    imports.
+  - **`plugin-sdk-compat.ts` breaks the OpenClaw runtime dependency.** Instead
+    of requiring `openclaw/plugin-sdk` (which only exists inside the OpenClaw
+    monorepo), Codex extracted the three needed file-system primitives
+    (`readJsonFileWithFallback`, `withFileLock`, `writeJsonFileAtomically`)
+    into a self-contained compatibility shim. `storage.ts` now imports from
+    this shim instead of the SDK. This is the minimal change needed to make the
+    existing domain logic runnable outside OpenClaw — no rewrites, no new
+    abstractions.
+  - **Server design is correct.** `http-server.ts` uses dependency injection
+    for both `loadPluginConfig` and `executeStatus`, which keeps the server
+    testable without Shopify credentials. Body size is capped at 64 KiB.
+    Localhost-only binding (`127.0.0.1`) prevents external access. Health check
+    at `/healthz`. All non-matching routes return 404.
+  - **Test coverage is adequate.** Three test cases cover healthz, valid status
+    request with config forwarding, and malformed body rejection. The tests use
+    the injected dependencies, not real Shopify calls.
+  - **Python client is minimal and correct.** `shopify_status_client.py` uses
+    only stdlib (`urllib.request`) — no pip dependencies. Validates that the
+    response has a non-empty `text` field. This is the right weight for a proof
+    client.
+  - **Persona fix is clean.** `SOUL.owner-template.md` establishes Hermes-
+    native identity (`Ownerbot`), explicit operating rules (including "do not
+    describe yourself as OpenClaw"), and template variables for store context.
+    `configure-owner-runtime.ps1` now renders from this template instead of
+    copying the legacy OpenClaw SOUL.md. Proof host confirms Hermes now self-
+    identifies as `Ownerbot`.
+  - **Repo structure continues to enforce D014.** New directories follow the
+    established pattern: `services/domain-shopify/` for the boundary service,
+    `shared/contracts/` for typed seams, `runtime/hermes/` for Hermes-side
+    adapter code. READMEs in `services/`, `services/policy-broker/`,
+    `services/workflows/`, and `shared/contracts/` document scope and purpose.
+  - **`tsx` added as a production dependency.** This is correct: the domain
+    service runs TypeScript directly via `tsx` on the proof host, matching the
+    existing OpenClaw development workflow pattern. No build step required.
+  - **Vitest config updated.** `services/**/*.test.ts` added to the include
+    pattern. Tests pass alongside existing extension tests.
+- Notes for M3:
+  1. **No authentication on the HTTP seam.** `127.0.0.1` binding is sufficient
+     for same-host proof, but M3's policy mediation layer should be positioned
+     between Hermes and this service, not bolted on after. Confirm the M3
+     design places the policy broker in the call chain rather than as a
+     sidecar.
+  2. **Config reload on every request.** `loadPluginConfig` is called per
+     request in the current implementation. For the proof phase this is fine
+     (picks up config changes without restart), but for M4/M5 consider
+     caching with file-watch invalidation if latency matters.
+  3. **`probe-status.ts` is a developer tool.** It uses the same contract
+     validation as the Python client but from the TypeScript side. Good for
+     verifying the seam from either language — keep it.
+  4. **Rollback scripts.** `ops/hosts/openclaw-rollback/` with start/stop
+     wrappers confirms the rollback path from D015 is codified, not just
+     documented.
+- Security observations:
+  - localhost-only binding is the right default. If this service ever needs to
+    be exposed beyond the host (e.g., for a separate policy broker service),
+    add bearer token auth before changing the bind address.
+  - `plugin-sdk-compat.ts` file lock uses PID-based lock files with stale
+    detection. This is fine for single-process access patterns on the proof
+    host. If multiple service instances ever share state directories, move to
+    OS-level advisory locks.
+- Required follow-up:
+  - proceed to M3 (policy mediation and audit around the seam)
+  - confirm M3 policy broker is in the Hermes→service call chain, not a
+    sidecar
+
+### R028 - WP-032 M3 policy mediation review (2026-03-31T03:00:00Z)
+
+- Packet: `WP-032`
+- Reviewer: `Claude Code`
+- Review type: implementation review (M3)
+- Outcome: `approve`
+- Key findings:
+  - **M3 is proven.** The policy broker is live on `127.0.0.1:8788` as a systemd
+    service, sitting in the actual call chain: Hermes client → policy broker →
+    domain service. This confirms the R027 recommendation — the broker is
+    in-chain, not a sidecar.
+  - **Deny-by-default is correctly implemented.** `resolveRule()` returns a
+    `deny` decision with an explicit reason for any operation not in the
+    configured policy set. This is the right default for a trust boundary and
+    directly addresses R024's security note about denying tools not in the
+    owner allowlist.
+  - **Three-outcome model is clean.** `allow` (forward to domain service and
+    return result), `deny` (reject with reason, do not forward), `pending`
+    (acknowledge but do not forward — reserved for M4 Temporal workflow
+    handoff). `shopify.status` is allowed, `shopify.syncNow` is gated as
+    `pending`. This is exactly the seam M4 needs to wire durable execution.
+  - **Actor scope enforcement is correct.** `enforceActorScope()` checks
+    `allowedChannels` and `allowedSubjects` independently, denying with a
+    specific reason if the actor doesn't match. An operation can be `allow` in
+    the policy set but still denied for the wrong actor — good separation of
+    operation-level and actor-level authorization.
+  - **Contract is well-typed.** `PolicyExecuteRequest` carries `operation`,
+    `actor` (with runtime, channel, subject, sessionId), and optional `input`.
+    `PolicyExecuteResponse` carries `decision`, `operation`, `message`, and
+    optional `result`. Parse/validate functions follow the same discriminated
+    union pattern as the Shopify status contract.
+  - **Audit is append-only JSONL.** `writePolicyAuditEvent()` writes one JSON
+    line per decision to date-partitioned files under a configured `auditDir`.
+    Every event captures timestamp, operation, decision, reason, actor
+    identity, forwarding status, and optional result outcome. The audit
+    directory is created with `0700` permissions. This is the first structured
+    observability artifact in the composite architecture.
+  - **Python client correctly interprets policy responses.** The updated
+    `shopify_status_client.py` now calls the broker (not the domain service
+    directly), checks the `decision` field, and only extracts `result.text`
+    on `allow`. Non-allow decisions produce a clear stderr message and
+    non-zero exit. The client also loads the Hermes `.env` for broker URL
+    and actor defaults — practical for both manual and gateway-invoked use.
+  - **Test coverage covers the three decision paths.** Allow with audit
+    verification, pending for gated write, and invalid request rejection.
+    Tests use dependency injection, not live services.
+  - **Config-driven rule set.** The policy set is loaded from a JSON config
+    file per request (same reload-on-every-request pattern as the domain
+    service), allowing live rule changes without restart. The config schema
+    is validated at load time with clear error messages.
+- Notes for M4:
+  1. **`pending` → Temporal handoff.** The `pending` decision for
+     `shopify.syncNow` is the natural entry point for M4. When the Temporal
+     workflow is wired, the broker should submit the workflow execution and
+     return a `pending` response with a workflow run ID, so the caller can
+     poll or await completion.
+  2. **Audit file rotation.** Date-partitioned JSONL is fine for the proof
+     phase. For longer-running deployments, consider retention/cleanup to
+     prevent unbounded disk growth.
+  3. **No audit on errors.** If the broker itself errors (500 path), no audit
+     event is written. For the proof phase this is acceptable, but the error
+     path should eventually be audited too so that crashes are observable.
+  4. **Config validation exports.** `PolicyBrokerConfig` is exported from the
+     server module and used by tests — this is the right pattern for keeping
+     test fixtures type-safe.
+- Security observations:
+  - the broker correctly validates and re-serializes both the inbound policy
+    request and the domain service response through their respective contract
+    parsers. No raw passthrough.
+  - `callShopifyStatus` validates the domain service response through
+    `parsePolicyBrokerShopifyStatusResult` before returning it to the caller.
+    A compromised or buggy domain service cannot inject arbitrary JSON through
+    the broker.
+  - the `input` field on `PolicyExecuteRequest` is typed as `unknown` and
+    passed through without broker-level validation beyond the operation-
+    specific parser (e.g., `parsePolicyBrokerShopifyStatusInput` for
+    `shopify.status`). This is correct — input validation is operation-
+    specific, not broker-generic.
+- Required follow-up:
+  - proceed to M4 (wire `owner refresh-and-brief` through Temporal behind the
+    broker's `pending` seam)
