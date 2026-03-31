@@ -17,3 +17,9 @@ terminal:
 
 security:
   redact_secrets: true
+
+platform_toolsets:
+  telegram:
+    - "clarify"
+    - "shopify"
+    - "tts"
