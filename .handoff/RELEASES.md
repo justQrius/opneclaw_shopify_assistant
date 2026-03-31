@@ -155,3 +155,41 @@ Use this file to record meaningful deployable changes.
 - Follow-up:
   - observe real merchant/operator usage of the approve path and refine failure
     visibility only if actual onboarding friction appears
+
+### REL-006 - WP-032 composite runtime proof host (2026-03-31T19:34:39Z)
+
+- Version or identifier: `WP-032`
+- Scope:
+  - provisioned a dedicated Hermes proof host at `142.93.157.121`
+  - added the runtime-neutral local service chain on that host:
+    `shopify-domain`, `policy-broker`, `workflow-service`, and
+    `temporal-dev`
+  - proved the first owner durable flow
+    `owner refresh-and-brief` end to end through Telegram
+  - preserved the hardened OpenClaw host at `143.110.219.117` as a restartable
+    rollback baseline and exercised that rollback path once
+- Risk:
+  - moderate, because the active owner runtime now depends on a five-service
+    proof-host stack and new host-level operator automation
+  - bounded by the proven rollback host, localhost-only service binds, and the
+    fact that Shopify public-distribution work remains paused outside this packet
+- Deploy notes:
+  - Hermes remains the owner-facing runtime on the dedicated proof host
+  - durable or side-effectful owner work now flows through
+    `policy-broker -> workflow-service -> Temporal`, not directly through the
+    Hermes runtime
+  - proof-host operator commands are documented in
+    `docs/operations/hermes-proof-host.md`
+  - rollback-host stop/start commands remain documented in
+    `docs/operations/remote-host.md`
+- Rollback notes:
+  - stop proof-host services with
+    `ops/hosts/hermes-proof/stop-services.ps1`
+  - start the hardened OpenClaw rollback host with
+    `ops/hosts/openclaw-rollback/start-services.ps1`
+  - verify owner delivery on `proof-owner`, then stop the rollback host and
+    restart Hermes with `ops/hosts/hermes-proof/start-services.ps1`
+- Follow-up:
+  - move Hermes tool invocation into a native brokered Hermes plugin flow
+  - convert the owner daily refresh/brief into a Temporal schedule
+  - harden audit retention, host fingerprint pinning, and Temporal persistence

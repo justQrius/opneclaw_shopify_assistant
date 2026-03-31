@@ -860,3 +860,221 @@ Use this file to record durable review outcomes for active and completed work.
 - Required follow-up:
   - proceed to M4 (wire `owner refresh-and-brief` through Temporal behind the
     broker's `pending` seam)
+
+### R029 - WP-032 M4 durable owner flow review (2026-03-31T03:45:00Z)
+
+- Packet: `WP-032`
+- Reviewer: `Claude Code`
+- Review type: implementation review (M4)
+- Outcome: `approve`
+- Key findings:
+  - **M4 is proven.** The full composite chain is live end-to-end on the proof
+    host: Hermes client → policy broker (`127.0.0.1:8788`) → workflow service
+    (`127.0.0.1:8789`) → Temporal (`127.0.0.1:7233`) → existing TypeScript
+    sync/brief domain logic → Telegram completion delivery. The Python client
+    received a real workflow ID/run ID, polled for progress, and got the final
+    brief for `cleveruseful.myshopify.com`.
+  - **Temporal workflow is correctly structured.** `ownerRefreshAndBriefWorkflow`
+    uses `proxyActivities` with a 10-minute `startToCloseTimeout` and 3 retry
+    attempts. Progress is exposed via a Temporal query
+    (`getRefreshAndBriefProgressQuery`), enabling the status endpoint to return
+    live workflow state without polling Temporal's internal storage. The
+    workflow progresses through explicit stages: `queued` → `syncing` →
+    `briefing` → `notifying` → `completed` (or `failed`).
+  - **Activities reuse existing domain logic — zero duplication.**
+    `runShopifySync` calls `syncNow` from the existing plugin. `generateDailyBrief`
+    calls `dailyBrief`. `sendOwnerTelegramMessage` calls the Telegram Bot API
+    directly. `getStoreDomain` reads from the shared config. The activities are
+    thin wrappers that adapt the plugin's return format through
+    `extractToolExecutionResult` — no business logic was ported or duplicated.
+  - **The `pending` seam works as designed.** The policy broker's M3
+    `shopify.syncNow` handler now submits the workflow through
+    `callRefreshAndBriefWorkflow`, validates the response through the typed
+    contract, and returns `decision: "pending"` with the workflow submission
+    payload as `result`. The broker explicitly guards that `shopify.syncNow`
+    must remain `pending`-gated (not `allow`-gated), enforcing the invariant
+    that write operations go through durable execution.
+  - **Contract is comprehensive.** `refresh-and-brief.ts` defines
+    `RefreshAndBriefStartRequest/Response`, `RefreshAndBriefStatusRequest/Response`,
+    and `RefreshAndBriefProgress` with explicit stage/status enums, ISO
+    timestamps, optional `resultText` and `error` fields, and full
+    `parse*` validation. The progress type supports both in-flight queries
+    and terminal state reporting.
+  - **Workflow service co-hosts worker and HTTP API.** The `main()` function
+    creates both a Temporal `Worker` (which processes activities) and an HTTP
+    server (which accepts start/status requests). The worker's run promise
+    is monitored — if it fails, the HTTP server closes. Graceful shutdown
+    handles SIGINT/SIGTERM with proper connection cleanup. This is the right
+    single-process architecture for a proof host.
+  - **Python sync client is well-designed.** `shopify_sync_client.py` supports
+    `--wait` for synchronous completion polling (3-second intervals with
+    stage-change output) and fire-and-forget without it. It validates every
+    response field defensively. The polling loop correctly distinguishes
+    `succeeded` (print result, exit 0) from `failed` (print error, exit 1).
+  - **Temporal dev server uses persistent SQLite.** The systemd unit runs
+    `temporal server start-dev --db-filename /home/hermes/.temporal/dev.db`,
+    so workflow history survives service restarts. Good for the proof phase.
+  - **Deployment lesson captured in automation.** The install script restarts
+    `policy-broker` after installing the workflow service, ensuring the broker
+    picks up the new `callRefreshAndBriefWorkflow` code path. This was learned
+    from a real M4 bring-up failure and codified immediately.
+  - **Test coverage.** Three test cases: start workflow, query status, and
+    malformed request rejection. Tests use dependency injection without
+    requiring a running Temporal instance.
+- Notes for M5:
+  1. **Telegram notification happens inside the workflow, not through Hermes.**
+     `sendOwnerTelegramMessage` calls the Telegram Bot API directly from the
+     activity, bypassing Hermes entirely. This is the right choice for
+     progress/completion delivery (Temporal owns the lifecycle), but means the
+     owner receives two notification paths: Hermes for conversational replies,
+     workflow service for durable flow progress. Confirm this dual-path UX
+     is acceptable during M5 rollback testing.
+  2. **Workflow ID includes a timestamp and UUID.** The format
+     `owner-refresh-and-brief:{subject}:{timestamp}:{uuid}` prevents collisions
+     but doesn't deduplicate rapid re-triggers. For the proof phase this is
+     fine; for production, consider idempotency keys or Temporal's built-in
+     workflow-ID-based dedup.
+  3. **`@temporalio/*` packages are production dependencies.** Three packages
+     (`client`, `worker`, `workflow`) plus their transitive deps (gRPC, protobuf)
+     are now in the dependency tree. `@rollup/rollup-win32-x64-msvc` in
+     `optionalDependencies` is a platform-specific build artifact for the
+     Windows dev environment — confirm it doesn't affect the Linux proof host
+     install.
+  4. **Config is reloaded per activity execution.** `loadWorkflowConfig` reads
+     the JSON file on every sync/brief/message call. Same pattern as M2/M3
+     services — fine for proof, consider caching for production latency.
+- Security observations:
+  - `TELEGRAM_BOT_TOKEN` is passed to the workflow service via the systemd
+    `EnvironmentFile` directive, not as a CLI argument or hardcoded value.
+    This is correct — the token never appears in process listings.
+  - the workflow service validates its own response through
+    `parseRefreshAndBriefStartResponse` before returning it to callers. The
+    broker also validates the response through the same parser. Double
+    validation at both boundaries is defensive and correct.
+  - the `postTelegramMessage` function validates the Telegram API response
+    (`response.ok` and `payload.ok === true`) before considering delivery
+    successful. A failed Telegram send will cause the activity to throw,
+    which Temporal will retry up to 3 times.
+  - Temporal dev server binds to `127.0.0.1:7233` (localhost only) and the
+    UI to `127.0.0.1:8233`. Neither is externally accessible. The gRPC
+    port has no authentication in dev mode, which is acceptable for
+    same-host proof but would need mTLS for multi-host deployment.
+- Required follow-up:
+  - proceed to M5 (rollback drill — stop proof host services, restart
+    hardened OpenClaw host, verify owner delivery path, then restore)
+
+### R030 - WP-032 full packet review (M5 closure + acceptance) (2026-03-31T19:30:00Z)
+
+- Packet: `WP-032`
+- Reviewer: `Claude Code`
+- Review type: full packet acceptance review (all milestones)
+- Outcome: `approve`
+- Key findings:
+
+  **M5 rollback drill is proven.** The full rollback cycle was exercised live:
+  Hermes proof host stopped → hardened OpenClaw host restarted → `proof-owner`
+  passed smoke (after gateway startup grace) → real owner Telegram delivery
+  succeeded (`Message ID: 264`) → rollback host stopped → Hermes restored →
+  durable `owner refresh-and-brief` re-proven via `shopify_sync_client.py
+  --wait`. This is the complete cycle that D015 and the rollback plan required.
+
+  **Operator automation is hardened.** The `stop-services.sh` and
+  `start-services.sh` scripts handle the systemd exit-code-143 issue
+  (`reset-failed` on both stop and start paths), and the service ordering is
+  correct: stop is reverse-dependency (workflow-service first, hermes-gateway
+  last), start is dependency-forward (shopify-domain first, hermes-gateway
+  last). The startup grace lesson (OpenClaw gateway needs time to bind before
+  smoke) is documented in the rollback runbook.
+
+  **All 14 acceptance criteria are satisfied.** Verified against the evidence:
+
+  1. `[x]` Dedicated proof host provisioned — `hermes-proof-wp032` on
+     DigitalOcean, documented in `hermes-proof-host.md`.
+  2. `[x]` Hermes deployed as owner runtime — `hermes-gateway.service` running,
+     live Telegram inbound/outbound proven at `2026-03-31 02:11`.
+  3. `[x]` OpenClaw frozen as rollback — no feature changes, rollback host
+     intact, rollback proven in M5 drill.
+  4. `[x]` Hardened OpenClaw host stoppable/restartable — proven live in M5
+     with documented `stop-services.ps1`/`start-services.ps1` for both hosts.
+  5. `[x]` Policy mediation — `policy-broker.service` on `:8788`, allow/deny/
+     pending decisions, structured JSONL audit trail.
+  6. `[x]` Runtime-neutral typed contracts — `shared/contracts/` with
+     `shopify-status.ts`, `policy-broker.ts`, `refresh-and-brief.ts`. No
+     Hermes or OpenClaw imports.
+  7. `[x]` TS/Python boundary — localhost HTTP JSON with Python clients calling
+     TypeScript services. No business logic ported.
+  8. `[x]` Resource headroom measured — 4 vCPU, ~7.4 GiB RAM, ~153 GiB disk.
+     Temporal dev server justified against measurement.
+  9. `[x]` Temporal runs without destabilizing rollback — separate hosts per
+     D015, Temporal on proof host only.
+  10. `[x]` `owner refresh-and-brief` end-to-end — full chain proven with real
+      workflow ID/run ID, sync, brief, and Telegram completion delivery.
+  11. `[x]` Real owner store data — `cleveruseful.myshopify.com`, not mocked.
+  12. `[x]` Deployment and rollback documented — `hermes-proof-host.md` covers
+      the full provisioning chain, service surface, M5 drill, and operator
+      notes.
+  13. `[x]` No Shopify distribution work — WP-029/WP-030 remain paused.
+
+  **Root constraint honored throughout.** The runtime surface (Hermes) never
+  owns final authority for durable or side-effectful work. The sync/brief/
+  notification lifecycle is owned by Temporal. Policy mediation gates every
+  tool call. Business logic lives in the existing TypeScript domain code, not
+  in Python rewrites. Zero duplicated business logic across runtimes.
+
+  **The packet delivered what it hypothesized.** The composite architecture
+  is not just a cleaner diagram — it's a running product on a cloud host that
+  the owner can use daily through Telegram, with durable execution, policy
+  mediation, structured audit, and a proven rollback path.
+
+- Packet-level observations:
+  1. **Execution velocity was exceptional.** Six milestones (M0–M5) completed
+     in a single session, each building on the previous with clear evidence
+     gates. The sub-milestone structure from R024 was the right call — it made
+     partial progress visible and enabled fail-fast at each layer.
+  2. **Deployment lessons were captured immediately.** The broker restart
+     requirement (M4), the systemd exit-code-143 fix (M5), and the gateway
+     startup grace (M5) were all discovered during live proof and codified in
+     automation, not left as tribal knowledge.
+  3. **The repo structure physically enforces the architecture.** `runtime/
+     hermes/`, `runtime/openclaw/`, `services/`, `shared/contracts/` — each
+     directory has a README that defines scope, non-scope, and the
+     directionality rule (adapters call services, not the reverse).
+  4. **Five systemd services on one host.** `hermes-gateway`, `shopify-domain`,
+     `policy-broker`, `temporal-dev`, `workflow-service` — all localhost-bound,
+     all running as the `hermes` user. For the proof phase this is correct.
+     Future packets should evaluate whether the service count warrants
+     containerization or a process supervisor.
+
+- Items for the next packet (not blockers for WP-032 close-out):
+  1. **Wire Hermes tool calls through the broker natively.** The proof used
+     standalone Python clients. The next step is a Hermes plugin that routes
+     tool calls through the policy broker as part of normal conversation flow.
+  2. **Cron-triggered `refresh-and-brief`.** The proof flow is manual-trigger
+     only. The daily owner brief should be a Temporal schedule.
+  3. **Audit retention and rotation.** JSONL files grow unbounded. Add a
+     retention/cleanup mechanism.
+  4. **Temporal dev server → production mode.** `start-dev` with SQLite is
+     fine for proof; production needs a persistent backing store and proper
+     retention.
+  5. **Host fingerprint pinning.** SSH `StrictHostKeyChecking=accept-new`
+     should be tightened now that the host is stable.
+
+- Required follow-up:
+  - owner close-out approval to move WP-032 to `done` and archive
+
+### R031 - WP-032 close-out acceptance (2026-03-31T19:34:39Z)
+
+- Packet: `WP-032`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the `R030` packet review and the live evidence for all six
+    milestones (`M0`-`M5`)
+  - the composite runtime proof is accepted as the new owner-first mainline:
+    Hermes surface, brokered trust boundary, Temporal durable flow, and proven
+    rollback to the frozen OpenClaw baseline
+  - no additional follow-up is required to close `WP-032`; next work moves to
+    a new packet rather than extending this one
+- Required follow-up:
+  - none

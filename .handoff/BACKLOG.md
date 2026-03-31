@@ -206,20 +206,16 @@ proof are both green.
 
 ### WP-032 — Hermes Composite Runtime Foundation And First Owner Durable Flow
 
-**Status: draft in `CURRENT.md` on 2026-03-30T23:47:27Z.**
+**Status: completed and archived (`.handoff/archive/WP-032-done.md`) on 2026-03-31T19:34:39Z.**
 
-This packet is the first execution slice under `D014`. It proves the owner-first
-composite architecture on the cloud host:
-
-- Hermes as the primary runtime surface
-- first policy mediation around the runtime tool path
-- first typed runtime-neutral contract seam
-- first Temporal-backed owner workflow
-- end-to-end owner product proof through Telegram on the real cloud instance
+Closed after live proof of all six milestones (`M0`-`M5`), full packet review
+approval (`R030`), and owner close-out (`R031`). The composite runtime model is
+now a proven owner product on the cloud host rather than a research-only
+architecture.
 
 ## Next Packet
 
-`WP-032` is now the next active candidate and current draft packet. `WP-029`
-and `WP-030` are paused by `D014` until the composite-runtime architecture is
-proven end to end. `WP-026` remains deferred. Stripe billing stays behind any
-future return to distribution and external-store proof.
+No active work packet. `WP-029` and `WP-030` remain paused by `D014` until a
+new approved packet explicitly resumes distribution work or extends the
+composite-runtime mainline. `WP-026` remains deferred. Stripe billing stays
+behind any future return to distribution and external-store proof.
