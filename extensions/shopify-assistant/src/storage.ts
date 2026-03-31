@@ -1,7 +1,11 @@
 import path from "node:path";
 import os from "node:os";
-import type { FileLockOptions } from "openclaw/plugin-sdk";
-import { readJsonFileWithFallback, withFileLock, writeJsonFileAtomically } from "openclaw/plugin-sdk";
+import {
+  readJsonFileWithFallback,
+  withFileLock,
+  writeJsonFileAtomically,
+  type FileLockOptions,
+} from "./plugin-sdk-compat.js";
 
 export interface StorageLayout {
   baseDir: string;

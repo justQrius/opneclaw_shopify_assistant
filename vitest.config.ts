@@ -21,6 +21,7 @@ export default defineConfig({
     include: [
       "extensions/**/*.test.ts",
       "ops/**/*.test.mjs",
+      "services/**/*.test.ts",
     ],
     exclude: [
       "**/node_modules/**",

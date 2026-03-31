@@ -2,8 +2,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "domain-shopify:probe": "tsx services/domain-shopify/probe-status.ts",
+    "domain-shopify:serve": "tsx services/domain-shopify/http-server.ts",
     "test": "vitest run",
     "test:watch": "vitest"
+  },
+  "dependencies": {
+    "tsx": "^4.20.6"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
