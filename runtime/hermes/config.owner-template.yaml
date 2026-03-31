@@ -1,0 +1,19 @@
+model:
+  default: "minimax-m2.7:cloud"
+  provider: "custom"
+  base_url: "https://ollama.com/v1"
+
+terminal:
+  backend: "docker"
+  cwd: "/srv/openclaw_assistant_business"
+  timeout: 180
+  lifetime_seconds: 300
+  docker_image: "nikolaik/python-nodejs:python3.11-nodejs20"
+  docker_mount_cwd_to_workspace: true
+  container_cpu: 1
+  container_memory: 3072
+  container_disk: 51200
+  container_persistent: true
+
+security:
+  redact_secrets: true

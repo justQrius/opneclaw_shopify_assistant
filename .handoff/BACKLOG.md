@@ -113,7 +113,7 @@ which is now the focus of WP-029.
 
 ### WP-029 — Shopify Public App Review Readiness And Submission
 
-**Status: ready to resume after WP-031 closed on 2026-03-27T04:30:00Z.**
+**Status: paused by D014 on 2026-03-30.**
 
 Reframed from the earlier technical cutover concept. This packet closes on:
 
@@ -127,13 +127,17 @@ launch context correctly, the constrained custom-distribution proof succeeded on
 app identity after proof. The actual credential rotation and non-owner
 production-store proof still move to WP-030 after review approval.
 
+Per `D014`, this packet is now paused until the composite runtime architecture
+is proven end to end as the primary owner-facing product. Distribution work is
+not discarded, but it is no longer the active mainline.
+
 ### WP-031 — Install-Aware Onboarding Continuation For Developer-Owned Apps
 
 **Status: completed and archived (`.handoff/archive/WP-031-done.md`) on 2026-03-27T04:30:00Z.**
 
 ### WP-030 — Shopify Public App Cutover And External-Store Proof
 
-**Status: draft (not approved). Queued after WP-029 closes and Shopify review is green.**
+**Status: draft (not approved). Paused behind composite-runtime proof and queued after WP-029 if distribution work resumes.**
 
 #### Header
 
@@ -200,8 +204,22 @@ OAuth, provisioning, status, and webhook proof with no new architectural work.
 Stripe billing remains deferred until public-app distribution and external-store
 proof are both green.
 
+### WP-032 — Hermes Composite Runtime Foundation And First Owner Durable Flow
+
+**Status: draft in `CURRENT.md` on 2026-03-30T23:47:27Z.**
+
+This packet is the first execution slice under `D014`. It proves the owner-first
+composite architecture on the cloud host:
+
+- Hermes as the primary runtime surface
+- first policy mediation around the runtime tool path
+- first typed runtime-neutral contract seam
+- first Temporal-backed owner workflow
+- end-to-end owner product proof through Telegram on the real cloud instance
+
 ## Next Packet
 
-`WP-029` is now the next active candidate. `WP-030` remains queued after WP-029
-closes and Shopify review approval is confirmed. `WP-026` remains deferred.
-Stripe billing stays behind distribution decision and external-store proof.
+`WP-032` is now the next active candidate and current draft packet. `WP-029`
+and `WP-030` are paused by `D014` until the composite-runtime architecture is
+proven end to end. `WP-026` remains deferred. Stripe billing stays behind any
+future return to distribution and external-store proof.

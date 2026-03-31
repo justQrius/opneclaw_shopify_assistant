@@ -1,5 +1,9 @@
 # Cloud Bridge Host Reference
 
+For the dedicated Hermes proof host introduced by `WP-032`, see
+`docs/operations/hermes-proof-host.md`. This document remains the reference for
+the pre-composite OpenClaw bridge hosts and rollback surface.
+
 This document records the actual command surface and deployment shape validated
 during `WP-013`.
 

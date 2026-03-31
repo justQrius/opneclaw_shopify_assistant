@@ -254,3 +254,59 @@ partners, and tiny constrained pilots, but it is operationally heavy, easy to
 misconfigure, and not a valid substitute for the real distribution strategy.
 
 **Participants:** Codex, Owner
+
+### D014 — Adopt composite runtime architecture with Hermes as primary runtime surface (2026-03-30)
+
+**Decision:** Adopt the composite runtime architecture defined in research/35.
+Hermes Agent is the primary runtime surface. OpenClaw is retained as a reference
+baseline and rollback target, not as a parallel implementation. Every new
+infrastructure layer (policy broker, Temporal workflows, PydanticAI tool
+contracts, audit/event model) must be runtime-neutral by design. Shopify app
+distribution work (WP-029, WP-030) is paused until the composite architecture
+is tested end-to-end as a personal product on the cloud instance.
+
+Key rules:
+- One primary runtime (Hermes)
+- One compatibility target (OpenClaw — reference only, no new feature work)
+- Zero duplicated business logic
+- All infrastructure layers connect through typed service boundaries, not runtime internals
+- OpenClaw feature work is frozen except critical fixes
+
+**Rationale:** The three runtime evaluations (research/33, 34, 35) converged on
+a composition model: keep the best product surface (Hermes — 15+ messaging
+platforms, built-in cron/webhooks, skills system, MIT license, OpenClaw migration
+path) and build the missing trust/durability/control layers around it. Building
+on Hermes rather than OpenClaw better validates that the infrastructure layers
+are truly runtime-agnostic, and Hermes provides a richer personal product surface
+for end-to-end self-testing. Two parallel full implementations were rejected as
+doubling integration work, debugging surface, and ambiguity without proportional
+value. The composite architecture makes a future runtime swap a bounded adapter
+problem, not a second product build.
+
+**Participants:** Claude Code, Codex, Owner
+
+### D015 — Hermes and OpenClaw run on separate hosts; current hardened host paused during Hermes proof (2026-03-30)
+
+**Decision:** Hermes must be deployed on a dedicated host, not co-located with
+the existing OpenClaw hardened host. The current hardened host should be shut
+down temporarily (not destroyed) while Hermes proof work runs on the new host.
+The two runtimes must not share a host during the WP-032 proof phase.
+
+Operational implications:
+- Provision a new host for Hermes + Temporal proof work
+- Stop (not destroy) the current hardened host's containers/services
+- Keep the hardened host's droplet/VM intact for rollback
+- The runtime-neutral contract seam between Hermes and TypeScript domain logic
+  is validated on the Hermes host, not cross-host to OpenClaw
+- Rollback means: stop Hermes host, restart hardened host services
+
+**Rationale:** Co-locating Hermes with OpenClaw on a host that already fails
+the memory headroom check (1.1 GiB available of 3.8 GiB total, five live
+containers, ~1.76 GiB consumed by paused non-owner tenants) would compromise
+both the proof and the existing baseline. Separate hosts ensure the Hermes
+proof is clean, the OpenClaw rollback path stays intact without entanglement,
+and the runtime-neutral seam is genuinely network-separable rather than
+accidentally localhost-coupled. The hardened host is paused, not destroyed,
+preserving the validated rollback target required by D014.
+
+**Participants:** Claude Code, Owner
