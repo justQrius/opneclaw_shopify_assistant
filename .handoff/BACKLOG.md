@@ -75,24 +75,19 @@ and commits `2609507` and `9e37b3f`.
 
 ### WP-026 — Learning Host Decommission Decision Memo
 
-**Status: deferred — draft, not approved. Narrowed from original scope on 2026-03-26T01:00:00Z.**
+**Status: superseded by owner infrastructure reassignment on 2026-04-01.**
 
-Moved out of `CURRENT.md` to unblock WP-027 (beta experience). Not discarded —
-soak criteria are satisfied (2026-03-24) and the $12/month cost is real — but
-the decommission is cleanup, not the main event. Beta UX work takes priority.
+The original learning host (`178.128.225.131`, `openclaw-bridge-wp013`) is no
+longer reserved for this repo. It has been released for another project after
+the composite-runtime cutover proved two retained hosts were sufficient for this
+repo's active needs:
 
-**Narrowed scope (per Codex review):** This packet must only:
-- inventory the learning host (config, env, logs, cron jobs)
-- prove nothing critical lives only there
-- document the hardened-host rebuild/restore path
-- produce a go/no-go recommendation with a pre-flight checklist
+- Hermes proof host: `142.93.157.121`
+- Hardened OpenClaw rollback host: `143.110.219.117`
 
-It must NOT snapshot, destroy, remove the droplet, or alter active infrastructure.
-Actual teardown, if authorized, becomes a separate execution packet (WP-028 or later).
-
-**Gate to activate:** WP-027 (beta experience) must be complete or explicitly
-deprioritized before this moves to CURRENT.md, unless the operator determines
-infra ambiguity is actively distracting operations.
+As a result, the earlier decommission-decision packet is no longer the right
+work shape. Any future work related to the former learning host belongs to the
+other project that now owns that droplet, not this repository.
 
 ### WP-027 — Closed Beta End-to-End Merchant Experience
 

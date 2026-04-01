@@ -1148,3 +1148,117 @@ Use this file to record durable review outcomes for active and completed work.
     such as products/orders/customers remain future packet work
 - Required follow-up:
   - none
+
+### R034 - WP-034 brokered Shopify read expansion review (2026-04-01T02:20:00Z)
+
+- Packet: `WP-034`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+
+  **All 15 acceptance criteria are satisfied.** Verified against code review
+  and local test execution (18 TypeScript tests, 10 Python tests — all pass).
+
+  **Contracts (M0/M2):** `shared/contracts/shopify-products.ts` and
+  `shared/contracts/shopify-orders.ts` follow the established
+  `ParseSuccess<T> | ParseFailure` pattern exactly. Both enforce `MAX_FIRST = 25`
+  (tightened from the packet's original `max 50` per Codex's scope-tightening
+  note). Products contract validates each `ShopifyProductSummary` field
+  individually. Orders contract validates `ShopifyOrderSummary` with
+  `customerFirstName` as optional — correct for PII minimization. Both
+  contracts export request parsers with sensible defaults (`first: 10`,
+  orders `status: "any"`).
+
+  **Domain service (M0/M2):** `services/domain-shopify/http-server.ts` adds
+  two new endpoints (`/v1/shopify/products`, `/v1/shopify/orders`) with clean
+  GraphQL queries. Products query uses `variantsCount { count }` (aggregate,
+  not full variant list) and `priceRangeV2` for display pricing. Orders query
+  requests only `customer { firstName }` — no last name, email, phone, or
+  address touches the wire. Both use `displayFulfillmentStatus` (Shopify's
+  user-facing string) instead of raw enums. The `formatEnumLabel()` helper
+  converts `SNAKE_CASE` to `Title Case` for Telegram readability.
+  `parseDomainConfig()` extracts config-loading into a shared function,
+  reducing duplication between the three executor functions.
+
+  Both executors self-validate by running their output through the contract's
+  `parseShopifyXxxResponse()` before returning — this is a defense-in-depth
+  pattern that catches field-shape drift between the GraphQL response mapping
+  and the contract. The `ShopifyClient` is properly closed in `finally` blocks.
+
+  **Policy broker (M1/M2):** `services/policy-broker/http-server.ts` adds
+  `callShopifyProducts()` and `callShopifyOrders()` following the identical
+  pattern as `callShopifyStatus()`. The `executePolicyRequest()` routing adds
+  two `if` branches for the new operations. Deny-by-default for unknown
+  operations is unchanged. The `policy-broker.ts` contract adds four new
+  thin parse helpers (`parsePolicyBrokerShopifyProductsInput/Result`,
+  `parsePolicyBrokerShopifyOrdersInput/Result`) that delegate to the domain
+  contracts — no duplicated validation logic.
+
+  **Hermes plugin (M1/M2):** `broker_tools.py` adds `shopify_products_handler`
+  and `shopify_orders_handler` with the same `execute_policy_operation()` call
+  pattern. The products handler maps the LLM's `limit` parameter to the
+  contract's `first` field and passes the optional `query` string. The orders
+  handler validates the `status` enum before including it. Both render
+  functions follow the same `allow -> extract text, deny -> graceful message`
+  pattern. Tool registrations include proper OpenAI-format schemas with
+  `minimum`/`maximum` constraints on `limit` and `enum` on `status`.
+  `plugin.yaml` lists all four tools.
+
+  **SOUL template (M3):** `SOUL.owner-template.md` replaces the "capability
+  not wired yet" catch-all with specific tool-use instructions for
+  `shopify_products` and `shopify_orders`. The remaining "not wired yet"
+  line correctly narrows to "customers or other store data" — accurate
+  scope boundary.
+
+  **PII safety:** Orders GraphQL query requests only `customer { firstName }`.
+  The `customerFirstName` field is optional in the contract and conditionally
+  included only when non-empty. No last name, email, phone, address, or
+  customer ID in any response shape. This matches the `snapshots.ts` no-PII
+  rule.
+
+  **Test coverage is solid:**
+  - 3 contract tests for products (default limit, out-of-range rejection,
+    valid response parsing)
+  - 3 contract tests for orders (default shape, invalid status rejection,
+    valid response parsing)
+  - 7 HTTP server tests for domain service (healthz, status, products valid/
+    invalid, orders valid/invalid, bad body rejection)
+  - 5 broker tests (status allow + audit, products allow, orders allow,
+    pending write path, invalid body rejection)
+  - 10 Python tests covering actor building, policy operation payload shape,
+    all four render functions for allow and deny paths, and workflow ID
+    suppression
+
+  **Config deployment:** `configure-owner-runtime.ps1` adds the two new
+  operations to the generated `policy-broker.config.json` with the same
+  `allow` decision, channel restriction, and subject restriction as
+  `shopify.status`. Placement is correct (between `shopify.status` and
+  `shopify.syncNow`).
+
+  **Live proof evidence:** Codex reports gateway logs showing tool invocations
+  at `2026-04-01T02:03:45Z` (`shopify_products`) and `2026-04-01T02:04:09Z`
+  (`shopify_orders`) during live Telegram conversation with the owner. All
+  three service layers (domain, broker, Hermes) were proven on the proof host
+  at `142.93.157.121`.
+
+  **Architectural validation:** This packet proves the marginal-cost
+  hypothesis from the packet draft — adding a new brokered read operation
+  is a bounded, mechanical exercise: one contract, one domain endpoint, one
+  broker handler, one Python tool, one SOUL line, one config entry. No new
+  infrastructure, no new services, no new ports. The pattern scales.
+
+- Observations:
+  1. The `buildOrdersQuery()` function in the domain service calls itself
+     twice on line 372 (`buildOrdersQuery(args.status)` appears in both the
+     condition and the spread). This is harmless (pure function, same input)
+     but slightly wasteful — a `const q = buildOrdersQuery(...)` binding
+     would be cleaner. Not a blocker.
+  2. The `formatProductPrice()` type annotation uses a complex conditional
+     type extraction that is hard to read. A simple `(node: { priceRangeV2?: ... })`
+     parameter type would be clearer. Not a blocker.
+  3. The `__pycache__` directories from the Python test run should be
+     `.gitignore`d if they aren't already. Minor hygiene.
+
+- Required follow-up:
+  - owner close-out approval to move WP-034 to `done` and archive
