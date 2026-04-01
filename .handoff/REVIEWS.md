@@ -1078,3 +1078,56 @@ Use this file to record durable review outcomes for active and completed work.
     a new packet rather than extending this one
 - Required follow-up:
   - none
+
+### R032 - WP-033 Hermes brokered Shopify integration review (2026-03-31T23:58:00Z)
+
+- Packet: `WP-033`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - **M0** (`shopify_status`): Plugin module at `runtime/hermes/plugins/shopify_broker/`
+    registers the tool via Hermes' plugin API. Handler calls the broker at
+    `:8788/v1/policy/execute` with `operation=shopify.status`, same payload shape
+    as the existing Python reference clients. `build_actor()` derives `runtime`,
+    `channel`, `subject`, and `sessionId` from env vars / conversation context,
+    matching the contract the broker expects. Live owner-chat proof confirmed
+    the tool fires and returns store status in Telegram without SSH-script
+    invocation.
+  - **M1** (`shopify_sync`): Uses identical adapter pattern with
+    `operation=shopify.syncNow`. On `pending` response, returns a
+    user-facing acknowledgment instructing the owner to wait for Telegram
+    delivery. Workflow ID and run ID are not exposed to the LLM or the owner —
+    test explicitly asserts this. Deny paths return graceful messages, not raw
+    errors.
+  - **M2** (Temporal Schedule): `install-refresh-schedule.sh` creates a Temporal
+    Schedule using `ownerRefreshAndBriefWorkflow` as the workflow type, same task
+    queue as WP-032. Reads timezone from `shopify-assistant.config.json` (the same
+    config file the OpenClaw plugin uses), with fallback to `America/Toronto`.
+    One-minute proof schedule fired and was confirmed before installing the
+    daily cron. Parallel `.ps1` runner copies the script to the remote host and
+    passes env vars over SSH.
+  - **M3** (persona + error polish): `SOUL.owner-template.md` explicitly instructs
+    the LLM to call `shopify_status` or `shopify_sync` for store questions, to
+    wait for Telegram delivery after sync submission, and to say plainly when a
+    capability is not yet wired. `config.owner-template.yaml` restricts the
+    Telegram platform toolset to `clarify`, `shopify`, and `tts` — blocking
+    non-brokered tools from the owner-facing surface.
+  - **Zero business logic in Python**: `broker_tools.py` imports only stdlib
+    (`urllib.request`, `json`, `pathlib`, `os`). All Shopify domain logic
+    remains in the TypeScript plugin services. Rollback is clean: remove the
+    plugin directory and restart Hermes.
+  - **Audit trail intact**: Every tool call hits the broker at `:8788`, which
+    writes to its JSONL audit log — same as the existing Python CLI clients.
+  - Unit tests (6 tests): `test_build_actor_uses_default_subject_and_session`,
+    `test_execute_policy_operation_posts_expected_payload`,
+    `test_render_status_result_returns_text_for_allow`,
+    `test_render_sync_result_hides_workflow_ids`,
+    `test_render_status_result_denies_gracefully`,
+    `test_render_sync_result_denies_gracefully`. All mock the broker responses
+    and assert the correct payload shape, actor metadata, and user-message
+    content. Deny-path tests confirm no raw error text leaks into user-facing
+    output.
+  - `audit_repo.py` and `check_packet_scope.py` both pass cleanly.
+- Required follow-up:
+  - none
