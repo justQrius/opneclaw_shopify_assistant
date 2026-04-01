@@ -1,7 +1,13 @@
 # OpenClaw Bridge Rollback
 
-This rollback procedure applies to the current OpenClaw-based Shopify assistant
-bridge deployment shape.
+This rollback procedure applies to the retained OpenClaw-based rollback surface
+for this repo.
+
+Status note as of `2026-04-01`: the original learning host
+`178.128.225.131` is no longer assigned to this repository. The current
+composite-runtime rollback path is Hermes proof host -> hardened OpenClaw host
+(`143.110.219.117`). Historical learning-host rollback notes are preserved
+below for traceability only.
 
 The current rollback is intentionally simple because the deployment baseline
 avoids schema changes and new infrastructure dependencies.
@@ -43,10 +49,10 @@ OPENCLAW_ENV_FILE=/home/openclaw/.openclaw/.env OPENCLAW_GATEWAY_HOST=127.0.0.1 
 
 The current learning host uses the archive-snapshot rollback pattern.
 
-## Owner rollback after `WP-021`
+## Historical owner rollback after `WP-021`
 
-The owner runtime now normally lives on the hardened host tenant
-`proof-owner`. The learning host is retained as the rollback target.
+At that stage, the owner runtime normally lived on the hardened host tenant
+`proof-owner` and the learning host was retained as the rollback target.
 
 Rollback steps:
 
@@ -98,3 +104,13 @@ After rollback:
   starting the learning host long enough to verify `shopify.status` and
   `@Clawownerbot`, then stopping the learning host again and returning
   `proof-owner` to service
+
+## Current rollback pair after `WP-032`
+
+The current repo-level rollback pair is documented in
+`docs/operations/hermes-proof-host.md`:
+
+- primary owner runtime: Hermes proof host `142.93.157.121`
+- retained rollback runtime: hardened OpenClaw host `143.110.219.117`
+
+The former learning host no longer participates in rollback for this repo.

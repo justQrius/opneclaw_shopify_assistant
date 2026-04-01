@@ -1,16 +1,22 @@
 # Cloud Bridge Host Reference
 
 For the dedicated Hermes proof host introduced by `WP-032`, see
-`docs/operations/hermes-proof-host.md`. This document remains the reference for
-the pre-composite OpenClaw bridge hosts and rollback surface.
+`docs/operations/hermes-proof-host.md`. This document remains the historical
+reference for the pre-composite OpenClaw bridge hosts.
+
+Status note as of `2026-04-01`: the original learning host
+`178.128.225.131` (`openclaw-bridge-wp013`) has been released from this repo
+and reassigned to another project. It is no longer a standby or rollback host
+for this codebase. The retained OpenClaw rollback surface for this repo is the
+hardened host at `143.110.219.117`.
 
 This document records the actual command surface and deployment shape validated
 during `WP-013`.
 
 ## Classification
 
-- Environment: internal learning host kept for rollback standby
-- Purpose: preserved fallback runtime after owner migration to the hardened host
+- Environment: historical learning host reference only
+- Purpose: preserve the validated pre-composite bridge shape and command surface
 - Not a customer tenant
 - Not the final hosted architecture
 
@@ -66,8 +72,9 @@ during `WP-013`.
     `bash ops/onboarding/attach-tenant-network.sh --tenant proof-owner`
     after recreating `onboarding-caddy` or changing the owner webhook target
 
-This host now carries the active owner runtime. The original learning host is
-retained only as a rollback target.
+This host later carried the active owner runtime and then became the retained
+OpenClaw rollback baseline after the Hermes proof host was introduced. The
+original learning host is no longer reserved for this repo.
 
 `WP-032` exercised the hardened host as a real rollback target on
 `2026-03-31`: the container set was restarted from the repo wrappers,

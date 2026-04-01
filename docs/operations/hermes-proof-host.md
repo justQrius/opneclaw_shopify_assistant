@@ -8,6 +8,7 @@ provisioned during `WP-032`.
 - Environment: owner-first composite-runtime proof host
 - Purpose: primary Hermes runtime surface for `WP-032`
 - Rollback pair: hardened OpenClaw host remains intact and restartable
+- Former learning host `178.128.225.131` was released from this repo on `2026-04-01`
 - Scope: Hermes runtime, local TypeScript boundary, Temporal proof mode
 
 ## Current Host Shape
