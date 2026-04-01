@@ -1131,3 +1131,20 @@ Use this file to record durable review outcomes for active and completed work.
   - `audit_repo.py` and `check_packet_scope.py` both pass cleanly.
 - Required follow-up:
   - none
+
+### R033 - WP-033 close-out acceptance (2026-04-01T00:36:47Z)
+
+- Packet: `WP-033`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the `R032` review outcome and the live proof that Ownerbot
+    now uses brokered Shopify tools during normal Telegram conversation
+  - the packet is accepted as the completion of the "native Hermes tool path"
+    follow-up identified at the end of `WP-032`
+  - the remaining product gap is capability breadth, not runtime wiring:
+    `shopify_status` and `shopify_sync` are now native, while broader reads
+    such as products/orders/customers remain future packet work
+- Required follow-up:
+  - none

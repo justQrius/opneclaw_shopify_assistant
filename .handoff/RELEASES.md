@@ -193,3 +193,40 @@ Use this file to record meaningful deployable changes.
   - move Hermes tool invocation into a native brokered Hermes plugin flow
   - convert the owner daily refresh/brief into a Temporal schedule
   - harden audit retention, host fingerprint pinning, and Temporal persistence
+
+### REL-007 - WP-033 Hermes brokered Shopify integration (2026-04-01T00:36:47Z)
+
+- Version or identifier: `WP-033`
+- Scope:
+  - added a repo-owned Hermes plugin that exposes `shopify_status` and
+    `shopify_sync` as native brokered tools for Ownerbot
+  - added proof-host installers for the Hermes Shopify plugin and the
+    Temporal daily refresh-and-brief schedule
+  - narrowed the owner Telegram tool surface to `clarify`, `shopify`, and
+    `tts`
+  - updated the owner Hermes persona so unsupported Shopify asks fail plainly
+    instead of falling back to terminal/file inspection
+- Risk:
+  - low to moderate, because the owner-facing Telegram behavior changed
+    materially and now depends on Hermes tool registration plus the broker
+  - bounded by the existing broker/workflow services, the proven rollback to
+    the OpenClaw baseline, and the fact that no new business logic moved into
+    Python
+- Deploy notes:
+  - proof-host plugin deployment is handled by
+    `ops/hosts/hermes-proof/install-hermes-shopify-plugin.ps1`
+  - the daily Temporal schedule is managed by
+    `ops/hosts/hermes-proof/install-refresh-schedule.ps1`
+  - owner-facing Shopify reads and manual sync now route through Hermes
+    conversation flow rather than requiring SSH-side Python clients
+- Rollback notes:
+  - remove or disable the `shopify_broker` plugin on the Hermes host and
+    restart `hermes-gateway`
+  - delete the Temporal schedule to stop the daily brief without affecting the
+    underlying workflow service
+  - if needed, use the existing D015 host-level rollback to restart the frozen
+    OpenClaw baseline
+- Follow-up:
+  - extend the brokered Hermes capability surface with high-value read tools
+    such as products/orders/customers
+  - add audit retention/rotation for the growing proof-host JSONL logs

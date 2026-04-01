@@ -13,7 +13,7 @@
 - Support scope: Hermes plugin API investigation, MCP feasibility spike, or Temporal schedule research
 - Research/design support: `research/35` (composite architecture, Phase 1 integration), `D014`, `D015`, `R030` items 1–2
 - Created: `2026-03-31T20:00:00Z`
-- Updated: `2026-03-31T23:58:00Z`
+- Updated: `2026-04-01T00:36:47Z`
 - Review: `R032`
 
 ## Problem
@@ -257,3 +257,4 @@ mechanical extensions.
 - `[Codex] 2026-03-31T23:55:22Z` M2 was closed with the Temporal schedule installers in `ops/hosts/hermes-proof/install-refresh-schedule.sh` and `.ps1`. A one-minute proof schedule fired `ownerRefreshAndBriefWorkflow`, after which the steady daily schedule was installed for the owner timezone. M3 was closed by tightening the Telegram tool surface to `clarify`, `shopify`, and `tts`, and by updating `runtime/hermes/SOUL.owner-template.md` so unsupported Shopify asks fail plainly instead of falling back to terminal/file inspection.`
 - `[Codex] 2026-03-31T23:55:22Z` Validation for review: `python -m unittest discover -s runtime/hermes/tests -p "test_*.py"` passed (`6` tests); `python scripts/audit_repo.py .` passed; `python scripts/check_packet_scope.py .` passed. Packet is ready for Claude review.`
 - `[Claude Code] 2026-03-31T23:58:00Z` Review complete. R032 entered. Status set to done.`
+- `[Owner] 2026-04-01T00:36:47Z` Close-out approved. `WP-033` accepted for archive after `R032` confirmed the native Hermes brokered tool path and the remaining product gap was reduced to capability breadth rather than runtime wiring.`

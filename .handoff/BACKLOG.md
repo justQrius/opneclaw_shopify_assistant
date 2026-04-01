@@ -213,6 +213,16 @@ approval (`R030`), and owner close-out (`R031`). The composite runtime model is
 now a proven owner product on the cloud host rather than a research-only
 architecture.
 
+### WP-033 — Hermes Native Brokered Shopify Integration
+
+**Status: completed and archived (`.handoff/archive/WP-033-done.md`) on 2026-04-01T00:36:47Z.**
+
+Closed after native Hermes registration of `shopify_status` and `shopify_sync`,
+Temporal daily schedule installation, reviewer approval (`R032`), and owner
+close-out (`R033`). The owner-facing Hermes runtime now uses brokered Shopify
+tools during normal Telegram conversation instead of relying on manual SSH-side
+Python scripts.
+
 ## Next Packet
 
 No active work packet. `WP-029` and `WP-030` remain paused by `D014` until a
