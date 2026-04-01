@@ -22,6 +22,15 @@ async function listen(server: ReturnType<typeof createDomainShopifyServer>) {
   };
 }
 
+const attentionOk = {
+  ok: true as const,
+  text: "Store looks stable right now.\n\nAttention Now:\n- No immediate issues detected from the current store data.",
+  openingLine: "Store looks stable right now.",
+  recommendedActions: ["No urgent action needed right now. Keep monitoring the next sync."],
+  issues: [],
+  asOf: "2026-04-01T00:00:00.000Z",
+};
+
 describe("domain Shopify HTTP server", () => {
   const closers: Array<() => Promise<void>> = [];
 
@@ -38,8 +47,21 @@ describe("domain Shopify HTTP server", () => {
     const server = createDomainShopifyServer({
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "ok" }),
-      executeProducts: async () => ({ ok: true, text: "ok", products: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
-      executeOrders: async () => ({ ok: true, text: "ok", orders: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
+      executeAttention: async () => attentionOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "ok",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeOrders: async () => ({
+        ok: true,
+        text: "ok",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
     });
     const handle = await listen(server);
     closers.push(handle.close);
@@ -56,8 +78,21 @@ describe("domain Shopify HTTP server", () => {
         ok: true,
         text: `status for ${(pluginConfig as { storeDomain: string }).storeDomain}`,
       }),
-      executeProducts: async () => ({ ok: true, text: "unused", products: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
-      executeOrders: async () => ({ ok: true, text: "unused", orders: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
+      executeAttention: async () => attentionOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
     });
     const handle = await listen(server);
     closers.push(handle.close);
@@ -79,8 +114,21 @@ describe("domain Shopify HTTP server", () => {
     const server = createDomainShopifyServer({
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "ok" }),
-      executeProducts: async () => ({ ok: true, text: "ok", products: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
-      executeOrders: async () => ({ ok: true, text: "ok", orders: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
+      executeAttention: async () => attentionOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "ok",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeOrders: async () => ({
+        ok: true,
+        text: "ok",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
     });
     const handle = await listen(server);
     closers.push(handle.close);
@@ -98,10 +146,110 @@ describe("domain Shopify HTTP server", () => {
     });
   });
 
+  it("accepts a valid attention request", async () => {
+    const server = createDomainShopifyServer({
+      loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
+      executeStatus: async () => ({ ok: true, text: "unused" }),
+      executeAttention: async (args) => ({
+        ok: true,
+        text: `attention age=${args.orderAgeHours ?? 48}`,
+        openingLine: "Store needs attention today.",
+        recommendedActions: ["Review the oldest open orders first."],
+        issues: [
+          {
+            kind: "unfulfilled_order_aging",
+            severity: "critical",
+            title: "2 open orders are aging past 72h.",
+            evidence: "Oldest open orders: #1001 (4d old), #1002 (3d old).",
+            recommendation: "Review the oldest open orders first.",
+          },
+        ],
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/shopify/attention`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderAgeHours: 72 }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      text: "attention age=72",
+      openingLine: "Store needs attention today.",
+      recommendedActions: ["Review the oldest open orders first."],
+      issues: [
+        {
+          kind: "unfulfilled_order_aging",
+          severity: "critical",
+          title: "2 open orders are aging past 72h.",
+          evidence: "Oldest open orders: #1001 (4d old), #1002 (3d old).",
+          recommendation: "Review the oldest open orders first.",
+        },
+      ],
+      asOf: "2026-04-01T00:00:00.000Z",
+    });
+  });
+
+  it("rejects an invalid attention request", async () => {
+    const server = createDomainShopifyServer({
+      loadPluginConfig: async () => ({}),
+      executeStatus: async () => ({ ok: true, text: "unused" }),
+      executeAttention: async () => attentionOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/shopify/attention`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderAgeHours: 999 }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      ok: false,
+      error: "orderAgeHours must be between 1 and 168",
+    });
+  });
+
   it("accepts a valid products request", async () => {
     const server = createDomainShopifyServer({
       loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
       executeStatus: async () => ({ ok: true, text: "unused" }),
+      executeAttention: async () => attentionOk,
       executeProducts: async (args, pluginConfig) => ({
         ok: true,
         text: `products for ${(pluginConfig as { storeDomain: string }).storeDomain} query=${args.query ?? ""} first=${args.first ?? 10}`,
@@ -119,7 +267,13 @@ describe("domain Shopify HTTP server", () => {
         hasMore: false,
         asOf: "2026-04-01T00:00:00.000Z",
       }),
-      executeOrders: async () => ({ ok: true, text: "unused", orders: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
     });
     const handle = await listen(server);
     closers.push(handle.close);
@@ -154,8 +308,21 @@ describe("domain Shopify HTTP server", () => {
     const server = createDomainShopifyServer({
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "unused" }),
-      executeProducts: async () => ({ ok: true, text: "unused", products: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
-      executeOrders: async () => ({ ok: true, text: "unused", orders: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
+      executeAttention: async () => attentionOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
     });
     const handle = await listen(server);
     closers.push(handle.close);
@@ -177,10 +344,17 @@ describe("domain Shopify HTTP server", () => {
     const server = createDomainShopifyServer({
       loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
       executeStatus: async () => ({ ok: true, text: "unused" }),
-      executeProducts: async () => ({ ok: true, text: "unused", products: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
+      executeAttention: async () => attentionOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
       executeOrders: async (args) => ({
         ok: true,
-        text: `orders status=${args.status ?? "any"} first=${args.first ?? 10}`,
+        text: `orders status=${args.status ?? "any"} first=${args.first ?? 10} query=${args.query ?? ""}`,
         orders: [
           {
             name: "#1001",
@@ -189,6 +363,7 @@ describe("domain Shopify HTTP server", () => {
             customerFirstName: "Ava",
             fulfillmentStatus: "UNFULFILLED",
             lineItemCount: 2,
+            lineItems: ["Green Hoodie (Small) x1", "Daily Greens x1"],
           },
         ],
         hasMore: false,
@@ -201,13 +376,13 @@ describe("domain Shopify HTTP server", () => {
     const response = await fetch(`${handle.baseUrl}/v1/shopify/orders`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ first: 5, status: "open" }),
+      body: JSON.stringify({ first: 5, status: "open", query: "name:#1001" }),
     });
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       ok: true,
-      text: "orders status=open first=5",
+      text: "orders status=open first=5 query=name:#1001",
       orders: [
         {
           name: "#1001",
@@ -216,6 +391,7 @@ describe("domain Shopify HTTP server", () => {
           customerFirstName: "Ava",
           fulfillmentStatus: "UNFULFILLED",
           lineItemCount: 2,
+          lineItems: ["Green Hoodie (Small) x1", "Daily Greens x1"],
         },
       ],
       hasMore: false,
@@ -227,8 +403,21 @@ describe("domain Shopify HTTP server", () => {
     const server = createDomainShopifyServer({
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "unused" }),
-      executeProducts: async () => ({ ok: true, text: "unused", products: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
-      executeOrders: async () => ({ ok: true, text: "unused", orders: [], hasMore: false, asOf: "2026-04-01T00:00:00.000Z" }),
+      executeAttention: async () => attentionOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
     });
     const handle = await listen(server);
     closers.push(handle.close);

@@ -14,6 +14,8 @@ fi
 repo_root="/srv/openclaw_assistant_business"
 plugin_src="${PLUGIN_SOURCE_DIR:-$repo_root/runtime/hermes/plugins/shopify_broker}"
 plugin_dst="/home/hermes/.hermes/plugins/shopify_broker"
+plugin_backup_root="/home/hermes/.hermes/plugin-backups"
+plugin_backup_dst="$plugin_backup_root/shopify_broker.wp033.bak"
 
 if [[ ! -d "$repo_root" ]]; then
   echo "missing repo checkout at $repo_root" >&2
@@ -31,10 +33,16 @@ if [[ ! -f /home/hermes/.hermes/.env ]]; then
 fi
 
 install -d -o hermes -g hermes -m 0700 /home/hermes/.hermes/plugins
+install -d -o hermes -g hermes -m 0700 "$plugin_backup_root"
+if [[ -d "/home/hermes/.hermes/plugins/shopify_broker.wp033.bak" ]]; then
+  rm -rf "$plugin_backup_dst"
+  mv "/home/hermes/.hermes/plugins/shopify_broker.wp033.bak" "$plugin_backup_dst"
+  chown -R hermes:hermes "$plugin_backup_dst"
+fi
 if [[ -d "$plugin_dst" ]]; then
-  rm -rf "$plugin_dst.wp033.bak"
-  cp -a "$plugin_dst" "$plugin_dst.wp033.bak"
-  chown -R hermes:hermes "$plugin_dst.wp033.bak"
+  rm -rf "$plugin_backup_dst"
+  cp -a "$plugin_dst" "$plugin_backup_dst"
+  chown -R hermes:hermes "$plugin_backup_dst"
   rm -rf "$plugin_dst"
 fi
 

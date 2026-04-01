@@ -1,6 +1,7 @@
 export type ShopifyOrdersRequest = {
   first?: number;
   status?: "open" | "closed" | "any";
+  query?: string;
 };
 
 export type ShopifyOrderSummary = {
@@ -10,6 +11,7 @@ export type ShopifyOrderSummary = {
   customerFirstName?: string;
   fulfillmentStatus: string;
   lineItemCount: number;
+  lineItems?: string[];
 };
 
 export type ShopifyOrdersResponse = {
@@ -57,11 +59,24 @@ export function parseShopifyOrdersRequest(raw: unknown): ParseSuccess<ShopifyOrd
     status = raw.status;
   }
 
+  let query: string | undefined;
+  if (raw.query !== undefined) {
+    if (typeof raw.query !== "string") {
+      return { ok: false, error: "query must be a string when provided" };
+    }
+    const trimmed = raw.query.trim();
+    if (!trimmed) {
+      return { ok: false, error: "query must be a non-empty string when provided" };
+    }
+    query = trimmed;
+  }
+
   return {
     ok: true,
     value: {
       first,
       status,
+      ...(query ? { query } : {}),
     },
   };
 }
@@ -85,6 +100,12 @@ function parseOrderSummary(raw: unknown): ParseSuccess<ShopifyOrderSummary> | Pa
   if (typeof raw.lineItemCount !== "number" || !Number.isInteger(raw.lineItemCount) || raw.lineItemCount < 0) {
     return { ok: false, error: "order.lineItemCount must be a non-negative integer" };
   }
+  if (
+    raw.lineItems !== undefined &&
+    (!Array.isArray(raw.lineItems) || raw.lineItems.some((entry) => typeof entry !== "string" || !entry.trim()))
+  ) {
+    return { ok: false, error: "order.lineItems must be an array of non-empty strings when provided" };
+  }
 
   return {
     ok: true,
@@ -97,6 +118,7 @@ function parseOrderSummary(raw: unknown): ParseSuccess<ShopifyOrderSummary> | Pa
         : {}),
       fulfillmentStatus: raw.fulfillmentStatus.trim(),
       lineItemCount: raw.lineItemCount,
+      ...(Array.isArray(raw.lineItems) ? { lineItems: raw.lineItems.map((entry) => entry.trim()) } : {}),
     },
   };
 }

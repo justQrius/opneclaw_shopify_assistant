@@ -1,4 +1,10 @@
 import {
+  parseShopifyAttentionRequest,
+  parseShopifyAttentionResponse,
+  type ShopifyAttentionRequest,
+  type ShopifyAttentionResponse,
+} from "./shopify-attention.js";
+import {
   parseShopifyOrdersRequest,
   parseShopifyOrdersResponse,
   type ShopifyOrdersRequest,
@@ -128,6 +134,18 @@ export function parsePolicyBrokerShopifyStatusInput(raw: unknown): ParseSuccess<
 
 export function parsePolicyBrokerShopifyStatusResult(raw: unknown): ParseSuccess<ShopifyStatusResponse> | ParseFailure {
   return parseShopifyStatusResponse(raw);
+}
+
+export function parsePolicyBrokerShopifyAttentionInput(
+  raw: unknown,
+): ParseSuccess<ShopifyAttentionRequest> | ParseFailure {
+  return parseShopifyAttentionRequest(raw);
+}
+
+export function parsePolicyBrokerShopifyAttentionResult(
+  raw: unknown,
+): ParseSuccess<ShopifyAttentionResponse> | ParseFailure {
+  return parseShopifyAttentionResponse(raw);
 }
 
 export function parsePolicyBrokerShopifyProductsInput(raw: unknown): ParseSuccess<ShopifyProductsRequest> | ParseFailure {

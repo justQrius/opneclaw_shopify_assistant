@@ -13,6 +13,13 @@ describe("shopify-orders contract", () => {
     });
   });
 
+  it("accepts an order query filter", () => {
+    expect(parseShopifyOrdersRequest({ query: "name:#1001" })).toEqual({
+      ok: true,
+      value: { first: 10, status: "any", query: "name:#1001" },
+    });
+  });
+
   it("rejects an invalid status", () => {
     expect(parseShopifyOrdersRequest({ status: "paid" })).toEqual({
       ok: false,
@@ -32,6 +39,7 @@ describe("shopify-orders contract", () => {
           customerFirstName: "Ava",
           fulfillmentStatus: "UNFULFILLED",
           lineItemCount: 2,
+          lineItems: ["Green Hoodie (Small) x1", "Daily Greens x1"],
         },
       ],
       hasMore: false,

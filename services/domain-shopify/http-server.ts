@@ -1,11 +1,25 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
+import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  buildOperatorAttentionReport,
+  fetchOpenOrdersForOperator,
+  renderOperatorAttentionText,
+} from "../../extensions/shopify-assistant/src/operator.js";
 import { createShopifyClient, ShopifyClientError } from "../../extensions/shopify-assistant/src/client.js";
 import { resolveSecretRef } from "../../extensions/shopify-assistant/src/secrets.js";
+import type { SnapshotMeta, SnapshotsContainer } from "../../extensions/shopify-assistant/src/snapshots.js";
+import { ensureStorageLayout, readJsonFile } from "../../extensions/shopify-assistant/src/storage.js";
 import { status, type StatusArgs } from "../../extensions/shopify-assistant/src/status.js";
-import { formatMoney, normalizeStoreDomain, toSafeErrorMessage } from "../../extensions/shopify-assistant/src/utils.js";
+import { formatMoney, normalizeStoreDomain, safeArray, toSafeErrorMessage } from "../../extensions/shopify-assistant/src/utils.js";
+import {
+  parseShopifyAttentionRequest,
+  parseShopifyAttentionResponse,
+  type ShopifyAttentionRequest,
+  type ShopifyAttentionResponse,
+} from "../../shared/contracts/shopify-attention.js";
 import {
   parseShopifyOrdersRequest,
   parseShopifyOrdersResponse,
@@ -27,6 +41,7 @@ const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 8787;
 const MAX_BODY_BYTES = 64 * 1024;
 const DEFAULT_ADMIN_API_VERSION = "2026-01";
+const SNAPSHOT_LATEST_FILENAME = "latest.json";
 
 type PluginConfigLoader = () => Promise<unknown>;
 type StatusExecutor = (args: StatusArgs, pluginConfig: unknown) => Promise<ShopifyStatusResponse>;
@@ -34,6 +49,10 @@ type ProductsExecutor = (
   args: ShopifyProductsRequest,
   pluginConfig: unknown,
 ) => Promise<ShopifyProductsResponse>;
+type AttentionExecutor = (
+  args: ShopifyAttentionRequest,
+  pluginConfig: unknown,
+) => Promise<ShopifyAttentionResponse>;
 type OrdersExecutor = (
   args: ShopifyOrdersRequest,
   pluginConfig: unknown,
@@ -43,6 +62,8 @@ type DomainShopifyConfig = {
   storeDomain: string;
   adminApiVersion: string;
   adminApiToken: unknown;
+  timezone: string;
+  lowStockThreshold: number;
 };
 
 type ProductsQueryResponse = {
@@ -72,6 +93,13 @@ type OrderNode = {
     shopMoney?: { amount?: string; currencyCode?: string } | null;
   } | null;
   customer?: { firstName?: string | null } | null;
+  lineItems?: {
+    nodes?: Array<{
+      title?: string;
+      quantity?: number | null;
+      variantTitle?: string | null;
+    }>;
+  } | null;
 };
 
 type OrdersQueryResponse = {
@@ -115,6 +143,13 @@ query ShopifyAssistant_Orders($first: Int!, $query: String) {
       }
       customer {
         firstName
+      }
+      lineItems(first: 5) {
+        nodes {
+          title
+          quantity
+          variantTitle
+        }
       }
     }
   }
@@ -204,6 +239,18 @@ function parseDomainConfig(raw: unknown): DomainShopifyConfig {
         ? record.adminApiVersion.trim()
         : DEFAULT_ADMIN_API_VERSION,
     adminApiToken: record.adminApiToken,
+    timezone:
+      typeof (raw as { timezone?: unknown }).timezone === "string" && (raw as { timezone?: string }).timezone?.trim()
+        ? (raw as { timezone: string }).timezone.trim()
+        : "UTC",
+    lowStockThreshold:
+      typeof (raw as { alerts?: { lowStockThreshold?: unknown } }).alerts?.lowStockThreshold === "number" &&
+      Number.isFinite((raw as { alerts?: { lowStockThreshold?: number } }).alerts?.lowStockThreshold)
+        ? Math.max(
+            0,
+            Math.floor((raw as { alerts?: { lowStockThreshold?: number } }).alerts?.lowStockThreshold ?? 0),
+          )
+        : 5,
   };
 }
 
@@ -336,14 +383,87 @@ export async function executeProductsRequest(
   }
 }
 
-function buildOrdersQuery(status: ShopifyOrdersRequest["status"]): string | undefined {
+async function loadLatestSnapshots(storeDomain: string): Promise<SnapshotsContainer | null> {
+  const layout = await ensureStorageLayout(storeDomain.toLowerCase());
+  const snapshotLatestPath = path.join(layout.snapshotsDir, SNAPSHOT_LATEST_FILENAME);
+  const read = await readJsonFile<SnapshotsContainer | null>(snapshotLatestPath, null).catch(() => ({
+    value: null as SnapshotsContainer | null,
+    exists: false,
+  }));
+  return read.exists ? read.value : null;
+}
+
+export async function executeAttentionRequest(
+  args: ShopifyAttentionRequest,
+  pluginConfig: unknown,
+): Promise<ShopifyAttentionResponse> {
+  const config = parseDomainConfig(pluginConfig);
+  const snapshots = await loadLatestSnapshots(config.storeDomain);
+  const warnings: string[] = [];
+  const meta = (snapshots?.meta ?? null) as SnapshotMeta | null;
+  const openOrders = await fetchOpenOrdersForOperator(pluginConfig, { first: 25 }).catch((error) => {
+    warnings.push(`Open-order attention was unavailable: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
+  });
+
+  if (!snapshots) {
+    const fallbackAsOf = new Date().toISOString();
+    const parsed = parseShopifyAttentionResponse({
+      ok: false,
+      text: [
+        "Operator attention is unavailable until fresh store snapshots exist.",
+        "Run a sync and try again.",
+        `Data as of: ${fallbackAsOf}`,
+      ].join("\n"),
+      openingLine: "Operator attention is unavailable right now.",
+      recommendedActions: ["Run a sync to refresh the store data first."],
+      issues: [],
+      asOf: fallbackAsOf,
+      ...(warnings.length > 0 ? { warnings } : {}),
+    });
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    return parsed.value;
+  }
+
+  const report = buildOperatorAttentionReport({
+    dailyKpis: safeArray(snapshots.dailyKpis),
+    inventoryWatch: safeArray(snapshots.inventoryWatch),
+    openOrders,
+    lowStockThreshold: config.lowStockThreshold,
+    timezone: config.timezone,
+    meta,
+    warnings,
+    orderAgeHours: args.orderAgeHours,
+  });
+
+  const parsed = parseShopifyAttentionResponse({
+    ok: true,
+    text: renderOperatorAttentionText(report),
+    openingLine: report.openingLine,
+    recommendedActions: report.recommendedActions,
+    issues: report.issues,
+    asOf: meta?.asOf ?? new Date().toISOString(),
+    ...(report.warnings.length > 0 ? { warnings: report.warnings } : {}),
+  });
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
+  return parsed.value;
+}
+
+function buildOrdersQuery(status: ShopifyOrdersRequest["status"], query?: string): string | undefined {
+  const parts: string[] = [];
   if (status === "open") {
-    return "status:open";
+    parts.push("status:open");
+  } else if (status === "closed") {
+    parts.push("status:closed");
   }
-  if (status === "closed") {
-    return "status:closed";
+  if (typeof query === "string" && query.trim()) {
+    parts.push(query.trim());
   }
-  return undefined;
+  return parts.length > 0 ? parts.join(" ") : undefined;
 }
 
 function formatOrdersText(response: ShopifyOrdersResponse): string {
@@ -360,7 +480,11 @@ function formatOrdersText(response: ShopifyOrdersResponse): string {
       `${order.lineItemCount} item${order.lineItemCount == 1 ? "" : "s"}`,
       order.customerFirstName ? `customer ${order.customerFirstName}` : "customer unavailable",
     ];
-    return `${index + 1}. ${order.name} — ${bits.join(" — ")}`;
+    const baseLine = `${index + 1}. ${order.name} — ${bits.join(" — ")}`;
+    if (Array.isArray(order.lineItems) && order.lineItems.length > 0) {
+      return `${baseLine}\n   Items: ${order.lineItems.join(", ")}`;
+    }
+    return baseLine;
   });
 
   if (response.hasMore) {
@@ -385,7 +509,7 @@ export async function executeOrdersRequest(
   try {
     const response = await client.request<OrdersQueryResponse>(QUERY_ORDERS, {
       first: args.first ?? 10,
-      ...(buildOrdersQuery(args.status) ? { query: buildOrdersQuery(args.status) } : {}),
+      ...(buildOrdersQuery(args.status, args.query) ? { query: buildOrdersQuery(args.status, args.query) } : {}),
     });
 
     if (response.errors && response.errors.length > 0) {
@@ -408,6 +532,27 @@ export async function executeOrdersRequest(
         typeof node.subtotalLineItemsQuantity === "number" && Number.isFinite(node.subtotalLineItemsQuantity)
           ? Math.max(0, Math.floor(node.subtotalLineItemsQuantity))
           : 0,
+      ...(Array.isArray(node.lineItems?.nodes) && node.lineItems.nodes.length > 0
+        ? {
+            lineItems: node.lineItems.nodes
+              .map((lineItem) => {
+                const title =
+                  typeof lineItem?.title === "string" && lineItem.title.trim()
+                    ? lineItem.title.trim()
+                    : "(untitled item)";
+                const quantity =
+                  typeof lineItem?.quantity === "number" && Number.isFinite(lineItem.quantity)
+                    ? Math.max(0, Math.floor(lineItem.quantity))
+                    : 0;
+                const variantTitle =
+                  typeof lineItem?.variantTitle === "string" && lineItem.variantTitle.trim()
+                    ? lineItem.variantTitle.trim()
+                    : "";
+                return `${title}${variantTitle && variantTitle !== "Default Title" ? ` (${variantTitle})` : ""} x${quantity}`;
+              })
+              .slice(0, 5),
+          }
+        : {}),
     }));
 
     const parsedResponse = parseShopifyOrdersResponse({
@@ -436,6 +581,7 @@ export function createDomainShopifyServer(options: {
   loadPluginConfig: PluginConfigLoader;
   executeStatus: StatusExecutor;
   executeProducts: ProductsExecutor;
+  executeAttention: AttentionExecutor;
   executeOrders: OrdersExecutor;
 }) {
   return createServer(async (req, res) => {
@@ -448,6 +594,7 @@ export function createDomainShopifyServer(options: {
       if (
         req.method !== "POST" ||
         (req.url !== "/v1/shopify/status" &&
+          req.url !== "/v1/shopify/attention" &&
           req.url !== "/v1/shopify/products" &&
           req.url !== "/v1/shopify/orders")
       ) {
@@ -459,6 +606,8 @@ export function createDomainShopifyServer(options: {
       const parsed =
         req.url === "/v1/shopify/orders"
           ? parseShopifyOrdersRequest(body)
+          : req.url === "/v1/shopify/attention"
+          ? parseShopifyAttentionRequest(body)
           : req.url === "/v1/shopify/products"
           ? parseShopifyProductsRequest(body)
           : parseShopifyStatusRequest(body);
@@ -471,6 +620,8 @@ export function createDomainShopifyServer(options: {
       const response =
         req.url === "/v1/shopify/orders"
           ? await options.executeOrders(parsed.value, pluginConfig)
+          : req.url === "/v1/shopify/attention"
+          ? await options.executeAttention(parsed.value, pluginConfig)
           : req.url === "/v1/shopify/products"
           ? await options.executeProducts(parsed.value, pluginConfig)
           : await options.executeStatus(parsed.value, pluginConfig);
@@ -496,6 +647,7 @@ async function main() {
     loadPluginConfig: () => loadPluginConfigFromFile(configPath),
     executeStatus: executeStatusRequest,
     executeProducts: executeProductsRequest,
+    executeAttention: executeAttentionRequest,
     executeOrders: executeOrdersRequest,
   });
 

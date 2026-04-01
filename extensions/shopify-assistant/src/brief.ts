@@ -6,6 +6,11 @@ import type {
   SnapshotsContainer,
   TopProductSnapshot,
 } from "./snapshots.js";
+import {
+  buildOperatorAttentionReport,
+  fetchOpenOrdersForOperator,
+  renderOperatorAttentionText,
+} from "./operator.js";
 import { ensureStorageLayout, readJsonFile } from "./storage.js";
 import {
   addDaysIsoDate,
@@ -35,6 +40,7 @@ type DailyBriefDetails = {
   asOf?: string;
   stale?: boolean;
   warnings?: string[];
+  attentionIssueCount?: number;
   error?: string;
 };
 
@@ -97,6 +103,42 @@ function parseConfig(raw: unknown):
     refreshEveryHours,
     lowStockThreshold,
   };
+}
+
+export function buildDailyBriefText(params: {
+  storeDomain: string;
+  revenueLine: string;
+  ordersLine: string;
+  aovLine: string;
+  weekToDateRevenueText: string;
+  topProductsLines: string[];
+  attentionText: string;
+  asOfText: string;
+  warnings?: string[];
+}): string {
+  const warningBlock =
+    params.warnings && params.warnings.length > 0 ? ["", ...params.warnings.map((warning) => `Warning: ${warning}`)] : [];
+
+  return [
+    "Good morning!",
+    `Operator check-in for ${params.storeDomain}.`,
+    "",
+    params.attentionText,
+    "",
+    "Performance snapshot:",
+    `- Revenue: ${params.revenueLine}`,
+    `- Orders: ${params.ordersLine}`,
+    `- AOV: ${params.aovLine}`,
+    `- WTD revenue: ${params.weekToDateRevenueText}`,
+    "",
+    "Top products moving units:",
+    ...(params.topProductsLines.length > 0 ? params.topProductsLines.map((line) => `- ${line}`) : ["- (none)"]),
+    "",
+    `Snapshot freshness: ${params.asOfText}`,
+    ...warningBlock,
+    "",
+    "Reply with 'what needs attention?' if you want the live issue queue on demand.",
+  ].join("\n").trim();
 }
 
 export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolContext) {
@@ -186,27 +228,6 @@ export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolConte
       ? ["(none)"]
       : top3.map((p, i) => `${i + 1}. ${p.title} — ${formatInt(p.unitsSold ?? 0)} units`);
 
-  const lowStock = inventoryWatch
-    .filter((v) => typeof v?.onHand === "number" && Number.isFinite(v.onHand) && v.onHand <= parsed.lowStockThreshold)
-    .sort((a, b) => {
-      const byQty = (a.onHand ?? 0) - (b.onHand ?? 0);
-      if (byQty !== 0) return byQty;
-      return `${a.productTitle ?? ""} / ${a.variantTitle ?? ""}`.localeCompare(
-        `${b.productTitle ?? ""} / ${b.variantTitle ?? ""}`
-      );
-    })
-    .slice(0, 5);
-
-  const lowStockLines =
-    lowStock.length === 0
-      ? ["(none)"]
-      : lowStock.map((v) => {
-          const product = (v.productTitle || "(unknown)").trim();
-          const variant = (v.variantTitle || "").trim();
-          const name = variant && variant !== "Default Title" ? `${product} — ${variant}` : product;
-          return `- ${name}: ${formatInt(v.onHand ?? 0)}`;
-        });
-
   const stale = isMetaStale(meta, parsed.refreshEveryHours, nowMs);
   const warnings: string[] = [];
   if (stale) warnings.push(`Snapshots look stale (expected refresh every ~${parsed.refreshEveryHours}h)`);
@@ -216,30 +237,36 @@ export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolConte
   }
 
   const asOfText = formatAsOf(meta, parsed.timezone);
-  const warningBlock = warnings.length > 0 ? ["", `WARNING: ${warnings.join("; ")}`].join("\n") : "";
   const weekToDateRevenue = dailyKpis
     .filter((entry) => typeof entry?.date === "string" && entry.date >= addDaysIsoDate(yesterdayKey, -6) && entry.date <= yesterdayKey)
     .reduce((sum, entry) => sum + (Number.isFinite(entry.revenueAmount) ? entry.revenueAmount : 0), 0);
+  const openOrders = await fetchOpenOrdersForOperator(context?.pluginConfig, { first: 25 }).catch((error) => {
+    warnings.push(`Open-order attention was unavailable: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
+  });
 
-  const text = [
-    "Good morning! ☀️",
-    `Here's your overnight summary for ${parsed.storeDomain}.`,
-    "",
-    `Revenue: ${revenueLine}`,
-    `Orders: ${ordersLine}`,
-    `AOV: ${aovLine}`,
-    `WTD revenue: ${formatMoney(weekToDateRevenue, currency)}`,
-    "",
-    "Top products moving units:",
-    ...topProductsLines.map((line) => `- ${line.replace(/^\d+\.\s*/, "")}`),
-    "",
-    `Low stock to watch (<= ${formatInt(parsed.lowStockThreshold)}):`,
-    ...lowStockLines,
-    "",
-    `Data as of: ${asOfText}`,
-    "",
-    "Anything you want to dig into?",
-  ].join("\n");
+  const attentionReport = buildOperatorAttentionReport({
+    dailyKpis,
+    inventoryWatch,
+    openOrders,
+    lowStockThreshold: parsed.lowStockThreshold,
+    timezone: parsed.timezone,
+    meta,
+    warnings,
+    now,
+  });
+
+  const text = buildDailyBriefText({
+    storeDomain: parsed.storeDomain,
+    revenueLine,
+    ordersLine,
+    aovLine,
+    weekToDateRevenueText: formatMoney(weekToDateRevenue, currency),
+    topProductsLines: topProductsLines.map((line) => line.replace(/^\d+\.\s*/, "")),
+    attentionText: renderOperatorAttentionText(attentionReport),
+    asOfText,
+    warnings: [],
+  });
 
   const details: DailyBriefDetails = {
     ok: true,
@@ -250,10 +277,11 @@ export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolConte
     asOf: meta?.asOf,
     stale,
     warnings: warnings.length > 0 ? warnings : undefined,
+    attentionIssueCount: attentionReport.issues.length,
   };
 
   return {
-    content: [{ type: "text" as const, text: `${text}${warningBlock}`.trim() }],
+    content: [{ type: "text" as const, text }],
     details,
   };
 }

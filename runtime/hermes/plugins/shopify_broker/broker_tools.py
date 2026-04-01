@@ -142,6 +142,22 @@ def render_status_result(response: dict[str, Any]) -> str:
     raise RuntimeError("Unexpected store status decision from policy service.")
 
 
+def render_attention_result(response: dict[str, Any]) -> str:
+    decision = response.get("decision")
+    if decision == "allow":
+        result = response.get("result")
+        if isinstance(result, dict):
+            text = result.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        raise RuntimeError("Attention response was incomplete.")
+    if decision == "deny":
+        return _graceful_block_message("I can't check the operator attention queue right now.", response.get("message"))
+    if decision == "pending":
+        return "Operator attention is queued right now. Try again in a moment."
+    raise RuntimeError("Unexpected attention decision from policy service.")
+
+
 def render_products_result(response: dict[str, Any]) -> str:
     decision = response.get("decision")
     if decision == "allow":
@@ -200,6 +216,25 @@ async def shopify_status_handler(args: dict[str, Any], **kwargs: Any) -> str:
     return render_status_result(response)
 
 
+async def shopify_attention_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    try:
+        response = execute_policy_operation(
+            "shopify.attention",
+            input_payload={
+                **(
+                    {"orderAgeHours": args.get("order_age_hours")}
+                    if isinstance(args.get("order_age_hours"), int)
+                    else {}
+                ),
+            },
+            task_id=kwargs.get("task_id"),
+            honcho_session_key=kwargs.get("honcho_session_key"),
+        )
+        return render_attention_result(response)
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't fetch the operator attention queue right now.", error)
+
+
 async def shopify_products_handler(args: dict[str, Any], **kwargs: Any) -> str:
     try:
         response = execute_policy_operation(
@@ -218,12 +253,14 @@ async def shopify_products_handler(args: dict[str, Any], **kwargs: Any) -> str:
 
 async def shopify_orders_handler(args: dict[str, Any], **kwargs: Any) -> str:
     status = args.get("status")
+    query = args.get("query")
     try:
         response = execute_policy_operation(
             "shopify.orders",
             input_payload={
                 "first": args.get("limit", 10),
                 **({"status": status} if status in {"open", "closed", "any"} else {}),
+                **({"query": query} if isinstance(query, str) and query.strip() else {}),
             },
             task_id=kwargs.get("task_id"),
             honcho_session_key=kwargs.get("honcho_session_key"),
@@ -245,6 +282,35 @@ async def shopify_sync_handler(args: dict[str, Any], **kwargs: Any) -> str:
 
 
 def register_tools(ctx) -> None:
+    ctx.register_tool(
+        name="shopify_attention",
+        toolset="shopify",
+        schema={
+            "name": "shopify_attention",
+            "description": (
+                "Fetch the brokered operator attention queue for the owner's store. "
+                "Use this when the owner asks what needs attention, what they should do first, "
+                "or asks for an operator-style triage summary."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "order_age_hours": {
+                        "type": "integer",
+                        "description": "Optional threshold for aging open orders. Defaults to 48 hours.",
+                        "minimum": 1,
+                        "maximum": 168,
+                    },
+                },
+                "additionalProperties": False,
+            },
+        },
+        handler=shopify_attention_handler,
+        requires_env=["POLICY_BROKER_URL"],
+        is_async=True,
+        description="Fetch the brokered Shopify operator attention queue.",
+        emoji="alert",
+    )
     ctx.register_tool(
         name="shopify_status",
         toolset="shopify",
@@ -328,7 +394,7 @@ def register_tools(ctx) -> None:
             "name": "shopify_orders",
             "description": (
                 "List the owner's recent Shopify orders using the brokered local domain service. "
-                "Use this when the owner asks for recent orders or open orders."
+                "Use this when the owner asks for recent orders, open orders, or asks about a specific order by name."
             ),
             "parameters": {
                 "type": "object",
@@ -343,6 +409,10 @@ def register_tools(ctx) -> None:
                         "description": "How many orders to list. Defaults to 10 and should stay small for chat readability.",
                         "minimum": 1,
                         "maximum": 25,
+                    },
+                    "query": {
+                        "type": "string",
+                        "description": "Optional Shopify order search string, such as name:#1001.",
                     },
                 },
                 "additionalProperties": False,

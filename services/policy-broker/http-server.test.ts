@@ -172,6 +172,81 @@ describe("policy broker HTTP server", () => {
     });
   });
 
+  it("allows shopify.attention and returns the rendered issue queue", async () => {
+    const config: PolicyBrokerConfig = {
+      auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
+      operations: {
+        "shopify.attention": {
+          decision: "allow",
+          reason: "Allow owner operator attention reads",
+          allowedChannels: ["telegram"],
+          allowedSubjects: ["owner"],
+        },
+      },
+    };
+
+    const server = createPolicyBrokerServer({
+      loadConfig: async () => config,
+      executeRequest: async () => ({
+        decision: "allow",
+        reason: "Allow owner operator attention reads",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          ok: true,
+          text: "Store needs attention today.\n\nAttention Now:\n- [Critical] 2 open orders are aging past 48h.",
+          openingLine: "Store needs attention today.",
+          recommendedActions: ["Review fulfillment on #1001 and #1002 first."],
+          issues: [
+            {
+              kind: "unfulfilled_order_aging",
+              severity: "critical",
+              title: "2 open orders are aging past 48h.",
+              evidence: "Oldest open orders: #1001 (3d old), #1002 (2d old).",
+              recommendation: "Review fulfillment on #1001 and #1002 first.",
+            },
+          ],
+          asOf: "2026-04-01T00:00:00.000Z",
+        },
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/policy/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "shopify.attention",
+        actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
+        input: { orderAgeHours: 48 },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      decision: "allow",
+      operation: "shopify.attention",
+      message: "Allow owner operator attention reads",
+      result: {
+        ok: true,
+        text: "Store needs attention today.\n\nAttention Now:\n- [Critical] 2 open orders are aging past 48h.",
+        openingLine: "Store needs attention today.",
+        recommendedActions: ["Review fulfillment on #1001 and #1002 first."],
+        issues: [
+          {
+            kind: "unfulfilled_order_aging",
+            severity: "critical",
+            title: "2 open orders are aging past 48h.",
+            evidence: "Oldest open orders: #1001 (3d old), #1002 (2d old).",
+            recommendation: "Review fulfillment on #1001 and #1002 first.",
+          },
+        ],
+        asOf: "2026-04-01T00:00:00.000Z",
+      },
+    });
+  });
+
   it("allows shopify.orders and returns the rendered text", async () => {
     const config: PolicyBrokerConfig = {
       auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
@@ -203,6 +278,7 @@ describe("policy broker HTTP server", () => {
               customerFirstName: "Ava",
               fulfillmentStatus: "UNFULFILLED",
               lineItemCount: 2,
+              lineItems: ["Green Hoodie (Small) x1", "Daily Greens x1"],
             },
           ],
           hasMore: false,
@@ -219,7 +295,7 @@ describe("policy broker HTTP server", () => {
       body: JSON.stringify({
         operation: "shopify.orders",
         actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
-        input: { first: 5, status: "open" },
+        input: { first: 5, status: "open", query: "name:#1001" },
       }),
     });
 
@@ -239,6 +315,7 @@ describe("policy broker HTTP server", () => {
             customerFirstName: "Ava",
             fulfillmentStatus: "UNFULFILLED",
             lineItemCount: 2,
+            lineItems: ["Green Hoodie (Small) x1", "Daily Greens x1"],
           },
         ],
         hasMore: false,
