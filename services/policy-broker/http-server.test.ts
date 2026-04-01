@@ -172,6 +172,81 @@ describe("policy broker HTTP server", () => {
     });
   });
 
+  it("allows shopify.inventory and returns the rendered text", async () => {
+    const config: PolicyBrokerConfig = {
+      auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
+      operations: {
+        "shopify.inventory": {
+          decision: "allow",
+          reason: "Allow owner inventory reads",
+          allowedChannels: ["telegram"],
+          allowedSubjects: ["owner"],
+        },
+      },
+    };
+
+    const server = createPolicyBrokerServer({
+      loadConfig: async () => config,
+      executeRequest: async () => ({
+        decision: "allow",
+        reason: "Allow owner inventory reads",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          ok: true,
+          text: "Inventory watch as of 2026-04-01T00:00:00.000Z\n\n1. Green Hoodie — Small — Low stock — 3 on hand",
+          items: [
+            {
+              productTitle: "Green Hoodie",
+              variantTitle: "Small",
+              onHand: 3,
+              state: "low_stock",
+              updatedAt: "2026-04-01T00:00:00.000Z",
+            },
+          ],
+          hasMore: false,
+          asOf: "2026-04-01T00:00:00.000Z",
+          mode: "watch",
+        },
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/policy/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "shopify.inventory",
+        actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
+        input: { first: 5, query: "title:hoodie" },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      decision: "allow",
+      operation: "shopify.inventory",
+      message: "Allow owner inventory reads",
+      result: {
+        ok: true,
+        text: "Inventory watch as of 2026-04-01T00:00:00.000Z\n\n1. Green Hoodie — Small — Low stock — 3 on hand",
+        items: [
+          {
+            productTitle: "Green Hoodie",
+            variantTitle: "Small",
+            onHand: 3,
+            state: "low_stock",
+            updatedAt: "2026-04-01T00:00:00.000Z",
+          },
+        ],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+        mode: "watch",
+      },
+    });
+  });
+
   it("allows shopify.attention and returns the rendered issue queue", async () => {
     const config: PolicyBrokerConfig = {
       auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),

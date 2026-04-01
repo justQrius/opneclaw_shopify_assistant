@@ -143,6 +143,12 @@ OPENCLAW_STATE_DIR=/home/hermes/.shopify-assistant-state
                 allowedChannels = @("telegram")
                 allowedSubjects = $allowedSubjects
             }
+            "shopify.inventory" = [ordered]@{
+                decision = "allow"
+                reason = "Allow owner read-only Shopify inventory reads"
+                allowedChannels = @("telegram")
+                allowedSubjects = $allowedSubjects
+            }
             "shopify.orders" = [ordered]@{
                 decision = "allow"
                 reason = "Allow owner read-only Shopify order reads"

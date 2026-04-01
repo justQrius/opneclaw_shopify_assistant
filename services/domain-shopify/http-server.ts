@@ -21,6 +21,12 @@ import {
   type ShopifyAttentionResponse,
 } from "../../shared/contracts/shopify-attention.js";
 import {
+  parseShopifyInventoryRequest,
+  parseShopifyInventoryResponse,
+  type ShopifyInventoryRequest,
+  type ShopifyInventoryResponse,
+} from "../../shared/contracts/shopify-inventory.js";
+import {
   parseShopifyOrdersRequest,
   parseShopifyOrdersResponse,
   type ShopifyOrdersRequest,
@@ -57,6 +63,10 @@ type OrdersExecutor = (
   args: ShopifyOrdersRequest,
   pluginConfig: unknown,
 ) => Promise<ShopifyOrdersResponse>;
+type InventoryExecutor = (
+  args: ShopifyInventoryRequest,
+  pluginConfig: unknown,
+) => Promise<ShopifyInventoryResponse>;
 
 type DomainShopifyConfig = {
   storeDomain: string;
@@ -109,6 +119,22 @@ type OrdersQueryResponse = {
   };
 };
 
+type InventoryQueryResponse = {
+  products?: {
+    pageInfo?: { hasNextPage?: boolean };
+    nodes?: Array<{
+      title?: string;
+      updatedAt?: string;
+      variants?: {
+        nodes?: Array<{
+          title?: string | null;
+          inventoryQuantity?: number | null;
+        }>;
+      } | null;
+    }>;
+  };
+};
+
 const QUERY_PRODUCTS = `
 query ShopifyAssistant_Products($first: Int!, $query: String) {
   products(first: $first, query: $query, sortKey: UPDATED_AT, reverse: true) {
@@ -149,6 +175,24 @@ query ShopifyAssistant_Orders($first: Int!, $query: String) {
           title
           quantity
           variantTitle
+        }
+      }
+    }
+  }
+}
+`;
+
+const QUERY_INVENTORY = `
+query ShopifyAssistant_Inventory($first: Int!, $query: String) {
+  products(first: $first, query: $query, sortKey: UPDATED_AT, reverse: true) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      title
+      updatedAt
+      variants(first: 25) {
+        nodes {
+          title
+          inventoryQuantity
         }
       }
     }
@@ -494,6 +538,48 @@ function formatOrdersText(response: ShopifyOrdersResponse): string {
   return [header, "", ...lines].join("\n");
 }
 
+function classifyInventoryState(onHand: number, lowStockThreshold: number): "out_of_stock" | "low_stock" | "in_stock" {
+  if (onHand <= 0) {
+    return "out_of_stock";
+  }
+  if (onHand <= lowStockThreshold) {
+    return "low_stock";
+  }
+  return "in_stock";
+}
+
+function formatInventoryStateLabel(state: ShopifyInventoryResponse["items"][number]["state"]): string {
+  if (state === "out_of_stock") {
+    return "Out of stock";
+  }
+  if (state === "low_stock") {
+    return "Low stock";
+  }
+  return "In stock";
+}
+
+function formatInventoryText(response: ShopifyInventoryResponse): string {
+  const modeLabel = response.mode === "query" ? "Inventory lookup" : "Inventory watch";
+  const header = `${modeLabel} as of ${response.asOf}`;
+  if (response.items.length === 0) {
+    return `${header}\n\nNo inventory matches found.`;
+  }
+
+  const lines = response.items.map((item, index) => {
+    const variantLabel =
+      typeof item.variantTitle === "string" && item.variantTitle.trim() && item.variantTitle.trim() !== "Default Title"
+        ? ` — ${item.variantTitle.trim()}`
+        : "";
+    return `${index + 1}. ${item.productTitle}${variantLabel} — ${formatInventoryStateLabel(item.state)} — ${item.onHand} on hand`;
+  });
+
+  if (response.hasMore) {
+    lines.push("More inventory matches are available. Narrow the query to refine the list.");
+  }
+
+  return [header, "", ...lines].join("\n");
+}
+
 export async function executeOrdersRequest(
   args: ShopifyOrdersRequest,
   pluginConfig: unknown,
@@ -577,12 +663,125 @@ export async function executeOrdersRequest(
   }
 }
 
+export async function executeInventoryRequest(
+  args: ShopifyInventoryRequest,
+  pluginConfig: unknown,
+): Promise<ShopifyInventoryResponse> {
+  const config = parseDomainConfig(pluginConfig);
+
+  if (!args.query) {
+    const snapshots = await loadLatestSnapshots(config.storeDomain);
+    const inventoryWatch = safeArray(snapshots?.inventoryWatch)
+      .filter((entry) => typeof entry?.onHand === "number" && Number.isFinite(entry.onHand))
+      .sort((a, b) => {
+        const byQty = a.onHand - b.onHand;
+        if (byQty !== 0) return byQty;
+        return `${a.productTitle} ${a.variantTitle}`.localeCompare(`${b.productTitle} ${b.variantTitle}`);
+      });
+
+    const first = args.first ?? 10;
+    const items = inventoryWatch.slice(0, first).map((entry) => ({
+      productTitle: entry.productTitle,
+      ...(entry.variantTitle && entry.variantTitle.trim() && entry.variantTitle.trim() !== "Default Title"
+        ? { variantTitle: entry.variantTitle.trim() }
+        : {}),
+      onHand: entry.onHand,
+      state: classifyInventoryState(entry.onHand, config.lowStockThreshold),
+      updatedAt: entry.updatedAt,
+    }));
+
+    const parsedResponse = parseShopifyInventoryResponse({
+      ok: true,
+      text: "",
+      items,
+      hasMore: inventoryWatch.length > first,
+      asOf: snapshots?.meta?.asOf ?? new Date().toISOString(),
+      mode: "watch",
+    });
+    if (!parsedResponse.ok) {
+      throw new Error(parsedResponse.error);
+    }
+
+    return {
+      ...parsedResponse.value,
+      text: formatInventoryText(parsedResponse.value),
+    };
+  }
+
+  const { value: token } = await resolveSecretRef(config.adminApiToken as never);
+  const client = createShopifyClient({
+    storeDomain: config.storeDomain,
+    adminApiVersion: config.adminApiVersion,
+    token,
+  });
+
+  try {
+    const response = await client.request<InventoryQueryResponse>(QUERY_INVENTORY, {
+      first: args.first ?? 10,
+      query: args.query,
+    });
+
+    if (response.errors && response.errors.length > 0) {
+      throw new ShopifyClientError(`GraphQL errors: ${response.errors.map((entry) => entry.message).join(", ")}`);
+    }
+
+    const items = (response.data?.products?.nodes ?? [])
+      .flatMap((product) =>
+        (product.variants?.nodes ?? []).map((variant) => {
+          const onHand =
+            typeof variant.inventoryQuantity === "number" && Number.isFinite(variant.inventoryQuantity)
+              ? Math.floor(variant.inventoryQuantity)
+              : 0;
+          return {
+            productTitle:
+              typeof product.title === "string" && product.title.trim() ? product.title.trim() : "(untitled product)",
+            ...(typeof variant.title === "string" &&
+            variant.title.trim() &&
+            variant.title.trim() !== "Default Title"
+              ? { variantTitle: variant.title.trim() }
+              : {}),
+            onHand,
+            state: classifyInventoryState(onHand, config.lowStockThreshold),
+            updatedAt:
+              typeof product.updatedAt === "string" && product.updatedAt.trim()
+                ? product.updatedAt.trim()
+                : new Date().toISOString(),
+          };
+        }),
+      )
+      .sort((a, b) => a.onHand - b.onHand)
+      .slice(0, args.first ?? 10);
+
+    const parsedResponse = parseShopifyInventoryResponse({
+      ok: true,
+      text: "",
+      items,
+      hasMore: response.data?.products?.pageInfo?.hasNextPage === true,
+      asOf: new Date().toISOString(),
+      mode: "query",
+    });
+    if (!parsedResponse.ok) {
+      throw new Error(parsedResponse.error);
+    }
+
+    return {
+      ...parsedResponse.value,
+      text: formatInventoryText(parsedResponse.value),
+    };
+  } catch (error) {
+    throw new Error(toSafeErrorMessage(error));
+  } finally {
+    await client.close().catch(() => undefined);
+  }
+}
+
 export function createDomainShopifyServer(options: {
   loadPluginConfig: PluginConfigLoader;
   executeStatus: StatusExecutor;
   executeProducts: ProductsExecutor;
   executeAttention: AttentionExecutor;
   executeOrders: OrdersExecutor;
+  executeInventory: InventoryExecutor;
 }) {
   return createServer(async (req, res) => {
     try {
@@ -596,7 +795,8 @@ export function createDomainShopifyServer(options: {
         (req.url !== "/v1/shopify/status" &&
           req.url !== "/v1/shopify/attention" &&
           req.url !== "/v1/shopify/products" &&
-          req.url !== "/v1/shopify/orders")
+          req.url !== "/v1/shopify/orders" &&
+          req.url !== "/v1/shopify/inventory")
       ) {
         writeJson(res, 404, { ok: false, error: "Not found" });
         return;
@@ -604,7 +804,9 @@ export function createDomainShopifyServer(options: {
 
       const body = await readJsonBody(req);
       const parsed =
-        req.url === "/v1/shopify/orders"
+        req.url === "/v1/shopify/inventory"
+          ? parseShopifyInventoryRequest(body)
+          : req.url === "/v1/shopify/orders"
           ? parseShopifyOrdersRequest(body)
           : req.url === "/v1/shopify/attention"
           ? parseShopifyAttentionRequest(body)
@@ -618,7 +820,9 @@ export function createDomainShopifyServer(options: {
 
       const pluginConfig = await options.loadPluginConfig();
       const response =
-        req.url === "/v1/shopify/orders"
+        req.url === "/v1/shopify/inventory"
+          ? await options.executeInventory(parsed.value, pluginConfig)
+          : req.url === "/v1/shopify/orders"
           ? await options.executeOrders(parsed.value, pluginConfig)
           : req.url === "/v1/shopify/attention"
           ? await options.executeAttention(parsed.value, pluginConfig)
@@ -649,6 +853,7 @@ async function main() {
     executeProducts: executeProductsRequest,
     executeAttention: executeAttentionRequest,
     executeOrders: executeOrdersRequest,
+    executeInventory: executeInventoryRequest,
   });
 
   server.listen(bindPort, host, () => {

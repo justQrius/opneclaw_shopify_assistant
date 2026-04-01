@@ -110,6 +110,18 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         )
         self.assertIn("Green Hoodie", result)
 
+    def test_render_inventory_result_returns_text_for_allow(self):
+        result = broker_tools.render_inventory_result(
+            {
+                "decision": "allow",
+                "message": "ok",
+                "result": {
+                    "text": "Inventory watch as of 2026-04-01T00:00:00.000Z\n\n1. Green Hoodie — Small — Low stock — 3 on hand"
+                },
+            }
+        )
+        self.assertIn("Low stock", result)
+
     def test_render_orders_result_returns_text_for_allow(self):
         result = broker_tools.render_orders_result(
             {
@@ -151,6 +163,12 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         )
         self.assertIn("I can't list products right now.", result)
 
+    def test_render_inventory_result_denies_gracefully(self):
+        result = broker_tools.render_inventory_result(
+            {"decision": "deny", "message": "Owner inventory reads are blocked"}
+        )
+        self.assertIn("I can't check inventory right now.", result)
+
     def test_render_orders_result_denies_gracefully(self):
         result = broker_tools.render_orders_result(
             {"decision": "deny", "message": "Owner order reads are blocked"}
@@ -174,6 +192,15 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         ):
             result = asyncio.run(broker_tools.shopify_attention_handler({}, task_id="task-1"))
         self.assertIn("I couldn't fetch the operator attention queue right now.", result)
+
+    def test_shopify_inventory_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "execute_policy_operation",
+            side_effect=RuntimeError("Local policy service is unavailable right now."),
+        ):
+            result = asyncio.run(broker_tools.shopify_inventory_handler({}, task_id="task-1"))
+        self.assertIn("I couldn't fetch inventory right now.", result)
 
     def test_shopify_orders_handler_returns_graceful_runtime_message(self):
         with patch.object(
@@ -210,6 +237,35 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
             {"first": 3, "status": "open", "query": "name:#1001"},
         )
         self.assertIn("#1001", result)
+
+    def test_shopify_inventory_handler_forwards_query_filter(self):
+        captured = {}
+
+        def fake_execute(operation, **kwargs):
+            captured["operation"] = operation
+            captured["input_payload"] = kwargs.get("input_payload")
+            return {
+                "decision": "allow",
+                "message": "ok",
+                "result": {
+                    "text": "Inventory watch as of 2026-04-01T00:00:00.000Z\n\n1. Green Hoodie — Small — Low stock — 3 on hand"
+                },
+            }
+
+        with patch.object(broker_tools, "execute_policy_operation", side_effect=fake_execute):
+            result = asyncio.run(
+                broker_tools.shopify_inventory_handler(
+                    {"query": "title:hoodie", "limit": 4},
+                    task_id="task-1",
+                )
+            )
+
+        self.assertEqual(captured["operation"], "shopify.inventory")
+        self.assertEqual(
+            captured["input_payload"],
+            {"first": 4, "query": "title:hoodie"},
+        )
+        self.assertIn("Green Hoodie", result)
 
     def test_render_sync_result_denies_gracefully(self):
         result = broker_tools.render_sync_result(

@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import {
   parsePolicyBrokerShopifyAttentionInput,
   parsePolicyBrokerShopifyAttentionResult,
+  parsePolicyBrokerShopifyInventoryInput,
+  parsePolicyBrokerShopifyInventoryResult,
   parsePolicyBrokerShopifyOrdersInput,
   parsePolicyBrokerShopifyOrdersResult,
   parsePolicyBrokerShopifyProductsInput,
@@ -274,6 +276,39 @@ async function callShopifyProducts(domainServiceBaseUrl: string, input: unknown)
   };
 }
 
+async function callShopifyInventory(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
+  const parsedInput = parsePolicyBrokerShopifyInventoryInput(input);
+  if (!parsedInput.ok) {
+    return {
+      decision: "deny",
+      reason: parsedInput.error,
+      forwarded: false,
+    };
+  }
+
+  const response = await fetch(`${domainServiceBaseUrl}/v1/shopify/inventory`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parsedInput.value),
+  });
+
+  const json = await response.json();
+  const parsedResult = parsePolicyBrokerShopifyInventoryResult(json);
+  if (!parsedResult.ok) {
+    throw new Error(`Domain service returned invalid shopify.inventory result: ${parsedResult.error}`);
+  }
+
+  return {
+    decision: "allow",
+    reason: "Allowed by initial owner read-only inventory policy",
+    forwarded: true,
+    result: parsedResult.value,
+    resultOk: parsedResult.value.ok,
+  };
+}
+
 async function callShopifyOrders(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
   const parsedInput = parsePolicyBrokerShopifyOrdersInput(input);
   if (!parsedInput.ok) {
@@ -376,6 +411,9 @@ export async function executePolicyRequest(
   }
   if (request.operation === "shopify.products") {
     return callShopifyProducts(domainServiceBaseUrl, request.input);
+  }
+  if (request.operation === "shopify.inventory") {
+    return callShopifyInventory(domainServiceBaseUrl, request.input);
   }
   if (request.operation === "shopify.orders") {
     return callShopifyOrders(domainServiceBaseUrl, request.input);

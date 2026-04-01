@@ -5,6 +5,12 @@ import {
   type ShopifyAttentionResponse,
 } from "./shopify-attention.js";
 import {
+  parseShopifyInventoryRequest,
+  parseShopifyInventoryResponse,
+  type ShopifyInventoryRequest,
+  type ShopifyInventoryResponse,
+} from "./shopify-inventory.js";
+import {
   parseShopifyOrdersRequest,
   parseShopifyOrdersResponse,
   type ShopifyOrdersRequest,
@@ -156,6 +162,18 @@ export function parsePolicyBrokerShopifyProductsResult(
   raw: unknown,
 ): ParseSuccess<ShopifyProductsResponse> | ParseFailure {
   return parseShopifyProductsResponse(raw);
+}
+
+export function parsePolicyBrokerShopifyInventoryInput(
+  raw: unknown,
+): ParseSuccess<ShopifyInventoryRequest> | ParseFailure {
+  return parseShopifyInventoryRequest(raw);
+}
+
+export function parsePolicyBrokerShopifyInventoryResult(
+  raw: unknown,
+): ParseSuccess<ShopifyInventoryResponse> | ParseFailure {
+  return parseShopifyInventoryResponse(raw);
 }
 
 export function parsePolicyBrokerShopifyOrdersInput(raw: unknown): ParseSuccess<ShopifyOrdersRequest> | ParseFailure {

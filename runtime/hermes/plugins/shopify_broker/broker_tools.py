@@ -174,6 +174,22 @@ def render_products_result(response: dict[str, Any]) -> str:
     raise RuntimeError("Unexpected products decision from policy service.")
 
 
+def render_inventory_result(response: dict[str, Any]) -> str:
+    decision = response.get("decision")
+    if decision == "allow":
+        result = response.get("result")
+        if isinstance(result, dict):
+            text = result.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        raise RuntimeError("Inventory response was incomplete.")
+    if decision == "deny":
+        return _graceful_block_message("I can't check inventory right now.", response.get("message"))
+    if decision == "pending":
+        return "Inventory is queued right now. Try again in a moment."
+    raise RuntimeError("Unexpected inventory decision from policy service.")
+
+
 def render_orders_result(response: dict[str, Any]) -> str:
     decision = response.get("decision")
     if decision == "allow":
@@ -249,6 +265,22 @@ async def shopify_products_handler(args: dict[str, Any], **kwargs: Any) -> str:
         return render_products_result(response)
     except RuntimeError as error:
         return _graceful_runtime_message("I couldn't fetch products right now.", error)
+
+
+async def shopify_inventory_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    try:
+        response = execute_policy_operation(
+            "shopify.inventory",
+            input_payload={
+                "first": args.get("limit", 10),
+                **({"query": args.get("query")} if isinstance(args.get("query"), str) and args.get("query").strip() else {}),
+            },
+            task_id=kwargs.get("task_id"),
+            honcho_session_key=kwargs.get("honcho_session_key"),
+        )
+        return render_inventory_result(response)
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't fetch inventory right now.", error)
 
 
 async def shopify_orders_handler(args: dict[str, Any], **kwargs: Any) -> str:
@@ -386,6 +418,38 @@ def register_tools(ctx) -> None:
         is_async=True,
         description="List brokered Shopify products for the owner.",
         emoji="package",
+    )
+    ctx.register_tool(
+        name="shopify_inventory",
+        toolset="shopify",
+        schema={
+            "name": "shopify_inventory",
+            "description": (
+                "Inspect the owner's Shopify inventory watch or look up inventory for a specific product query. "
+                "Use this when the owner asks about stock risk, inventory levels, or drills into a low-stock issue."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Optional Shopify product search string, such as title:hoodie.",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "How many inventory rows to list. Defaults to 10 and should stay small for chat readability.",
+                        "minimum": 1,
+                        "maximum": 25,
+                    },
+                },
+                "additionalProperties": False,
+            },
+        },
+        handler=shopify_inventory_handler,
+        requires_env=["POLICY_BROKER_URL"],
+        is_async=True,
+        description="Inspect brokered Shopify inventory watch and product stock.",
+        emoji="boxes",
     )
     ctx.register_tool(
         name="shopify_orders",

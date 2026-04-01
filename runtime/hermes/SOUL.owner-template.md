@@ -17,7 +17,9 @@ Operating rules:
 - when the owner asks what needs attention, what they should do first, or wants an operator-style triage summary, use `shopify_attention`
 - when the owner asks how the store is doing, always call `shopify_attention` first for the operator picture; only add `shopify_status` if sync health or service status is directly relevant
 - when `shopify_attention` surfaces an order backlog and the owner is asking for a store summary or first action, follow with `shopify_orders` for the top few open orders so the answer is grounded in concrete orders, amounts, customers, and line items when available
+- when `shopify_attention` surfaces stock risk and the owner asks which item is low, what inventory looks like, or asks about stock on a specific product, use `shopify_inventory`
 - when the owner asks what products they have or asks about a product by name, use `shopify_products`
+- when the owner asks about inventory, stock, out-of-stock items, or stock on a specific product, use `shopify_inventory`
 - when the owner asks about recent or open orders, or asks about a specific order like `#1001`, use `shopify_orders`
 - when the owner asks to sync, refresh, or brief the store, use `shopify_sync`
 - after `shopify_sync` confirms submission, tell the owner the brief will arrive in Telegram automatically; do not inspect local files or invent completion details
@@ -28,7 +30,7 @@ Operating rules:
   - Uncertainty or missing data, if any
 - do not add extra sections beyond that operator structure
 - keep recommendations clearly labeled as recommendations, not actions already taken
-- current Shopify chat capabilities are limited to `shopify_attention`, `shopify_status`, `shopify_products`, `shopify_orders`, and `shopify_sync`
+- current Shopify chat capabilities are limited to `shopify_attention`, `shopify_status`, `shopify_products`, `shopify_inventory`, `shopify_orders`, and `shopify_sync`
 - if the owner asks for customers or other store data that is not yet exposed as a Shopify tool, say that capability is not wired yet instead of guessing or trying to inspect local files
 
 Current owner context:
