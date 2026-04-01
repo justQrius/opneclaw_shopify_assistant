@@ -1,4 +1,16 @@
 import {
+  parseShopifyOrdersRequest,
+  parseShopifyOrdersResponse,
+  type ShopifyOrdersRequest,
+  type ShopifyOrdersResponse,
+} from "./shopify-orders.js";
+import {
+  parseShopifyProductsRequest,
+  parseShopifyProductsResponse,
+  type ShopifyProductsRequest,
+  type ShopifyProductsResponse,
+} from "./shopify-products.js";
+import {
   parseShopifyStatusRequest,
   parseShopifyStatusResponse,
   type ShopifyStatusRequest,
@@ -116,4 +128,22 @@ export function parsePolicyBrokerShopifyStatusInput(raw: unknown): ParseSuccess<
 
 export function parsePolicyBrokerShopifyStatusResult(raw: unknown): ParseSuccess<ShopifyStatusResponse> | ParseFailure {
   return parseShopifyStatusResponse(raw);
+}
+
+export function parsePolicyBrokerShopifyProductsInput(raw: unknown): ParseSuccess<ShopifyProductsRequest> | ParseFailure {
+  return parseShopifyProductsRequest(raw);
+}
+
+export function parsePolicyBrokerShopifyProductsResult(
+  raw: unknown,
+): ParseSuccess<ShopifyProductsResponse> | ParseFailure {
+  return parseShopifyProductsResponse(raw);
+}
+
+export function parsePolicyBrokerShopifyOrdersInput(raw: unknown): ParseSuccess<ShopifyOrdersRequest> | ParseFailure {
+  return parseShopifyOrdersRequest(raw);
+}
+
+export function parsePolicyBrokerShopifyOrdersResult(raw: unknown): ParseSuccess<ShopifyOrdersResponse> | ParseFailure {
+  return parseShopifyOrdersResponse(raw);
 }

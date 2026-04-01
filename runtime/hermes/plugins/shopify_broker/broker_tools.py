@@ -119,6 +119,13 @@ def _graceful_block_message(prefix: str, policy_message: Any) -> str:
     return prefix
 
 
+def _graceful_runtime_message(prefix: str, error: Exception) -> str:
+    detail = str(error).strip()
+    if not detail:
+        return prefix
+    return f"{prefix} {detail}".strip()
+
+
 def render_status_result(response: dict[str, Any]) -> str:
     decision = response.get("decision")
     if decision == "allow":
@@ -133,6 +140,38 @@ def render_status_result(response: dict[str, Any]) -> str:
     if decision == "pending":
         return "Store status is queued right now. Try again in a moment."
     raise RuntimeError("Unexpected store status decision from policy service.")
+
+
+def render_products_result(response: dict[str, Any]) -> str:
+    decision = response.get("decision")
+    if decision == "allow":
+        result = response.get("result")
+        if isinstance(result, dict):
+            text = result.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        raise RuntimeError("Products response was incomplete.")
+    if decision == "deny":
+        return _graceful_block_message("I can't list products right now.", response.get("message"))
+    if decision == "pending":
+        return "Products are queued right now. Try again in a moment."
+    raise RuntimeError("Unexpected products decision from policy service.")
+
+
+def render_orders_result(response: dict[str, Any]) -> str:
+    decision = response.get("decision")
+    if decision == "allow":
+        result = response.get("result")
+        if isinstance(result, dict):
+            text = result.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        raise RuntimeError("Orders response was incomplete.")
+    if decision == "deny":
+        return _graceful_block_message("I can't list orders right now.", response.get("message"))
+    if decision == "pending":
+        return "Orders are queued right now. Try again in a moment."
+    raise RuntimeError("Unexpected orders decision from policy service.")
 
 
 def render_sync_result(response: dict[str, Any]) -> str:
@@ -159,6 +198,39 @@ async def shopify_status_handler(args: dict[str, Any], **kwargs: Any) -> str:
         honcho_session_key=kwargs.get("honcho_session_key"),
     )
     return render_status_result(response)
+
+
+async def shopify_products_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    try:
+        response = execute_policy_operation(
+            "shopify.products",
+            input_payload={
+                "first": args.get("limit", 10),
+                **({"query": args.get("query")} if isinstance(args.get("query"), str) and args.get("query").strip() else {}),
+            },
+            task_id=kwargs.get("task_id"),
+            honcho_session_key=kwargs.get("honcho_session_key"),
+        )
+        return render_products_result(response)
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't fetch products right now.", error)
+
+
+async def shopify_orders_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    status = args.get("status")
+    try:
+        response = execute_policy_operation(
+            "shopify.orders",
+            input_payload={
+                "first": args.get("limit", 10),
+                **({"status": status} if status in {"open", "closed", "any"} else {}),
+            },
+            task_id=kwargs.get("task_id"),
+            honcho_session_key=kwargs.get("honcho_session_key"),
+        )
+        return render_orders_result(response)
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't fetch orders right now.", error)
 
 
 async def shopify_sync_handler(args: dict[str, Any], **kwargs: Any) -> str:
@@ -216,4 +288,69 @@ def register_tools(ctx) -> None:
         is_async=True,
         description="Start the durable brokered Shopify refresh-and-brief flow.",
         emoji="refresh",
+    )
+    ctx.register_tool(
+        name="shopify_products",
+        toolset="shopify",
+        schema={
+            "name": "shopify_products",
+            "description": (
+                "List the owner's Shopify products using the brokered local domain service. "
+                "Use this when the owner asks what products they have or asks about a specific product by name."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Optional Shopify product search string, such as title:hoodie.",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "How many products to list. Defaults to 10 and should stay small for chat readability.",
+                        "minimum": 1,
+                        "maximum": 25,
+                    },
+                },
+                "additionalProperties": False,
+            },
+        },
+        handler=shopify_products_handler,
+        requires_env=["POLICY_BROKER_URL"],
+        is_async=True,
+        description="List brokered Shopify products for the owner.",
+        emoji="package",
+    )
+    ctx.register_tool(
+        name="shopify_orders",
+        toolset="shopify",
+        schema={
+            "name": "shopify_orders",
+            "description": (
+                "List the owner's recent Shopify orders using the brokered local domain service. "
+                "Use this when the owner asks for recent orders or open orders."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "description": "Optional order status filter.",
+                        "enum": ["open", "closed", "any"],
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "How many orders to list. Defaults to 10 and should stay small for chat readability.",
+                        "minimum": 1,
+                        "maximum": 25,
+                    },
+                },
+                "additionalProperties": False,
+            },
+        },
+        handler=shopify_orders_handler,
+        requires_env=["POLICY_BROKER_URL"],
+        is_async=True,
+        description="List brokered Shopify orders for the owner.",
+        emoji="receipt",
     )

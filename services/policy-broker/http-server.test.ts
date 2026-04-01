@@ -95,6 +95,158 @@ describe("policy broker HTTP server", () => {
     expect(auditContents).toContain('"operation":"shopify.status"');
   });
 
+  it("allows shopify.products and returns the rendered text", async () => {
+    const config: PolicyBrokerConfig = {
+      auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
+      operations: {
+        "shopify.products": {
+          decision: "allow",
+          reason: "Allow owner product reads",
+          allowedChannels: ["telegram"],
+          allowedSubjects: ["owner"],
+        },
+      },
+    };
+
+    const server = createPolicyBrokerServer({
+      loadConfig: async () => config,
+      executeRequest: async () => ({
+        decision: "allow",
+        reason: "Allow owner product reads",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          ok: true,
+          text: "Products as of 2026-04-01T00:00:00.000Z\n\n1. Green Hoodie — Active — $45.00 — 2 variants",
+          products: [
+            {
+              title: "Green Hoodie",
+              status: "ACTIVE",
+              productType: "Apparel",
+              vendor: "Snowdevil",
+              variantCount: 2,
+              priceText: "$45.00",
+              updatedAt: "2026-04-01T00:00:00.000Z",
+            },
+          ],
+          hasMore: false,
+          asOf: "2026-04-01T00:00:00.000Z",
+        },
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/policy/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "shopify.products",
+        actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
+        input: { first: 5, query: "title:hoodie" },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      decision: "allow",
+      operation: "shopify.products",
+      message: "Allow owner product reads",
+      result: {
+        ok: true,
+        text: "Products as of 2026-04-01T00:00:00.000Z\n\n1. Green Hoodie — Active — $45.00 — 2 variants",
+        products: [
+          {
+            title: "Green Hoodie",
+            status: "ACTIVE",
+            productType: "Apparel",
+            vendor: "Snowdevil",
+            variantCount: 2,
+            priceText: "$45.00",
+            updatedAt: "2026-04-01T00:00:00.000Z",
+          },
+        ],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      },
+    });
+  });
+
+  it("allows shopify.orders and returns the rendered text", async () => {
+    const config: PolicyBrokerConfig = {
+      auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
+      operations: {
+        "shopify.orders": {
+          decision: "allow",
+          reason: "Allow owner order reads",
+          allowedChannels: ["telegram"],
+          allowedSubjects: ["owner"],
+        },
+      },
+    };
+
+    const server = createPolicyBrokerServer({
+      loadConfig: async () => config,
+      executeRequest: async () => ({
+        decision: "allow",
+        reason: "Allow owner order reads",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          ok: true,
+          text: "Orders as of 2026-04-01T00:00:00.000Z\n\n1. #1001 — $45.00 — Unfulfilled — 2 items — customer Ava",
+          orders: [
+            {
+              name: "#1001",
+              createdAt: "2026-04-01T00:00:00.000Z",
+              totalPriceText: "$45.00",
+              customerFirstName: "Ava",
+              fulfillmentStatus: "UNFULFILLED",
+              lineItemCount: 2,
+            },
+          ],
+          hasMore: false,
+          asOf: "2026-04-01T00:00:00.000Z",
+        },
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/policy/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "shopify.orders",
+        actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
+        input: { first: 5, status: "open" },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      decision: "allow",
+      operation: "shopify.orders",
+      message: "Allow owner order reads",
+      result: {
+        ok: true,
+        text: "Orders as of 2026-04-01T00:00:00.000Z\n\n1. #1001 — $45.00 — Unfulfilled — 2 items — customer Ava",
+        orders: [
+          {
+            name: "#1001",
+            createdAt: "2026-04-01T00:00:00.000Z",
+            totalPriceText: "$45.00",
+            customerFirstName: "Ava",
+            fulfillmentStatus: "UNFULFILLED",
+            lineItemCount: 2,
+          },
+        ],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      },
+    });
+  });
+
   it("returns pending for a gated write path", async () => {
     const config: PolicyBrokerConfig = {
       auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),

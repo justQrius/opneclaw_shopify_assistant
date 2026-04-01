@@ -7,3 +7,5 @@ requires_env:
 provides_tools:
   - shopify_status
   - shopify_sync
+  - shopify_products
+  - shopify_orders

@@ -3,6 +3,10 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import {
+  parsePolicyBrokerShopifyOrdersInput,
+  parsePolicyBrokerShopifyOrdersResult,
+  parsePolicyBrokerShopifyProductsInput,
+  parsePolicyBrokerShopifyProductsResult,
   parsePolicyBrokerShopifyStatusInput,
   parsePolicyBrokerShopifyStatusResult,
   parsePolicyExecuteRequest,
@@ -202,6 +206,72 @@ async function callShopifyStatus(domainServiceBaseUrl: string, input: unknown): 
   };
 }
 
+async function callShopifyProducts(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
+  const parsedInput = parsePolicyBrokerShopifyProductsInput(input);
+  if (!parsedInput.ok) {
+    return {
+      decision: "deny",
+      reason: parsedInput.error,
+      forwarded: false,
+    };
+  }
+
+  const response = await fetch(`${domainServiceBaseUrl}/v1/shopify/products`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parsedInput.value),
+  });
+
+  const json = await response.json();
+  const parsedResult = parsePolicyBrokerShopifyProductsResult(json);
+  if (!parsedResult.ok) {
+    throw new Error(`Domain service returned invalid shopify.products result: ${parsedResult.error}`);
+  }
+
+  return {
+    decision: "allow",
+    reason: "Allowed by initial owner read-only products policy",
+    forwarded: true,
+    result: parsedResult.value,
+    resultOk: parsedResult.value.ok,
+  };
+}
+
+async function callShopifyOrders(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
+  const parsedInput = parsePolicyBrokerShopifyOrdersInput(input);
+  if (!parsedInput.ok) {
+    return {
+      decision: "deny",
+      reason: parsedInput.error,
+      forwarded: false,
+    };
+  }
+
+  const response = await fetch(`${domainServiceBaseUrl}/v1/shopify/orders`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parsedInput.value),
+  });
+
+  const json = await response.json();
+  const parsedResult = parsePolicyBrokerShopifyOrdersResult(json);
+  if (!parsedResult.ok) {
+    throw new Error(`Domain service returned invalid shopify.orders result: ${parsedResult.error}`);
+  }
+
+  return {
+    decision: "allow",
+    reason: "Allowed by initial owner read-only orders policy",
+    forwarded: true,
+    result: parsedResult.value,
+    resultOk: parsedResult.value.ok,
+  };
+}
+
 async function callRefreshAndBriefWorkflow(
   workflowServiceBaseUrl: string,
   actor: PolicyActor,
@@ -265,6 +335,12 @@ export async function executePolicyRequest(
   const workflowServiceBaseUrl = options?.workflowServiceBaseUrl ?? DEFAULT_WORKFLOW_SERVICE_URL;
   if (request.operation === "shopify.status") {
     return callShopifyStatus(domainServiceBaseUrl, request.input);
+  }
+  if (request.operation === "shopify.products") {
+    return callShopifyProducts(domainServiceBaseUrl, request.input);
+  }
+  if (request.operation === "shopify.orders") {
+    return callShopifyOrders(domainServiceBaseUrl, request.input);
   }
   if (request.operation === "shopify.syncNow") {
     if (rule.decision !== "pending") {

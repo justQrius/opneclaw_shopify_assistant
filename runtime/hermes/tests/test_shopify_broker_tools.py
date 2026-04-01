@@ -1,3 +1,4 @@
+import asyncio
 import importlib.util
 import json
 import unittest
@@ -87,6 +88,27 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         )
         self.assertEqual(result, "Store is healthy.")
 
+    def test_render_products_result_returns_text_for_allow(self):
+        result = broker_tools.render_products_result(
+            {
+                "decision": "allow",
+                "message": "ok",
+                "result": {"text": "Products as of 2026-04-01T00:00:00.000Z\n\n1. Green Hoodie"},
+            }
+        )
+        self.assertIn("Green Hoodie", result)
+
+    def test_render_orders_result_returns_text_for_allow(self):
+        result = broker_tools.render_orders_result(
+            {
+                "decision": "allow",
+                "message": "ok",
+                "result": {"text": "Orders as of 2026-04-01T00:00:00.000Z\n\n1. #1001 — 2026-04-01"},
+            }
+        )
+        self.assertIn("#1001", result)
+        self.assertIn("2026-04-01", result)
+
     def test_render_sync_result_hides_workflow_ids(self):
         result = broker_tools.render_sync_result(
             {
@@ -104,6 +126,36 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
             {"decision": "deny", "message": "Actor subject is not allowed"}
         )
         self.assertIn("I can't check the store status right now.", result)
+
+    def test_render_products_result_denies_gracefully(self):
+        result = broker_tools.render_products_result(
+            {"decision": "deny", "message": "Owner product reads are blocked"}
+        )
+        self.assertIn("I can't list products right now.", result)
+
+    def test_render_orders_result_denies_gracefully(self):
+        result = broker_tools.render_orders_result(
+            {"decision": "deny", "message": "Owner order reads are blocked"}
+        )
+        self.assertIn("I can't list orders right now.", result)
+
+    def test_shopify_products_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "execute_policy_operation",
+            side_effect=RuntimeError("Local policy service is unavailable right now."),
+        ):
+            result = asyncio.run(broker_tools.shopify_products_handler({}, task_id="task-1"))
+        self.assertIn("I couldn't fetch products right now.", result)
+
+    def test_shopify_orders_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "execute_policy_operation",
+            side_effect=RuntimeError("Local policy service is unavailable right now."),
+        ):
+            result = asyncio.run(broker_tools.shopify_orders_handler({}, task_id="task-1"))
+        self.assertIn("I couldn't fetch orders right now.", result)
 
     def test_render_sync_result_denies_gracefully(self):
         result = broker_tools.render_sync_result(

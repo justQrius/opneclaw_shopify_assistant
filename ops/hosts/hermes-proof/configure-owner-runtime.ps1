@@ -131,6 +131,18 @@ OPENCLAW_STATE_DIR=/home/hermes/.shopify-assistant-state
                 allowedChannels = @("telegram")
                 allowedSubjects = $allowedSubjects
             }
+            "shopify.products" = [ordered]@{
+                decision = "allow"
+                reason = "Allow owner read-only Shopify product reads"
+                allowedChannels = @("telegram")
+                allowedSubjects = $allowedSubjects
+            }
+            "shopify.orders" = [ordered]@{
+                decision = "allow"
+                reason = "Allow owner read-only Shopify order reads"
+                allowedChannels = @("telegram")
+                allowedSubjects = $allowedSubjects
+            }
             "shopify.syncNow" = [ordered]@{
                 decision = "pending"
                 reason = "Manual refresh requires workflow mediation before execution"
