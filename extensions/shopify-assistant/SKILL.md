@@ -300,15 +300,19 @@ Operational notes:
 
 Webhook mode lets Shopify push events to the gateway within seconds, instead of waiting up to `refresh.everyHours` for the next scheduled sync.
 
-#### 1) Add required Shopify scope
+#### 1) Confirm the app install has the required Admin API access
 
-Include `write_webhook_subscriptions` in the OAuth authorize URL from Step 1b:
+Shopify's current access-scope UI no longer exposes a separate
+`write_webhook_subscriptions` toggle. Webhook subscription management is handled
+through the app's authenticated Admin API access and app configuration.
 
-```
-scope=read_products,read_orders,read_inventory,write_webhook_subscriptions
-```
+Practical operator guidance:
 
-If your current `shpat_...` token was minted without that scope, redo the OAuth exchange to get a new token.
+- keep the usual Shopify read scopes in place for the plugin's data access
+- ensure the app install is current after any scope/app-config changes
+- if webhook registration fails, debug app identity, callback URL reachability,
+  or webhook secret/HMAC setup first instead of looking for a missing webhook
+  scope checkbox
 
 #### 2) Use your Shopify app client secret as webhook signing secret
 
@@ -422,7 +426,10 @@ Expected response: `ok`.
 - Shopify admin shows webhook delivery `503`:
   Confirm `webhookPublicUrl` is publicly reachable (not `tailnet only`), e.g. `tailscale funnel status`.
 - `shopify.setupWebhooks` returns Shopify `userErrors`:
-  Token likely missing `write_webhook_subscriptions`; redo OAuth with that scope.
+  Treat this as an app-install/app-config problem first. Re-check the app
+  install, callback URL reachability, and webhook secret/HMAC setup. Do not
+  assume there is a missing `write_webhook_subscriptions` scope toggle in the
+  current Shopify UI.
 - Smoke test returns `Invalid Shopify signature` or Shopify admin shows webhook `401`:
   Ensure `SHOPIFY_WEBHOOK_SECRET` is your Shopify app client secret (`shpss_...`) and matches `webhooks.secret`.
 - Webhook is accepted but sync does not run:

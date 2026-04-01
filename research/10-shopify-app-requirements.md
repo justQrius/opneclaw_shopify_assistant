@@ -289,8 +289,21 @@ Our current scope set:
 read_orders, read_products, read_inventory, read_customers
 ```
 
-These are all standard read scopes with no special scrutiny. None of the
-flagged scopes (`read_all_orders`, any `write_*`) are in our set.
+This remains a read-first scope set, but two important caveats now matter:
+
+- `read_all_orders` is still outside the current set and requires an explicit
+  Shopify access request before it works beyond the default recent-order window.
+- `read_customers` is not enough by itself for broad non-development-store
+  customer-data access. Protected customer data remains gated by Shopify's
+  protected-customer-data requirements and approval path.
+
+Practical repo implication:
+
+- for the current owner-store app identity, do not assume we can expand into
+  `read_all_orders` or broader customer-data use just by toggling another scope
+  in the UI
+- treat those expansions as part of a later app-identity / distribution
+  transition, not as a same-day owner-runtime change
 
 When we add capabilities that require writes (e.g., AI-generated product
 descriptions, draft order creation), add only the specific write scopes needed

@@ -641,6 +641,14 @@ Exit gate:
   valid HMAC-signed synthetic callback after the active hardened-host
   subscriptions were registered, rather than with a programmatically forced
   Shopify-originated mutation.
+- Shopify's current app-access UI no longer exposes a separate
+  `write_webhook_subscriptions` scope toggle. If webhook registration breaks,
+  treat it as an app-install / app-config / callback-url / webhook-secret issue
+  first, not as a missing webhook-scope checkbox.
+- The current owner-store legacy app identity is also not the right place to
+  assume new approval-gated scope expansion. `read_all_orders` and broader
+  protected-customer-data use should be treated as future app-identity /
+  distribution work, not as a same-day owner-runtime tweak.
 - Webhook-driven refresh is not immediate in the current bridge shape. The
   webhook handler schedules a debounced sync with a 2-minute delay, and the host
   poller also runs every 2 minutes, so end-to-end refresh latency can approach
