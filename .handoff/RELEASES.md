@@ -230,3 +230,39 @@ Use this file to record meaningful deployable changes.
   - extend the brokered Hermes capability surface with high-value read tools
     such as products/orders/customers
   - add audit retention/rotation for the growing proof-host JSONL logs
+
+### REL-008 - WP-034 brokered Shopify products and orders reads (2026-04-01T14:17:23Z)
+
+- Version or identifier: `WP-034`
+- Scope:
+  - added typed brokered read contracts for `shopify.products` and
+    `shopify.orders`
+  - added live Shopify-backed domain endpoints
+    `/v1/shopify/products` and `/v1/shopify/orders`
+  - extended the policy broker and Hermes `shopify_broker` plugin so Ownerbot
+    can answer product and recent-order questions in normal Telegram chat
+  - updated the owner Hermes persona and proof-host policy config to expose the
+    new read capabilities safely
+- Risk:
+  - low to moderate, because the owner-facing Telegram surface now invokes two
+    additional live Shopify reads and depends on broader broker/domain routing
+  - bounded by the existing localhost-only service chain, broker mediation, and
+    the fact that the new capabilities remain read-only
+- Deploy notes:
+  - domain service and policy broker must be restarted to pick up the new
+    endpoints and operation handlers
+  - the Hermes `shopify_broker` plugin and owner runtime config must be
+    re-rendered on the proof host to expose `shopify_products` and
+    `shopify_orders`
+  - live proof was completed through Ownerbot Telegram conversation on the
+    Hermes proof host at `142.93.157.121`
+- Rollback notes:
+  - remove the new broker operations and Hermes tool registrations, then
+    restart the affected proof-host services
+  - full host-level rollback remains the existing D015 path:
+    stop Hermes proof-host services and restart the hardened OpenClaw host
+- Follow-up:
+  - add the next high-value brokered read capability, likely customers or
+    richer order/product detail flows
+  - consider small follow-up hygiene for shared graceful runtime error handling
+    across all Hermes broker tools

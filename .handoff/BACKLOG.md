@@ -218,9 +218,19 @@ close-out (`R033`). The owner-facing Hermes runtime now uses brokered Shopify
 tools during normal Telegram conversation instead of relying on manual SSH-side
 Python scripts.
 
+### WP-034 — Brokered Shopify Read Expansion — Products And Orders
+
+**Status: completed and archived (`.handoff/archive/WP-034-done.md`) on 2026-04-01T14:17:23Z.**
+
+Closed after adding native Hermes brokered reads for `shopify_products` and
+`shopify_orders`, live Telegram proof on the Hermes host, reviewer approval
+(`R034`), and owner close-out (`R035`). The owner-facing Hermes runtime can now
+answer basic catalog and recent-order questions directly in chat.
+
 ## Next Packet
 
 No active work packet. `WP-029` and `WP-030` remain paused by `D014` until a
 new approved packet explicitly resumes distribution work or extends the
-composite-runtime mainline. `WP-026` remains deferred. Stripe billing stays
+composite-runtime mainline. `WP-026` is superseded after the former learning
+host was released from repo scope. Stripe billing stays
 behind any future return to distribution and external-store proof.

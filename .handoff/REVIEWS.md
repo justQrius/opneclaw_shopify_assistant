@@ -1262,3 +1262,18 @@ Use this file to record durable review outcomes for active and completed work.
 
 - Required follow-up:
   - owner close-out approval to move WP-034 to `done` and archive
+
+### R035 - WP-034 close-out acceptance (2026-04-01T14:17:23Z)
+
+- Packet: `WP-034`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the `R034` review outcome and approved packet close-out
+  - the owner-facing Hermes runtime now supports native brokered Shopify reads
+    for products and orders in normal Telegram conversation
+  - the next gap is capability breadth beyond products/orders, not the
+    underlying brokered read architecture
+- Required follow-up:
+  - none
