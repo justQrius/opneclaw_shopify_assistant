@@ -10,6 +10,7 @@ services=(
 )
 
 echo "Starting Hermes proof-host services..."
+rm -rf /tmp/tsx-* >/dev/null 2>&1 || true
 for name in "${services[@]}"; do
   echo "  - systemctl start ${name}"
   systemctl reset-failed "${name}" >/dev/null || true

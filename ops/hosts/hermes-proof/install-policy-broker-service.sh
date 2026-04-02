@@ -21,8 +21,28 @@ if [[ ! -f /home/hermes/.hermes/policy-broker.config.json ]]; then
   exit 1
 fi
 
+repair_exec_bits() {
+  chmod 755 /srv/openclaw_assistant_business/node_modules/@esbuild/linux-x64/bin/esbuild 2>/dev/null || true
+  chmod 755 /srv/openclaw_assistant_business/node_modules/esbuild/bin/esbuild 2>/dev/null || true
+}
+
+wait_for_url() {
+  local url="$1"
+  local attempts="$2"
+  for attempt in $(seq 1 "$attempts"); do
+    if curl -fsS "$url" >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Timed out waiting for $url" >&2
+  return 1
+}
+
 systemctl stop policy-broker >/dev/null 2>&1 || true
 su - hermes -c "cd /srv/openclaw_assistant_business && npm ci"
+repair_exec_bits
+rm -rf /tmp/tsx-*
 
 cat >/etc/systemd/system/policy-broker.service <<'EOF'
 [Unit]
@@ -51,14 +71,7 @@ systemctl daemon-reload
 systemctl enable --now policy-broker
 systemctl status policy-broker --no-pager --lines=20
 
-for attempt in $(seq 1 20); do
-  if curl -fsS http://127.0.0.1:8788/healthz >/dev/null; then
-    break
-  fi
-  sleep 1
-done
-
-curl -fsS http://127.0.0.1:8788/healthz
+wait_for_url http://127.0.0.1:8788/healthz 20
 curl -fsS -X POST http://127.0.0.1:8788/v1/policy/execute \
   -H 'Content-Type: application/json' \
   -d '{"operation":"shopify.status","actor":{"runtime":"hermes","channel":"telegram","subject":"8370336410"},"input":{}}'

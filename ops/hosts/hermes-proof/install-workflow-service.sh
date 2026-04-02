@@ -31,6 +31,24 @@ if [[ ! -f /home/hermes/.hermes/shopify-assistant.env ]]; then
   exit 1
 fi
 
+repair_exec_bits() {
+  chmod 755 /srv/openclaw_assistant_business/node_modules/@esbuild/linux-x64/bin/esbuild 2>/dev/null || true
+  chmod 755 /srv/openclaw_assistant_business/node_modules/esbuild/bin/esbuild 2>/dev/null || true
+}
+
+wait_for_url() {
+  local url="$1"
+  local attempts="$2"
+  for attempt in $(seq 1 "$attempts"); do
+    if curl -fsS "$url" >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Timed out waiting for $url" >&2
+  return 1
+}
+
 if [[ ! -x /usr/local/bin/temporal ]]; then
   temp_dir="$(mktemp -d)"
   trap 'rm -rf "$temp_dir"' EXIT
@@ -44,6 +62,8 @@ install -d -o hermes -g hermes -m 0700 /home/hermes/.temporal
 systemctl stop workflow-service >/dev/null 2>&1 || true
 systemctl stop temporal-dev >/dev/null 2>&1 || true
 su - hermes -c "cd /srv/openclaw_assistant_business && npm ci"
+repair_exec_bits
+rm -rf /tmp/tsx-*
 
 cat >/etc/systemd/system/temporal-dev.service <<'EOF'
 [Unit]
@@ -95,22 +115,9 @@ systemctl enable --now temporal-dev workflow-service
 systemctl status temporal-dev --no-pager --lines=20
 systemctl status workflow-service --no-pager --lines=20
 
-for attempt in $(seq 1 30); do
-  if curl -fsS http://127.0.0.1:8789/healthz >/dev/null; then
-    break
-  fi
-  sleep 1
-done
-
-curl -fsS http://127.0.0.1:8789/healthz
+wait_for_url http://127.0.0.1:8789/healthz 30
 if systemctl list-unit-files | grep -q '^policy-broker\.service'; then
   systemctl restart policy-broker
-  for attempt in $(seq 1 30); do
-    if curl -fsS http://127.0.0.1:8788/healthz >/dev/null; then
-      break
-    fi
-    sleep 1
-  done
-  curl -fsS http://127.0.0.1:8788/healthz
+  wait_for_url http://127.0.0.1:8788/healthz 30
 fi
 su - hermes -c "cd /srv/openclaw_assistant_business && HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes python3 runtime/hermes/shopify_sync_client.py --wait"

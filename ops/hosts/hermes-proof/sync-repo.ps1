@@ -27,7 +27,7 @@ $tempArchive = Join-Path $env:TEMP "hermes-proof-working-tree-$PID.tar"
 $remoteArchive = "/tmp/hermes-proof-working-tree-$PID.tar"
 
 try {
-    & tar -cf $tempArchive --exclude=.git --exclude=tmp/runtime-research/repos --exclude=ops/__pycache__ .
+    & tar -cf $tempArchive --exclude=.git --exclude=node_modules --exclude=tmp/runtime-research/repos --exclude=ops/__pycache__ .
     if ($LASTEXITCODE -ne 0) {
         throw "working-tree archive creation failed"
     }

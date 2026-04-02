@@ -26,8 +26,28 @@ if [[ ! -f /home/hermes/.hermes/shopify-assistant.env ]]; then
   exit 1
 fi
 
+repair_exec_bits() {
+  chmod 755 /srv/openclaw_assistant_business/node_modules/@esbuild/linux-x64/bin/esbuild 2>/dev/null || true
+  chmod 755 /srv/openclaw_assistant_business/node_modules/esbuild/bin/esbuild 2>/dev/null || true
+}
+
+wait_for_url() {
+  local url="$1"
+  local attempts="$2"
+  for attempt in $(seq 1 "$attempts"); do
+    if curl -fsS "$url" >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Timed out waiting for $url" >&2
+  return 1
+}
+
 systemctl stop shopify-domain >/dev/null 2>&1 || true
 su - hermes -c "cd /srv/openclaw_assistant_business && npm ci"
+repair_exec_bits
+rm -rf /tmp/tsx-*
 
 cat >/etc/systemd/system/shopify-domain.service <<'EOF'
 [Unit]
@@ -55,12 +75,9 @@ systemctl daemon-reload
 systemctl enable --now shopify-domain
 systemctl status shopify-domain --no-pager --lines=20
 
-for attempt in $(seq 1 20); do
-  if curl -fsS http://127.0.0.1:8787/healthz >/dev/null; then
-    break
-  fi
-  sleep 1
-done
-
-curl -fsS http://127.0.0.1:8787/healthz
+wait_for_url http://127.0.0.1:8787/healthz 20
 su - hermes -c "cd /srv/openclaw_assistant_business && SHOPIFY_DOMAIN_SERVICE_URL=http://127.0.0.1:8787 ./node_modules/.bin/tsx services/domain-shopify/probe-status.ts"
+
+if systemctl list-unit-files --type=service | grep -q '^policy-broker.service'; then
+  systemctl restart policy-broker >/dev/null 2>&1 || true
+fi
