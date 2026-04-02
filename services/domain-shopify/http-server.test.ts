@@ -540,6 +540,59 @@ describe("domain Shopify HTTP server", () => {
     });
   });
 
+  it("accepts a valid search request", async () => {
+    const server = createDomainShopifyServer({
+      loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
+      executeStatus: async () => ({ ok: true, text: "unused" }),
+      executeAttention: async () => attentionOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeInventory: async () => inventoryOk,
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeSearch: async (args) => ({
+        ok: true,
+        text: `search query=${args.query} first=${args.first ?? 3} resources=${(args.resources ?? []).join(",")}`,
+        query: args.query,
+        searched: args.resources ?? ["products", "orders", "inventory"],
+        products: [{ title: "AgentPi Max", status: "ACTIVE", priceText: "$349.00" }],
+        orders: [],
+        inventory: [],
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/shopify/search`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "AgentPi", resources: ["products"], first: 5 }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      text: "search query=AgentPi first=5 resources=products",
+      query: "AgentPi",
+      searched: ["products"],
+      products: [{ title: "AgentPi Max", status: "ACTIVE", priceText: "$349.00" }],
+      orders: [],
+      inventory: [],
+      asOf: "2026-04-01T00:00:00.000Z",
+    });
+  });
+
   it("rejects an invalid inventory request", async () => {
     const server = createDomainShopifyServer({
       loadPluginConfig: async () => ({}),

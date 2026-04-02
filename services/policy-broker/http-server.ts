@@ -11,6 +11,8 @@ import {
   parsePolicyBrokerShopifyOrdersResult,
   parsePolicyBrokerShopifyProductsInput,
   parsePolicyBrokerShopifyProductsResult,
+  parsePolicyBrokerShopifySearchInput,
+  parsePolicyBrokerShopifySearchResult,
   parsePolicyBrokerShopifyStatusInput,
   parsePolicyBrokerShopifyStatusResult,
   parsePolicyExecuteRequest,
@@ -342,6 +344,39 @@ async function callShopifyOrders(domainServiceBaseUrl: string, input: unknown): 
   };
 }
 
+async function callShopifySearch(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
+  const parsedInput = parsePolicyBrokerShopifySearchInput(input);
+  if (!parsedInput.ok) {
+    return {
+      decision: "deny",
+      reason: parsedInput.error,
+      forwarded: false,
+    };
+  }
+
+  const response = await fetch(`${domainServiceBaseUrl}/v1/shopify/search`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parsedInput.value),
+  });
+
+  const json = await response.json();
+  const parsedResult = parsePolicyBrokerShopifySearchResult(json);
+  if (!parsedResult.ok) {
+    throw new Error(`Domain service returned invalid shopify.search result: ${parsedResult.error}`);
+  }
+
+  return {
+    decision: "allow",
+    reason: "Allowed by initial owner read-only search policy",
+    forwarded: true,
+    result: parsedResult.value,
+    resultOk: parsedResult.value.ok,
+  };
+}
+
 async function callRefreshAndBriefWorkflow(
   workflowServiceBaseUrl: string,
   actor: PolicyActor,
@@ -417,6 +452,9 @@ export async function executePolicyRequest(
   }
   if (request.operation === "shopify.orders") {
     return callShopifyOrders(domainServiceBaseUrl, request.input);
+  }
+  if (request.operation === "shopify.search") {
+    return callShopifySearch(domainServiceBaseUrl, request.input);
   }
   if (request.operation === "shopify.syncNow") {
     if (rule.decision !== "pending") {

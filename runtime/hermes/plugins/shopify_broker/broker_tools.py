@@ -206,6 +206,22 @@ def render_orders_result(response: dict[str, Any]) -> str:
     raise RuntimeError("Unexpected orders decision from policy service.")
 
 
+def render_search_result(response: dict[str, Any]) -> str:
+    decision = response.get("decision")
+    if decision == "allow":
+        result = response.get("result")
+        if isinstance(result, dict):
+            text = result.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        raise RuntimeError("Search response was incomplete.")
+    if decision == "deny":
+        return _graceful_block_message("I can't search the store right now.", response.get("message"))
+    if decision == "pending":
+        return "Store search is queued right now. Try again in a moment."
+    raise RuntimeError("Unexpected search decision from policy service.")
+
+
 def render_sync_result(response: dict[str, Any]) -> str:
     decision = response.get("decision")
     if decision == "pending":
@@ -302,6 +318,28 @@ async def shopify_orders_handler(args: dict[str, Any], **kwargs: Any) -> str:
         return _graceful_runtime_message("I couldn't fetch orders right now.", error)
 
 
+async def shopify_search_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    try:
+        resources = args.get("resources")
+        response = execute_policy_operation(
+            "shopify.search",
+            input_payload={
+                "query": args.get("query"),
+                "first": args.get("limit", 3),
+                **(
+                    {"resources": resources}
+                    if isinstance(resources, list) and all(isinstance(item, str) for item in resources) and len(resources) > 0
+                    else {}
+                ),
+            },
+            task_id=kwargs.get("task_id"),
+            honcho_session_key=kwargs.get("honcho_session_key"),
+        )
+        return render_search_result(response)
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't search the store right now.", error)
+
+
 async def shopify_sync_handler(args: dict[str, Any], **kwargs: Any) -> str:
     del args
     response = execute_policy_operation(
@@ -364,6 +402,50 @@ def register_tools(ctx) -> None:
         is_async=True,
         description="Fetch the current brokered Shopify store status summary.",
         emoji="store",
+    )
+    ctx.register_tool(
+        name="shopify_search",
+        toolset="shopify",
+        schema={
+            "name": "shopify_search",
+            "description": (
+                "Search across the owner's Shopify store using one brokered query that can inspect products, "
+                "orders, and inventory together. Use this for broader store questions, named product/order lookups, "
+                "and when a natural follow-up does not fit a single narrow read tool."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Search phrase or Shopify-style filter to run across the store.",
+                    },
+                    "resources": {
+                        "type": "array",
+                        "description": "Optional resource families to search. Defaults to products, orders, and inventory.",
+                        "items": {
+                            "type": "string",
+                            "enum": ["products", "orders", "inventory"],
+                        },
+                        "minItems": 1,
+                        "maxItems": 3,
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum matches per resource family. Defaults to 3 and should stay small for chat readability.",
+                        "minimum": 1,
+                        "maximum": 10,
+                    },
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+        handler=shopify_search_handler,
+        requires_env=["POLICY_BROKER_URL"],
+        is_async=True,
+        description="Search brokered Shopify products, orders, and inventory in one step.",
+        emoji="search",
     )
     ctx.register_tool(
         name="shopify_sync",

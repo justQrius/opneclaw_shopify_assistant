@@ -39,6 +39,12 @@ import {
   type ShopifyProductsResponse,
 } from "../../shared/contracts/shopify-products.js";
 import {
+  parseShopifySearchRequest,
+  parseShopifySearchResponse,
+  type ShopifySearchRequest,
+  type ShopifySearchResponse,
+} from "../../shared/contracts/shopify-search.js";
+import {
   parseShopifyStatusRequest,
   type ShopifyStatusResponse,
 } from "../../shared/contracts/shopify-status.js";
@@ -67,6 +73,10 @@ type InventoryExecutor = (
   args: ShopifyInventoryRequest,
   pluginConfig: unknown,
 ) => Promise<ShopifyInventoryResponse>;
+type SearchExecutor = (
+  args: ShopifySearchRequest,
+  pluginConfig: unknown,
+) => Promise<ShopifySearchResponse>;
 
 type DomainShopifyConfig = {
   storeDomain: string;
@@ -580,6 +590,49 @@ function formatInventoryText(response: ShopifyInventoryResponse): string {
   return [header, "", ...lines].join("\n");
 }
 
+function formatSearchText(response: ShopifySearchResponse): string {
+  const header = `Store search for "${response.query}" as of ${response.asOf}`;
+  const lines: string[] = [header, ""];
+
+  if (response.products.length > 0) {
+    lines.push("Products:");
+    for (const product of response.products) {
+      lines.push(`- ${product.title} — ${formatEnumLabel(product.status)} — ${product.priceText}`);
+    }
+    lines.push("");
+  }
+
+  if (response.orders.length > 0) {
+    lines.push("Orders:");
+    for (const order of response.orders) {
+      lines.push(
+        `- ${order.name} — ${formatDateLabel(order.createdAt)} — ${order.totalPriceText} — ${formatEnumLabel(order.fulfillmentStatus)}${
+          order.customerFirstName ? ` — customer ${order.customerFirstName}` : ""
+        }`,
+      );
+    }
+    lines.push("");
+  }
+
+  if (response.inventory.length > 0) {
+    lines.push("Inventory:");
+    for (const item of response.inventory) {
+      lines.push(
+        `- ${item.productTitle}${item.variantTitle ? ` — ${item.variantTitle}` : ""} — ${formatInventoryStateLabel(item.state)} — ${item.onHand} on hand`,
+      );
+    }
+    lines.push("");
+  }
+
+  if (response.products.length === 0 && response.orders.length === 0 && response.inventory.length === 0) {
+    lines.push("No matching products, orders, or inventory rows were found.");
+  } else {
+    lines.push(`Searched: ${response.searched.join(", ")}`);
+  }
+
+  return lines.join("\n").trimEnd();
+}
+
 export async function executeOrdersRequest(
   args: ShopifyOrdersRequest,
   pluginConfig: unknown,
@@ -775,6 +828,80 @@ export async function executeInventoryRequest(
   }
 }
 
+export async function executeSearchRequest(
+  args: ShopifySearchRequest,
+  pluginConfig: unknown,
+): Promise<ShopifySearchResponse> {
+  const searched = args.resources && args.resources.length > 0 ? args.resources : ["products", "orders", "inventory"];
+  const first = args.first ?? 3;
+
+  const [products, orders, inventory] = await Promise.all([
+    searched.includes("products")
+      ? executeProductsRequest({ first, query: args.query }, pluginConfig)
+      : Promise.resolve<ShopifyProductsResponse>({
+          ok: true,
+          text: "",
+          products: [],
+          hasMore: false,
+          asOf: new Date().toISOString(),
+        }),
+    searched.includes("orders")
+      ? executeOrdersRequest({ first, query: args.query, status: "any" }, pluginConfig)
+      : Promise.resolve<ShopifyOrdersResponse>({
+          ok: true,
+          text: "",
+          orders: [],
+          hasMore: false,
+          asOf: new Date().toISOString(),
+        }),
+    searched.includes("inventory")
+      ? executeInventoryRequest({ first, query: args.query }, pluginConfig)
+      : Promise.resolve<ShopifyInventoryResponse>({
+          ok: true,
+          text: "",
+          items: [],
+          hasMore: false,
+          asOf: new Date().toISOString(),
+          mode: "query",
+        }),
+  ]);
+
+  const asOf = new Date().toISOString();
+  const parsedResponse = parseShopifySearchResponse({
+    ok: true,
+    text: "",
+    query: args.query,
+    searched,
+    products: products.products.map((product) => ({
+      title: product.title,
+      status: product.status,
+      priceText: product.priceText,
+    })),
+    orders: orders.orders.map((order) => ({
+      name: order.name,
+      createdAt: order.createdAt,
+      totalPriceText: order.totalPriceText,
+      fulfillmentStatus: order.fulfillmentStatus,
+      ...(order.customerFirstName ? { customerFirstName: order.customerFirstName } : {}),
+    })),
+    inventory: inventory.items.map((item) => ({
+      productTitle: item.productTitle,
+      ...(item.variantTitle ? { variantTitle: item.variantTitle } : {}),
+      onHand: item.onHand,
+      state: item.state,
+    })),
+    asOf,
+  });
+  if (!parsedResponse.ok) {
+    throw new Error(parsedResponse.error);
+  }
+
+  return {
+    ...parsedResponse.value,
+    text: formatSearchText(parsedResponse.value),
+  };
+}
+
 export function createDomainShopifyServer(options: {
   loadPluginConfig: PluginConfigLoader;
   executeStatus: StatusExecutor;
@@ -782,7 +909,13 @@ export function createDomainShopifyServer(options: {
   executeAttention: AttentionExecutor;
   executeOrders: OrdersExecutor;
   executeInventory: InventoryExecutor;
+  executeSearch?: SearchExecutor;
 }) {
+  const executeSearch =
+    options.executeSearch ??
+    (async () => {
+      throw new Error("shopify.search is not configured");
+    });
   return createServer(async (req, res) => {
     try {
       if (req.method === "GET" && req.url === "/healthz") {
@@ -796,7 +929,8 @@ export function createDomainShopifyServer(options: {
           req.url !== "/v1/shopify/attention" &&
           req.url !== "/v1/shopify/products" &&
           req.url !== "/v1/shopify/orders" &&
-          req.url !== "/v1/shopify/inventory")
+          req.url !== "/v1/shopify/inventory" &&
+          req.url !== "/v1/shopify/search")
       ) {
         writeJson(res, 404, { ok: false, error: "Not found" });
         return;
@@ -804,7 +938,9 @@ export function createDomainShopifyServer(options: {
 
       const body = await readJsonBody(req);
       const parsed =
-        req.url === "/v1/shopify/inventory"
+        req.url === "/v1/shopify/search"
+          ? parseShopifySearchRequest(body)
+          : req.url === "/v1/shopify/inventory"
           ? parseShopifyInventoryRequest(body)
           : req.url === "/v1/shopify/orders"
           ? parseShopifyOrdersRequest(body)
@@ -820,7 +956,9 @@ export function createDomainShopifyServer(options: {
 
       const pluginConfig = await options.loadPluginConfig();
       const response =
-        req.url === "/v1/shopify/inventory"
+        req.url === "/v1/shopify/search"
+          ? await executeSearch(parsed.value, pluginConfig)
+          : req.url === "/v1/shopify/inventory"
           ? await options.executeInventory(parsed.value, pluginConfig)
           : req.url === "/v1/shopify/orders"
           ? await options.executeOrders(parsed.value, pluginConfig)
@@ -854,6 +992,7 @@ async function main() {
     executeAttention: executeAttentionRequest,
     executeOrders: executeOrdersRequest,
     executeInventory: executeInventoryRequest,
+    executeSearch: executeSearchRequest,
   });
 
   server.listen(bindPort, host, () => {

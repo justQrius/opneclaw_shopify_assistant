@@ -247,6 +247,69 @@ describe("policy broker HTTP server", () => {
     });
   });
 
+  it("allows shopify.search and returns the rendered text", async () => {
+    const config: PolicyBrokerConfig = {
+      auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
+      operations: {
+        "shopify.search": {
+          decision: "allow",
+          reason: "Allow owner cross-resource search",
+          allowedChannels: ["telegram"],
+          allowedSubjects: ["owner"],
+        },
+      },
+    };
+
+    const server = createPolicyBrokerServer({
+      loadConfig: async () => config,
+      executeRequest: async () => ({
+        decision: "allow",
+        reason: "Allow owner cross-resource search",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          ok: true,
+          text: 'Store search for "AgentPi" as of 2026-04-01T00:00:00.000Z\n\nProducts:\n- AgentPi Max — Active — $349.00',
+          query: "AgentPi",
+          searched: ["products", "orders", "inventory"],
+          products: [{ title: "AgentPi Max", status: "ACTIVE", priceText: "$349.00" }],
+          orders: [],
+          inventory: [],
+          asOf: "2026-04-01T00:00:00.000Z",
+        },
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/policy/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "shopify.search",
+        actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
+        input: { query: "AgentPi", first: 3, resources: ["products", "orders", "inventory"] },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      decision: "allow",
+      operation: "shopify.search",
+      message: "Allow owner cross-resource search",
+      result: {
+        ok: true,
+        text: 'Store search for "AgentPi" as of 2026-04-01T00:00:00.000Z\n\nProducts:\n- AgentPi Max — Active — $349.00',
+        query: "AgentPi",
+        searched: ["products", "orders", "inventory"],
+        products: [{ title: "AgentPi Max", status: "ACTIVE", priceText: "$349.00" }],
+        orders: [],
+        inventory: [],
+        asOf: "2026-04-01T00:00:00.000Z",
+      },
+    });
+  });
+
   it("allows shopify.attention and returns the rendered issue queue", async () => {
     const config: PolicyBrokerConfig = {
       auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),

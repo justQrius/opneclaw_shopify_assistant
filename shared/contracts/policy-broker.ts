@@ -23,6 +23,12 @@ import {
   type ShopifyProductsResponse,
 } from "./shopify-products.js";
 import {
+  parseShopifySearchRequest,
+  parseShopifySearchResponse,
+  type ShopifySearchRequest,
+  type ShopifySearchResponse,
+} from "./shopify-search.js";
+import {
   parseShopifyStatusRequest,
   parseShopifyStatusResponse,
   type ShopifyStatusRequest,
@@ -182,4 +188,12 @@ export function parsePolicyBrokerShopifyOrdersInput(raw: unknown): ParseSuccess<
 
 export function parsePolicyBrokerShopifyOrdersResult(raw: unknown): ParseSuccess<ShopifyOrdersResponse> | ParseFailure {
   return parseShopifyOrdersResponse(raw);
+}
+
+export function parsePolicyBrokerShopifySearchInput(raw: unknown): ParseSuccess<ShopifySearchRequest> | ParseFailure {
+  return parseShopifySearchRequest(raw);
+}
+
+export function parsePolicyBrokerShopifySearchResult(raw: unknown): ParseSuccess<ShopifySearchResponse> | ParseFailure {
+  return parseShopifySearchResponse(raw);
 }

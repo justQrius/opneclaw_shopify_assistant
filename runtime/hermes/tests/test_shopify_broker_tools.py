@@ -133,6 +133,18 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         self.assertIn("#1001", result)
         self.assertIn("2026-04-01", result)
 
+    def test_render_search_result_returns_text_for_allow(self):
+        result = broker_tools.render_search_result(
+            {
+                "decision": "allow",
+                "message": "ok",
+                "result": {
+                    "text": 'Store search for "AgentPi" as of 2026-04-01T00:00:00.000Z\n\nProducts:\n- AgentPi Max'
+                },
+            }
+        )
+        self.assertIn('Store search for "AgentPi"', result)
+
     def test_render_sync_result_hides_workflow_ids(self):
         result = broker_tools.render_sync_result(
             {
@@ -175,6 +187,12 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         )
         self.assertIn("I can't list orders right now.", result)
 
+    def test_render_search_result_denies_gracefully(self):
+        result = broker_tools.render_search_result(
+            {"decision": "deny", "message": "Owner search reads are blocked"}
+        )
+        self.assertIn("I can't search the store right now.", result)
+
     def test_shopify_products_handler_returns_graceful_runtime_message(self):
         with patch.object(
             broker_tools,
@@ -210,6 +228,17 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         ):
             result = asyncio.run(broker_tools.shopify_orders_handler({}, task_id="task-1"))
         self.assertIn("I couldn't fetch orders right now.", result)
+
+    def test_shopify_search_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "execute_policy_operation",
+            side_effect=RuntimeError("Local policy service is unavailable right now."),
+        ):
+            result = asyncio.run(
+                broker_tools.shopify_search_handler({"query": "AgentPi"}, task_id="task-1")
+            )
+        self.assertIn("I couldn't search the store right now.", result)
 
     def test_shopify_orders_handler_forwards_query_filter(self):
         captured = {}
@@ -266,6 +295,33 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
             {"first": 4, "query": "title:hoodie"},
         )
         self.assertIn("Green Hoodie", result)
+
+    def test_shopify_search_handler_forwards_resource_scope(self):
+        captured = {}
+
+        def fake_execute(operation, **kwargs):
+            captured["operation"] = operation
+            captured["input_payload"] = kwargs.get("input_payload")
+            return {
+                "decision": "allow",
+                "message": "ok",
+                "result": {"text": 'Store search for "AgentPi" as of 2026-04-01T00:00:00.000Z'},
+            }
+
+        with patch.object(broker_tools, "execute_policy_operation", side_effect=fake_execute):
+            result = asyncio.run(
+                broker_tools.shopify_search_handler(
+                    {"query": "AgentPi", "resources": ["products", "inventory"], "limit": 4},
+                    task_id="task-1",
+                )
+            )
+
+        self.assertEqual(captured["operation"], "shopify.search")
+        self.assertEqual(
+            captured["input_payload"],
+            {"query": "AgentPi", "first": 4, "resources": ["products", "inventory"]},
+        )
+        self.assertIn('Store search for "AgentPi"', result)
 
     def test_render_sync_result_denies_gracefully(self):
         result = broker_tools.render_sync_result(
