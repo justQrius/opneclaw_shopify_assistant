@@ -385,6 +385,83 @@ describe("policy broker HTTP server", () => {
     });
   });
 
+  it("allows shopify.briefContext and returns the latest brief context", async () => {
+    const config: PolicyBrokerConfig = {
+      auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
+      operations: {
+        "shopify.briefContext": {
+          decision: "allow",
+          reason: "Allow owner brief continuity reads",
+          allowedChannels: ["telegram"],
+          allowedSubjects: ["owner"],
+        },
+      },
+    };
+
+    const server = createPolicyBrokerServer({
+      loadConfig: async () => config,
+      executeRequest: async () => ({
+        decision: "allow",
+        reason: "Allow owner brief continuity reads",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          ok: true,
+          text: "Latest brief context from 2026-04-01\n\nStore needs attention today.",
+          generatedAt: "2026-04-01T00:00:00.000Z",
+          openingLine: "Store needs attention today.",
+          issueCount: 1,
+          topIssueTitle: "2 open orders are aging past 48h.",
+          issues: [
+            {
+              kind: "unfulfilled_order_aging",
+              severity: "critical",
+              title: "2 open orders are aging past 48h.",
+              evidence: "Oldest open orders: #1001 (3d old), #1002 (2d old).",
+              recommendation: "Review fulfillment on #1001 and #1002 first.",
+            },
+          ],
+        },
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/policy/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "shopify.briefContext",
+        actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
+        input: {},
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      decision: "allow",
+      operation: "shopify.briefContext",
+      message: "Allow owner brief continuity reads",
+      result: {
+        ok: true,
+        text: "Latest brief context from 2026-04-01\n\nStore needs attention today.",
+        generatedAt: "2026-04-01T00:00:00.000Z",
+        openingLine: "Store needs attention today.",
+        issueCount: 1,
+        topIssueTitle: "2 open orders are aging past 48h.",
+        issues: [
+          {
+            kind: "unfulfilled_order_aging",
+            severity: "critical",
+            title: "2 open orders are aging past 48h.",
+            evidence: "Oldest open orders: #1001 (3d old), #1002 (2d old).",
+            recommendation: "Review fulfillment on #1001 and #1002 first.",
+          },
+        ],
+      },
+    });
+  });
+
   it("allows shopify.orders and returns the rendered text", async () => {
     const config: PolicyBrokerConfig = {
       auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),

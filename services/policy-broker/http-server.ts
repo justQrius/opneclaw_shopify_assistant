@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import {
   parsePolicyBrokerShopifyAttentionInput,
   parsePolicyBrokerShopifyAttentionResult,
+  parsePolicyBrokerShopifyBriefContextInput,
+  parsePolicyBrokerShopifyBriefContextResult,
   parsePolicyBrokerShopifyInventoryInput,
   parsePolicyBrokerShopifyInventoryResult,
   parsePolicyBrokerShopifyOrdersInput,
@@ -245,6 +247,39 @@ async function callShopifyAttention(domainServiceBaseUrl: string, input: unknown
   };
 }
 
+async function callShopifyBriefContext(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
+  const parsedInput = parsePolicyBrokerShopifyBriefContextInput(input);
+  if (!parsedInput.ok) {
+    return {
+      decision: "deny",
+      reason: parsedInput.error,
+      forwarded: false,
+    };
+  }
+
+  const response = await fetch(`${domainServiceBaseUrl}/v1/shopify/brief-context`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parsedInput.value),
+  });
+
+  const json = await response.json();
+  const parsedResult = parsePolicyBrokerShopifyBriefContextResult(json);
+  if (!parsedResult.ok) {
+    throw new Error(`Domain service returned invalid shopify.briefContext result: ${parsedResult.error}`);
+  }
+
+  return {
+    decision: "allow",
+    reason: "Allowed by initial owner brief continuity policy",
+    forwarded: true,
+    result: parsedResult.value,
+    resultOk: parsedResult.value.ok,
+  };
+}
+
 async function callShopifyProducts(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
   const parsedInput = parsePolicyBrokerShopifyProductsInput(input);
   if (!parsedInput.ok) {
@@ -443,6 +478,9 @@ export async function executePolicyRequest(
   }
   if (request.operation === "shopify.attention") {
     return callShopifyAttention(domainServiceBaseUrl, request.input);
+  }
+  if (request.operation === "shopify.briefContext") {
+    return callShopifyBriefContext(domainServiceBaseUrl, request.input);
   }
   if (request.operation === "shopify.products") {
     return callShopifyProducts(domainServiceBaseUrl, request.input);

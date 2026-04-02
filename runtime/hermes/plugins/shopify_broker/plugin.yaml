@@ -5,6 +5,7 @@ author: OpenClaw Assistant Business
 requires_env:
   - POLICY_BROKER_URL
 provides_tools:
+  - shopify_brief_context
   - shopify_attention
   - shopify_status
   - shopify_search

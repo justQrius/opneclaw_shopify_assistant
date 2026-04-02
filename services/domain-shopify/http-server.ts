@@ -21,6 +21,11 @@ import {
   type ShopifyAttentionResponse,
 } from "../../shared/contracts/shopify-attention.js";
 import {
+  parseShopifyBriefContextRequest,
+  parseShopifyBriefContextResponse,
+  type ShopifyBriefContextResponse,
+} from "../../shared/contracts/shopify-brief-context.js";
+import {
   parseShopifyInventoryRequest,
   parseShopifyInventoryResponse,
   type ShopifyInventoryRequest,
@@ -54,6 +59,7 @@ const DEFAULT_PORT = 8787;
 const MAX_BODY_BYTES = 64 * 1024;
 const DEFAULT_ADMIN_API_VERSION = "2026-01";
 const SNAPSHOT_LATEST_FILENAME = "latest.json";
+const BRIEF_LATEST_FILENAME = "brief-latest.json";
 
 type PluginConfigLoader = () => Promise<unknown>;
 type StatusExecutor = (args: StatusArgs, pluginConfig: unknown) => Promise<ShopifyStatusResponse>;
@@ -65,6 +71,7 @@ type AttentionExecutor = (
   args: ShopifyAttentionRequest,
   pluginConfig: unknown,
 ) => Promise<ShopifyAttentionResponse>;
+type BriefContextExecutor = (pluginConfig: unknown) => Promise<ShopifyBriefContextResponse>;
 type OrdersExecutor = (
   args: ShopifyOrdersRequest,
   pluginConfig: unknown,
@@ -77,6 +84,15 @@ type SearchExecutor = (
   args: ShopifySearchRequest,
   pluginConfig: unknown,
 ) => Promise<ShopifySearchResponse>;
+
+type StoredBriefSummary = {
+  version?: unknown;
+  generatedAt?: unknown;
+  openingLine?: unknown;
+  topIssueTitle?: unknown;
+  issueTitles?: unknown;
+  issues?: unknown;
+};
 
 type DomainShopifyConfig = {
   storeDomain: string;
@@ -447,6 +463,40 @@ async function loadLatestSnapshots(storeDomain: string): Promise<SnapshotsContai
   return read.exists ? read.value : null;
 }
 
+async function loadLatestBriefSummary(storeDomain: string): Promise<StoredBriefSummary | null> {
+  const layout = await ensureStorageLayout(storeDomain.toLowerCase());
+  const briefLatestPath = path.join(layout.baseDir, BRIEF_LATEST_FILENAME);
+  const read = await readJsonFile<StoredBriefSummary | null>(briefLatestPath, null).catch(() => ({
+    value: null as StoredBriefSummary | null,
+    exists: false,
+  }));
+  return read.exists ? read.value : null;
+}
+
+function formatBriefContextText(response: ShopifyBriefContextResponse): string {
+  const header = `Latest brief context from ${formatDateLabel(response.generatedAt)}`;
+  const lines: string[] = [header, "", response.openingLine];
+
+  if (response.issues.length === 0) {
+    lines.push("", "No active issues were flagged in the latest brief.");
+  } else {
+    lines.push("", "Latest brief issues:");
+    for (const [index, issue] of response.issues.entries()) {
+      lines.push(
+        `${index + 1}. [${formatEnumLabel(issue.severity)}] ${issue.kind} — ${issue.title}`,
+        `   Evidence: ${issue.evidence}`,
+        `   Recommended next action: ${issue.recommendation}`,
+      );
+    }
+  }
+
+  lines.push(
+    "",
+    "Use this as continuity context only. Refresh the relevant current facts before making a current-state claim.",
+  );
+  return lines.join("\n");
+}
+
 export async function executeAttentionRequest(
   args: ShopifyAttentionRequest,
   pluginConfig: unknown,
@@ -505,6 +555,71 @@ export async function executeAttentionRequest(
     throw new Error(parsed.error);
   }
   return parsed.value;
+}
+
+export async function executeBriefContextRequest(pluginConfig: unknown): Promise<ShopifyBriefContextResponse> {
+  const config = parseDomainConfig(pluginConfig);
+  const stored = await loadLatestBriefSummary(config.storeDomain);
+
+  if (!stored || typeof stored.generatedAt !== "string" || !stored.generatedAt.trim()) {
+    const fallbackGeneratedAt = new Date().toISOString();
+    const parsed = parseShopifyBriefContextResponse({
+      ok: false,
+      text: [
+        "Latest brief context is unavailable right now.",
+        "Run a refresh or wait for the next brief, then try again.",
+      ].join("\n"),
+      generatedAt: fallbackGeneratedAt,
+      openingLine: "Latest brief context is unavailable right now.",
+      issueCount: 0,
+      issues: [],
+    });
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    return parsed.value;
+  }
+
+  const rawIssues = Array.isArray(stored.issues) ? stored.issues : [];
+  const issues = rawIssues
+    .map((issue) =>
+      parseShopifyBriefContextResponse({
+        ok: true,
+        text: "",
+        generatedAt: String(stored.generatedAt),
+        openingLine:
+          typeof stored.openingLine === "string" && stored.openingLine.trim()
+            ? stored.openingLine.trim()
+            : "Latest brief context loaded.",
+        issueCount: 1,
+        issues: [issue],
+      }),
+    )
+    .filter((parsed): parsed is { ok: true; value: ShopifyBriefContextResponse } => parsed.ok)
+    .map((parsed) => parsed.value.issues[0]!);
+
+  const parsed = parseShopifyBriefContextResponse({
+    ok: true,
+    text: "",
+    generatedAt: stored.generatedAt.trim(),
+    openingLine:
+      typeof stored.openingLine === "string" && stored.openingLine.trim()
+        ? stored.openingLine.trim()
+        : "Latest brief context loaded.",
+    issueCount: issues.length,
+    ...(typeof stored.topIssueTitle === "string" && stored.topIssueTitle.trim()
+      ? { topIssueTitle: stored.topIssueTitle.trim() }
+      : {}),
+    issues,
+  });
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
+
+  return {
+    ...parsed.value,
+    text: formatBriefContextText(parsed.value),
+  };
 }
 
 function buildOrdersQuery(status: ShopifyOrdersRequest["status"], query?: string): string | undefined {
@@ -907,6 +1022,7 @@ export function createDomainShopifyServer(options: {
   executeStatus: StatusExecutor;
   executeProducts: ProductsExecutor;
   executeAttention: AttentionExecutor;
+  executeBriefContext: BriefContextExecutor;
   executeOrders: OrdersExecutor;
   executeInventory: InventoryExecutor;
   executeSearch?: SearchExecutor;
@@ -927,6 +1043,7 @@ export function createDomainShopifyServer(options: {
         req.method !== "POST" ||
         (req.url !== "/v1/shopify/status" &&
           req.url !== "/v1/shopify/attention" &&
+          req.url !== "/v1/shopify/brief-context" &&
           req.url !== "/v1/shopify/products" &&
           req.url !== "/v1/shopify/orders" &&
           req.url !== "/v1/shopify/inventory" &&
@@ -944,6 +1061,8 @@ export function createDomainShopifyServer(options: {
           ? parseShopifyInventoryRequest(body)
           : req.url === "/v1/shopify/orders"
           ? parseShopifyOrdersRequest(body)
+          : req.url === "/v1/shopify/brief-context"
+          ? parseShopifyBriefContextRequest(body)
           : req.url === "/v1/shopify/attention"
           ? parseShopifyAttentionRequest(body)
           : req.url === "/v1/shopify/products"
@@ -962,6 +1081,8 @@ export function createDomainShopifyServer(options: {
           ? await options.executeInventory(parsed.value, pluginConfig)
           : req.url === "/v1/shopify/orders"
           ? await options.executeOrders(parsed.value, pluginConfig)
+          : req.url === "/v1/shopify/brief-context"
+          ? await options.executeBriefContext(pluginConfig)
           : req.url === "/v1/shopify/attention"
           ? await options.executeAttention(parsed.value, pluginConfig)
           : req.url === "/v1/shopify/products"
@@ -990,6 +1111,7 @@ async function main() {
     executeStatus: executeStatusRequest,
     executeProducts: executeProductsRequest,
     executeAttention: executeAttentionRequest,
+    executeBriefContext: executeBriefContextRequest,
     executeOrders: executeOrdersRequest,
     executeInventory: executeInventoryRequest,
     executeSearch: executeSearchRequest,

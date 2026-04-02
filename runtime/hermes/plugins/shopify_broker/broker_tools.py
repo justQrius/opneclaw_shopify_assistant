@@ -158,6 +158,22 @@ def render_attention_result(response: dict[str, Any]) -> str:
     raise RuntimeError("Unexpected attention decision from policy service.")
 
 
+def render_brief_context_result(response: dict[str, Any]) -> str:
+    decision = response.get("decision")
+    if decision == "allow":
+        result = response.get("result")
+        if isinstance(result, dict):
+            text = result.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        raise RuntimeError("Brief context response was incomplete.")
+    if decision == "deny":
+        return _graceful_block_message("I can't load the latest brief context right now.", response.get("message"))
+    if decision == "pending":
+        return "Latest brief context is queued right now. Try again in a moment."
+    raise RuntimeError("Unexpected brief context decision from policy service.")
+
+
 def render_products_result(response: dict[str, Any]) -> str:
     decision = response.get("decision")
     if decision == "allow":
@@ -267,6 +283,20 @@ async def shopify_attention_handler(args: dict[str, Any], **kwargs: Any) -> str:
         return _graceful_runtime_message("I couldn't fetch the operator attention queue right now.", error)
 
 
+async def shopify_brief_context_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    del args
+    try:
+        response = execute_policy_operation(
+            "shopify.briefContext",
+            input_payload={},
+            task_id=kwargs.get("task_id"),
+            honcho_session_key=kwargs.get("honcho_session_key"),
+        )
+        return render_brief_context_result(response)
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't load the latest brief context right now.", error)
+
+
 async def shopify_products_handler(args: dict[str, Any], **kwargs: Any) -> str:
     try:
         response = execute_policy_operation(
@@ -352,6 +382,28 @@ async def shopify_sync_handler(args: dict[str, Any], **kwargs: Any) -> str:
 
 
 def register_tools(ctx) -> None:
+    ctx.register_tool(
+        name="shopify_brief_context",
+        toolset="shopify",
+        schema={
+            "name": "shopify_brief_context",
+            "description": (
+                "Load the latest brief context that Ownerbot already sent, including the top flagged issues. "
+                "Use this when the owner refers to 'that issue', yesterday's brief, or a recently flagged problem "
+                "without naming the exact order or product."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False,
+            },
+        },
+        handler=shopify_brief_context_handler,
+        requires_env=["POLICY_BROKER_URL"],
+        is_async=True,
+        description="Load the latest brokered brief context for continuity-aware follow-ups.",
+        emoji="memo",
+    )
     ctx.register_tool(
         name="shopify_attention",
         toolset="shopify",

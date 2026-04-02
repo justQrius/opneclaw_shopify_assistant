@@ -31,6 +31,24 @@ const attentionOk = {
   asOf: "2026-04-01T00:00:00.000Z",
 };
 
+const briefContextOk = {
+  ok: true as const,
+  text: "Latest brief context from 2026-04-01\n\nStore needs attention today.\n\nLatest brief issues:\n1. [Critical] unfulfilled_order_aging — 2 open orders are aging past 48h.\n   Evidence: Oldest open orders: #1001 (3d old), #1002 (2d old).\n   Recommended next action: Review fulfillment on #1001 and #1002 first.\n\nUse this as continuity context only. Refresh the relevant current facts before making a current-state claim.",
+  generatedAt: "2026-04-01T00:00:00.000Z",
+  openingLine: "Store needs attention today.",
+  issueCount: 1,
+  topIssueTitle: "2 open orders are aging past 48h.",
+  issues: [
+    {
+      kind: "unfulfilled_order_aging" as const,
+      severity: "critical" as const,
+      title: "2 open orders are aging past 48h.",
+      evidence: "Oldest open orders: #1001 (3d old), #1002 (2d old).",
+      recommendation: "Review fulfillment on #1001 and #1002 first.",
+    },
+  ],
+};
+
 const inventoryOk = {
   ok: true as const,
   text: "Inventory watch as of 2026-04-01T00:00:00.000Z\n\n1. Green Hoodie — Small — Low stock — 3 on hand",
@@ -65,6 +83,7 @@ describe("domain Shopify HTTP server", () => {
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "ok" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "ok",
@@ -97,6 +116,7 @@ describe("domain Shopify HTTP server", () => {
         text: `status for ${(pluginConfig as { storeDomain: string }).storeDomain}`,
       }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "unused",
@@ -134,6 +154,7 @@ describe("domain Shopify HTTP server", () => {
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "ok" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "ok",
@@ -186,6 +207,7 @@ describe("domain Shopify HTTP server", () => {
         ],
         asOf: "2026-04-01T00:00:00.000Z",
       }),
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "unused",
@@ -230,11 +252,47 @@ describe("domain Shopify HTTP server", () => {
     });
   });
 
+  it("accepts a valid brief-context request", async () => {
+    const server = createDomainShopifyServer({
+      loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
+      executeStatus: async () => ({ ok: true, text: "unused" }),
+      executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeInventory: async () => inventoryOk,
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/shopify/brief-context`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(briefContextOk);
+  });
+
   it("rejects an invalid attention request", async () => {
     const server = createDomainShopifyServer({
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "unused" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "unused",
@@ -272,6 +330,7 @@ describe("domain Shopify HTTP server", () => {
       loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
       executeStatus: async () => ({ ok: true, text: "unused" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async (args, pluginConfig) => ({
         ok: true,
         text: `products for ${(pluginConfig as { storeDomain: string }).storeDomain} query=${args.query ?? ""} first=${args.first ?? 10}`,
@@ -332,6 +391,7 @@ describe("domain Shopify HTTP server", () => {
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "unused" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "unused",
@@ -369,6 +429,7 @@ describe("domain Shopify HTTP server", () => {
       loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
       executeStatus: async () => ({ ok: true, text: "unused" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "unused",
@@ -444,6 +505,7 @@ describe("domain Shopify HTTP server", () => {
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "unused" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "unused",
@@ -481,6 +543,7 @@ describe("domain Shopify HTTP server", () => {
       loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
       executeStatus: async () => ({ ok: true, text: "unused" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "unused",
@@ -545,6 +608,7 @@ describe("domain Shopify HTTP server", () => {
       loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
       executeStatus: async () => ({ ok: true, text: "unused" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "unused",
@@ -598,6 +662,7 @@ describe("domain Shopify HTTP server", () => {
       loadPluginConfig: async () => ({}),
       executeStatus: async () => ({ ok: true, text: "unused" }),
       executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
       executeProducts: async () => ({
         ok: true,
         text: "unused",

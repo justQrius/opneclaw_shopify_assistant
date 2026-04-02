@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDailyBriefText } from "./brief.js";
+import { buildBriefContinuityLine, buildDailyBriefText } from "./brief.js";
 
 describe("daily brief rendering", () => {
   it("renders operator-style framing and attention content", () => {
@@ -26,9 +26,27 @@ describe("daily brief rendering", () => {
       asOfText: "2026-04-01 06:00 (America/Toronto)",
     });
 
-    expect(text).toContain("Operator check-in for test.myshopify.com.");
+    expect(text).toContain(
+      "Morning. I checked the latest store snapshot, open orders, and watched inventory for test.myshopify.com.",
+    );
     expect(text).toContain("Store needs attention today.");
     expect(text).toContain("Performance snapshot:");
-    expect(text).toContain("Reply with 'what needs attention?'");
+    expect(text).toContain("If you want me to drill in");
+  });
+
+  it("renders a continuity line when yesterday's top issue still matters", () => {
+    const continuityLine = buildBriefContinuityLine({
+      previous: {
+        version: 1,
+        generatedAt: "2026-04-01T10:00:00.000Z",
+        openingLine: "Store needs attention today.",
+        topIssueTitle: "8 open orders are aging past 48h.",
+        issueTitles: ["8 open orders are aging past 48h."],
+      },
+      currentOpeningLine: "Store needs attention today.",
+      currentIssueTitles: ["8 open orders are aging past 48h."],
+    });
+
+    expect(continuityLine).toBe("Yesterday I flagged the same top issue: 8 open orders are aging past 48h.");
   });
 });

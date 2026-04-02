@@ -6,12 +6,13 @@ import type {
   SnapshotsContainer,
   TopProductSnapshot,
 } from "./snapshots.js";
+import type { ShopifyAttentionIssue } from "../../../shared/contracts/shopify-attention.js";
 import {
   buildOperatorAttentionReport,
   fetchOpenOrdersForOperator,
   renderOperatorAttentionText,
 } from "./operator.js";
-import { ensureStorageLayout, readJsonFile } from "./storage.js";
+import { ensureStorageLayout, readJsonFile, writeJsonFile } from "./storage.js";
 import {
   addDaysIsoDate,
   formatAsOf,
@@ -54,6 +55,16 @@ type ShopifyAssistantConfig = {
 const DEFAULT_REFRESH_EVERY_HOURS = 6;
 const DEFAULT_LOW_STOCK_THRESHOLD = 5;
 const SNAPSHOT_LATEST_FILENAME = "latest.json";
+const BRIEF_LATEST_FILENAME = "brief-latest.json";
+
+type StoredBriefSummary = {
+  version: 1;
+  generatedAt: string;
+  openingLine: string;
+  topIssueTitle?: string;
+  issueTitles: string[];
+  issues?: ShopifyAttentionIssue[];
+};
 
 function parseConfig(raw: unknown):
   | {
@@ -107,6 +118,7 @@ function parseConfig(raw: unknown):
 
 export function buildDailyBriefText(params: {
   storeDomain: string;
+  continuityLine?: string;
   revenueLine: string;
   ordersLine: string;
   aovLine: string;
@@ -120,8 +132,10 @@ export function buildDailyBriefText(params: {
     params.warnings && params.warnings.length > 0 ? ["", ...params.warnings.map((warning) => `Warning: ${warning}`)] : [];
 
   return [
-    "Good morning!",
-    `Operator check-in for ${params.storeDomain}.`,
+    `Morning. I checked the latest store snapshot, open orders, and watched inventory for ${params.storeDomain}.`,
+    ...(typeof params.continuityLine === "string" && params.continuityLine.trim()
+      ? ["", params.continuityLine.trim()]
+      : []),
     "",
     params.attentionText,
     "",
@@ -137,8 +151,36 @@ export function buildDailyBriefText(params: {
     `Snapshot freshness: ${params.asOfText}`,
     ...warningBlock,
     "",
-    "Reply with 'what needs attention?' if you want the live issue queue on demand.",
+    "If you want me to drill in, reply with 'what needs attention?' or ask about the specific issue you want to inspect.",
   ].join("\n").trim();
+}
+
+export function buildBriefContinuityLine(params: {
+  previous: StoredBriefSummary | null;
+  currentOpeningLine: string;
+  currentIssueTitles: string[];
+}): string | null {
+  const previous = params.previous;
+  if (!previous || previous.version !== 1) {
+    return null;
+  }
+
+  const priorTop = typeof previous.topIssueTitle === "string" ? previous.topIssueTitle.trim() : "";
+  const currentTop = params.currentIssueTitles[0]?.trim() ?? "";
+
+  if (!priorTop && !currentTop) {
+    return null;
+  }
+  if (priorTop && currentTop && priorTop === currentTop) {
+    return `Yesterday I flagged the same top issue: ${currentTop}`;
+  }
+  if (priorTop && !currentTop) {
+    return `Yesterday the top issue was ${priorTop}. It is not showing up in the current store data.`;
+  }
+  if (!priorTop && currentTop) {
+    return `Yesterday the store looked stable. Today the main issue is ${currentTop}`;
+  }
+  return `Yesterday the top issue was ${priorTop}. Today the main issue is ${currentTop}`;
 }
 
 export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolContext) {
@@ -256,8 +298,42 @@ export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolConte
     now,
   });
 
+  const briefLatestPath = path.join(layout.baseDir, BRIEF_LATEST_FILENAME);
+  const priorBriefRead = await readJsonFile<StoredBriefSummary | null>(briefLatestPath, null).catch(() => ({
+    value: null as StoredBriefSummary | null,
+    exists: false,
+  }));
+  const continuityLine = buildBriefContinuityLine({
+    previous: priorBriefRead.value,
+    currentOpeningLine: attentionReport.openingLine,
+    currentIssueTitles: attentionReport.issues.map((issue) => issue.title),
+  });
+
+  const nextBriefSummary: StoredBriefSummary = {
+    version: 1,
+    generatedAt: new Date().toISOString(),
+    openingLine: attentionReport.openingLine,
+    ...(attentionReport.issues[0]?.title ? { topIssueTitle: attentionReport.issues[0].title } : {}),
+    issueTitles: attentionReport.issues.map((issue) => issue.title),
+    issues: attentionReport.issues.map((issue) => ({
+      kind: issue.kind,
+      severity: issue.severity,
+      title: issue.title,
+      evidence: issue.evidence,
+      recommendation: issue.recommendation,
+    })),
+  };
+  try {
+    await writeJsonFile(briefLatestPath, nextBriefSummary);
+  } catch (error) {
+    warnings.push(
+      `Brief continuity summary could not be persisted: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+
   const text = buildDailyBriefText({
     storeDomain: parsed.storeDomain,
+    ...(continuityLine ? { continuityLine } : {}),
     revenueLine,
     ordersLine,
     aovLine,
@@ -265,7 +341,7 @@ export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolConte
     topProductsLines: topProductsLines.map((line) => line.replace(/^\d+\.\s*/, "")),
     attentionText: renderOperatorAttentionText(attentionReport),
     asOfText,
-    warnings: [],
+    warnings,
   });
 
   const details: DailyBriefDetails = {

@@ -100,6 +100,18 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         )
         self.assertIn("Attention Now", result)
 
+    def test_render_brief_context_result_returns_text_for_allow(self):
+        result = broker_tools.render_brief_context_result(
+            {
+                "decision": "allow",
+                "message": "ok",
+                "result": {
+                    "text": "Latest brief context from 2026-04-01\n\nStore needs attention today."
+                },
+            }
+        )
+        self.assertIn("Latest brief context", result)
+
     def test_render_products_result_returns_text_for_allow(self):
         result = broker_tools.render_products_result(
             {
@@ -169,6 +181,12 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         )
         self.assertIn("I can't check the operator attention queue right now.", result)
 
+    def test_render_brief_context_result_denies_gracefully(self):
+        result = broker_tools.render_brief_context_result(
+            {"decision": "deny", "message": "Owner brief continuity reads are blocked"}
+        )
+        self.assertIn("I can't load the latest brief context right now.", result)
+
     def test_render_products_result_denies_gracefully(self):
         result = broker_tools.render_products_result(
             {"decision": "deny", "message": "Owner product reads are blocked"}
@@ -210,6 +228,15 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         ):
             result = asyncio.run(broker_tools.shopify_attention_handler({}, task_id="task-1"))
         self.assertIn("I couldn't fetch the operator attention queue right now.", result)
+
+    def test_shopify_brief_context_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "execute_policy_operation",
+            side_effect=RuntimeError("Local policy service is unavailable right now."),
+        ):
+            result = asyncio.run(broker_tools.shopify_brief_context_handler({}, task_id="task-1"))
+        self.assertIn("I couldn't load the latest brief context right now.", result)
 
     def test_shopify_inventory_handler_returns_graceful_runtime_message(self):
         with patch.object(
