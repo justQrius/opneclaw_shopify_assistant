@@ -266,3 +266,44 @@ Use this file to record meaningful deployable changes.
     richer order/product detail flows
   - consider small follow-up hygiene for shared graceful runtime error handling
     across all Hermes broker tools
+
+### REL-009 - WP-035 owner agentic surface upgrade (2026-04-02T02:02:48Z)
+
+- Version or identifier: `WP-035`
+- Scope:
+  - added deterministic operator issue derivation and upgraded the daily brief
+    to include `Attention Now` plus operator-style framing
+  - added brokered `shopify_attention`, richer `shopify_orders`, live
+    `shopify_inventory`, and broad `shopify_search` capability-family support
+  - widened the Hermes owner surface so common prompts can trigger multi-tool
+    investigation instead of a single point-tool reply
+  - tightened Ownerbot SOUL guidance so broad catalog opinions require fresh
+    brokered reads and cannot rely on stale session memory for buying-pattern
+    commentary
+  - recorded the next operator-product program shape in `D017`
+- Risk:
+  - moderate, because the owner-facing Telegram behavior changed materially and
+    now depends more heavily on SOUL/tool-routing quality in addition to the
+    existing broker/domain chain
+  - bounded by the unchanged read-only trust boundary, broker mediation,
+    localhost-only service binds, and the fact that no new write-path authority
+    was introduced
+- Deploy notes:
+  - proof-host domain service, policy broker, and Hermes runtime must be
+    refreshed together to pick up the widened read surface
+  - live Telegram proof on the Hermes host showed correct routing for
+    `what needs attention`, `how is the store doing`, specific order lookup,
+    inventory lookup, and cross-store search prompts
+  - the late SOUL guardrail for catalog opinions was also proven live by
+    requiring fresh `shopify_products` and `shopify_orders` reads in the same
+    turn before commentary about buying patterns
+- Rollback notes:
+  - revert the widened read-surface registrations and SOUL refinements, then
+    restart the affected Hermes/domain/broker services on the proof host
+  - the host-level rollback from `D015` remains available: stop Hermes proof-host
+    services and restart the hardened OpenClaw rollback host
+- Follow-up:
+  - move from capability-family foundation to continuity, voice, and proactive
+    brief/chat handoff in `WP-036`
+  - keep SOUL quality and tool-routing behavior under focused regression review
+    as the surface broadens

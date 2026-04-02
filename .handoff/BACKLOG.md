@@ -227,6 +227,17 @@ Closed after adding native Hermes brokered reads for `shopify_products` and
 (`R034`), and owner close-out (`R035`). The owner-facing Hermes runtime can now
 answer basic catalog and recent-order questions directly in chat.
 
+### WP-035 — Owner Agentic Surface Upgrade — Attention, Investigation, And Read Expansion
+
+**Status: completed and archived (`.handoff/archive/WP-035-done.md`) on 2026-04-02T02:02:48Z.**
+
+Closed after adding the first operator-style issue queue and brief upgrade,
+live brokered `shopify_attention`, richer order drill-down, inventory lookup,
+and broad `shopify_search`, plus the final fresh-read SOUL guardrails for
+catalog-opinion prompts. Reviewer approval was recorded in `R036` and owner
+close-out in `R037`. The owner-facing Hermes runtime now has a proven
+capability-family foundation for the operator product phase.
+
 ## Next Packet — Operator Product Program (D017)
 
 `WP-029` and `WP-030` remain paused by `D014`. `WP-026` is superseded.
@@ -235,7 +246,7 @@ program is the operator product sequence defined in `D017`.
 
 ### WP-036 — Operator Voice, Proactive Brief, And Cross-Session Continuity
 
-**Status: draft (queued behind WP-035 completion)**
+**Status: draft (next candidate, queued for approval)**
 
 #### Header
 

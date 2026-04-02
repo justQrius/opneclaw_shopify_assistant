@@ -1309,3 +1309,21 @@ Use this file to record durable review outcomes for active and completed work.
 - Required follow-up:
   - owner close-out approval to move `WP-035` to `done` and archive
   - continue SOUL quality/routing hardening in `WP-036` per `D017`
+
+### R037 - WP-035 close-out acceptance (2026-04-02T02:02:48Z)
+
+- Packet: `WP-035`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the `R036` review outcome and approved packet close-out
+  - the owner-facing Hermes runtime now has a proven operator-style read surface
+    built on brokered attention, order drill-down, inventory lookup, and broad
+    cross-store search
+  - the final late guardrail for catalog-opinion prompts now requires fresh
+    brokered reads before commentary, reducing the stale-memory failure mode
+  - the next product gap is continuity, voice, and proactive follow-through,
+    which is already sequenced into `WP-036` by `D017`
+- Required follow-up:
+  - none
