@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,7 +13,15 @@ import { resolveSecretRef } from "../../extensions/shopify-assistant/src/secrets
 import type { SnapshotMeta, SnapshotsContainer } from "../../extensions/shopify-assistant/src/snapshots.js";
 import { ensureStorageLayout, readJsonFile } from "../../extensions/shopify-assistant/src/storage.js";
 import { status, type StatusArgs } from "../../extensions/shopify-assistant/src/status.js";
-import { formatMoney, normalizeStoreDomain, safeArray, toSafeErrorMessage } from "../../extensions/shopify-assistant/src/utils.js";
+import {
+  addDaysIsoDate,
+  formatInt,
+  formatMoney,
+  normalizeStoreDomain,
+  pickKpiForDate,
+  safeArray,
+  toSafeErrorMessage,
+} from "../../extensions/shopify-assistant/src/utils.js";
 import {
   parseShopifyAttentionRequest,
   parseShopifyAttentionResponse,
@@ -26,11 +34,32 @@ import {
   type ShopifyBriefContextResponse,
 } from "../../shared/contracts/shopify-brief-context.js";
 import {
+  parseShopifyChangesRequest,
+  parseShopifyChangesResponse,
+  type ShopifyChangesRequest,
+  type ShopifyChangesResponse,
+} from "../../shared/contracts/shopify-changes.js";
+import {
+  parseShopifyGetRequest,
+  parseShopifyGetResponse,
+  type ShopifyGetRequest,
+  type ShopifyGetResponse,
+  type ShopifyGetResolvedResource,
+} from "../../shared/contracts/shopify-get.js";
+import {
   parseShopifyInventoryRequest,
   parseShopifyInventoryResponse,
   type ShopifyInventoryRequest,
   type ShopifyInventoryResponse,
 } from "../../shared/contracts/shopify-inventory.js";
+import {
+  parseShopifyMetricsRequest,
+  parseShopifyMetricsResponse,
+  type ShopifyMetricsRequest,
+  type ShopifyMetricsResponse,
+  type ShopifyMetricsTopProduct,
+  type ShopifyMetricsWindowSummary,
+} from "../../shared/contracts/shopify-metrics.js";
 import {
   parseShopifyOrdersRequest,
   parseShopifyOrdersResponse,
@@ -60,6 +89,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 const DEFAULT_ADMIN_API_VERSION = "2026-01";
 const SNAPSHOT_LATEST_FILENAME = "latest.json";
 const BRIEF_LATEST_FILENAME = "brief-latest.json";
+const BRIEF_PREVIOUS_FILENAME = "brief-previous.json";
 
 type PluginConfigLoader = () => Promise<unknown>;
 type StatusExecutor = (args: StatusArgs, pluginConfig: unknown) => Promise<ShopifyStatusResponse>;
@@ -72,6 +102,14 @@ type AttentionExecutor = (
   pluginConfig: unknown,
 ) => Promise<ShopifyAttentionResponse>;
 type BriefContextExecutor = (pluginConfig: unknown) => Promise<ShopifyBriefContextResponse>;
+type ChangesExecutor = (
+  args: ShopifyChangesRequest,
+  pluginConfig: unknown,
+) => Promise<ShopifyChangesResponse>;
+type GetExecutor = (
+  args: ShopifyGetRequest,
+  pluginConfig: unknown,
+) => Promise<ShopifyGetResponse>;
 type OrdersExecutor = (
   args: ShopifyOrdersRequest,
   pluginConfig: unknown,
@@ -80,6 +118,10 @@ type InventoryExecutor = (
   args: ShopifyInventoryRequest,
   pluginConfig: unknown,
 ) => Promise<ShopifyInventoryResponse>;
+type MetricsExecutor = (
+  args: ShopifyMetricsRequest,
+  pluginConfig: unknown,
+) => Promise<ShopifyMetricsResponse>;
 type SearchExecutor = (
   args: ShopifySearchRequest,
   pluginConfig: unknown,
@@ -394,6 +436,302 @@ function formatProductsText(response: ShopifyProductsResponse): string {
   return [header, "", ...lines].join("\n");
 }
 
+function sumMetric(entries: Array<{ revenueAmount: number; orders: number }>, field: "revenueAmount" | "orders"): number {
+  return entries.reduce((sum, entry) => {
+    const value = entry[field];
+    return sum + (Number.isFinite(value) ? value : 0);
+  }, 0);
+}
+
+function buildMetricsWindowSummary(
+  dailyKpis: SnapshotsContainer["dailyKpis"],
+  startDate: string,
+  endDate: string,
+  currencyCode: string,
+): ShopifyMetricsWindowSummary {
+  const entries = dailyKpis.filter((entry) => entry.date >= startDate && entry.date <= endDate);
+  const revenueAmount = Number(sumMetric(entries, "revenueAmount").toFixed(2));
+  const orders = Math.floor(sumMetric(entries, "orders"));
+  const aovAmount = Number((orders > 0 ? revenueAmount / orders : 0).toFixed(2));
+
+  return {
+    startDate,
+    endDate,
+    revenueAmount,
+    orders,
+    aovAmount,
+    currencyCode,
+  };
+}
+
+function formatMetricsDelta(current: number, prior: number | undefined, formatter: (value: number) => string): string {
+  const currentText = formatter(current);
+  if (prior === undefined) {
+    return currentText;
+  }
+  const diff = current - prior;
+  const sign = diff > 0 ? "+" : diff < 0 ? "-" : "";
+  const absDiff = Math.abs(diff);
+  const pct = prior === 0 ? null : (diff / prior) * 100;
+  const pctText = pct === null ? "n/a" : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
+  return `${currentText} (${sign}${formatter(absDiff)}, ${pctText} vs ${formatter(prior)})`;
+}
+
+function formatMetricsText(response: ShopifyMetricsResponse): string {
+  const lines = [`Metrics as of ${response.asOf}`, ""];
+
+  if (response.mode === "top_products") {
+    lines.push(
+      `Top movers from the latest snapshot window ending ${response.latestDate}:`,
+      ...(response.topProducts.length > 0
+        ? response.topProducts.map(
+            (product, index) =>
+              `${index + 1}. ${product.title} — ${formatInt(product.unitsSold)} units — ${formatMoney(
+                product.revenueAmount,
+                product.currencyCode,
+              )}`,
+          )
+        : ["No top-product movement is available in the current snapshot."]),
+    );
+  } else {
+    lines.push(
+      `Current window (${response.current.startDate} to ${response.current.endDate}):`,
+      `- Revenue: ${formatMetricsDelta(
+        response.current.revenueAmount,
+        response.prior?.revenueAmount,
+        (value) => formatMoney(value, response.current.currencyCode),
+      )}`,
+      `- Orders: ${formatMetricsDelta(response.current.orders, response.prior?.orders, (value) => formatInt(value))}`,
+      `- AOV: ${formatMetricsDelta(
+        response.current.aovAmount,
+        response.prior?.aovAmount,
+        (value) => formatMoney(value, response.current.currencyCode),
+      )}`,
+      "",
+      "Top movers:",
+      ...(response.topProducts.length > 0
+        ? response.topProducts.map(
+            (product, index) =>
+              `${index + 1}. ${product.title} — ${formatInt(product.unitsSold)} units — ${formatMoney(
+                product.revenueAmount,
+                product.currencyCode,
+              )}`,
+          )
+        : ["No top-product movement is available in the current snapshot."]),
+    );
+  }
+
+  if (response.warnings && response.warnings.length > 0) {
+    lines.push("", ...response.warnings.map((warning) => `Warning: ${warning}`));
+  }
+
+  return lines.join("\n");
+}
+
+function countInventoryState(
+  entries: SnapshotsContainer["inventoryWatch"],
+  predicate: (onHand: number) => boolean,
+): number {
+  return entries.filter((entry) => typeof entry.onHand === "number" && Number.isFinite(entry.onHand) && predicate(entry.onHand))
+    .length;
+}
+
+function parseStoredIssueTitles(summary: StoredBriefSummary | null): string[] {
+  if (!summary || !Array.isArray(summary.issueTitles)) {
+    return [];
+  }
+  return summary.issueTitles
+    .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
+    .map((entry) => entry.trim());
+}
+
+function formatSignedInt(value: number | undefined): string {
+  if (!Number.isFinite(value)) {
+    return "n/a";
+  }
+  if (value === 0) {
+    return "0";
+  }
+  return `${value > 0 ? "+" : ""}${Math.trunc(value)}`;
+}
+
+function formatSignedMoney(value: number | undefined, currencyCode: string): string {
+  if (!Number.isFinite(value)) {
+    return "n/a";
+  }
+  const amount = value ?? 0;
+  const base = formatMoney(Math.abs(amount), currencyCode);
+  if (amount === 0) {
+    return base;
+  }
+  return `${amount > 0 ? "+" : "-"}${base}`;
+}
+
+function formatChangesText(response: ShopifyChangesResponse): string {
+  const header = `Changes as of ${response.asOf}`;
+  const lines: string[] = [header, ""];
+  const basis =
+    response.previousDate && response.previousDate !== response.currentDate
+      ? `Compared ${response.currentDate} to ${response.previousDate}.`
+      : `Compared the latest store state to the prior stored baseline.`;
+
+  if (response.focus === "sales") {
+    lines.push(
+      basis,
+      "",
+      `- Revenue delta: ${formatSignedMoney(response.revenueDeltaAmount, "")}`,
+      `- Orders delta: ${formatSignedInt(response.ordersDelta)}`,
+    );
+  } else if (response.focus === "inventory") {
+    lines.push(
+      basis,
+      "",
+      `- Low-stock delta: ${formatSignedInt(response.lowStockDelta)}`,
+      `- Out-of-stock delta: ${formatSignedInt(response.outOfStockDelta)}`,
+    );
+  } else if (response.focus === "issues") {
+    lines.push(basis, "");
+    if (response.newIssueTitles.length === 0 && response.resolvedIssueTitles.length === 0) {
+      lines.push("No issue-queue change was detected in the stored brief context.");
+    } else {
+      if (response.newIssueTitles.length > 0) {
+        lines.push("New issues:");
+        lines.push(...response.newIssueTitles.map((title) => `- ${title}`));
+      }
+      if (response.resolvedIssueTitles.length > 0) {
+        lines.push(response.newIssueTitles.length > 0 ? "" : "Resolved issues:");
+        if (response.newIssueTitles.length > 0) {
+          lines.push("", "Resolved issues:");
+        }
+        lines.push(...response.resolvedIssueTitles.map((title) => `- ${title}`));
+      }
+    }
+  } else {
+    lines.push(
+      basis,
+      "",
+      `- Revenue delta: ${formatSignedMoney(response.revenueDeltaAmount, "")}`,
+      `- Orders delta: ${formatSignedInt(response.ordersDelta)}`,
+      `- Low-stock delta: ${formatSignedInt(response.lowStockDelta)}`,
+      `- Out-of-stock delta: ${formatSignedInt(response.outOfStockDelta)}`,
+    );
+
+    if (response.newIssueTitles.length > 0) {
+      lines.push("", "New issues:");
+      lines.push(...response.newIssueTitles.map((title) => `- ${title}`));
+    }
+    if (response.resolvedIssueTitles.length > 0) {
+      lines.push("", "Resolved issues:");
+      lines.push(...response.resolvedIssueTitles.map((title) => `- ${title}`));
+    }
+  }
+
+  if (response.warnings && response.warnings.length > 0) {
+    lines.push("", ...response.warnings.map((warning) => `Warning: ${warning}`));
+  }
+
+  return lines.join("\n");
+}
+
+function isOrderLookupQuery(query: string): boolean {
+  const trimmed = query.trim();
+  return /^#?\d{3,}$/.test(trimmed) || /(?:order\s*)?#\d{3,}/i.test(trimmed);
+}
+
+function buildOrderLookupQuery(query: string): string {
+  const trimmed = query.trim();
+  if (/name:\s*#?\d+/i.test(trimmed)) {
+    return trimmed;
+  }
+  const match = trimmed.match(/#?\d{3,}/);
+  if (match) {
+    const normalized = match[0].startsWith("#") ? match[0] : `#${match[0]}`;
+    return `name:${normalized}`;
+  }
+  return trimmed;
+}
+
+function formatOrderDetailText(query: string, response: ShopifyOrdersResponse): string {
+  if (response.orders.length === 0) {
+    return `I couldn't find an order matching "${query}".`;
+  }
+  if (response.orders.length > 1) {
+    return formatOrdersText(response);
+  }
+
+  const order = response.orders[0]!;
+  const lines = [
+    `Order ${order.name} as of ${response.asOf}`,
+    "",
+    `- Date: ${formatDateLabel(order.createdAt)}`,
+    `- Total: ${order.totalPriceText}`,
+    `- Fulfillment: ${formatEnumLabel(order.fulfillmentStatus)}`,
+    `- Items: ${order.lineItemCount}`,
+    `- Customer: ${order.customerFirstName ?? "unavailable"}`,
+    `- Payment / hold detail: unavailable in the current read surface`,
+  ];
+  if (Array.isArray(order.lineItems) && order.lineItems.length > 0) {
+    lines.push("", "Line items:", ...order.lineItems.map((lineItem) => `- ${lineItem}`));
+  }
+  return lines.join("\n");
+}
+
+function formatProductDetailText(
+  query: string,
+  products: ShopifyProductsResponse,
+  inventory: ShopifyInventoryResponse | null,
+): string {
+  if (products.products.length === 0) {
+    return `I couldn't find a product matching "${query}".`;
+  }
+  if (products.products.length > 1) {
+    return formatProductsText(products);
+  }
+
+  const product = products.products[0]!;
+  const lines = [
+    `Product ${product.title} as of ${products.asOf}`,
+    "",
+    `- Status: ${formatEnumLabel(product.status)}`,
+    `- Price: ${product.priceText}`,
+    `- Variants: ${product.variantCount}`,
+    `- Vendor: ${product.vendor ?? "unavailable"}`,
+    `- Type: ${product.productType ?? "unavailable"}`,
+  ];
+
+  if (inventory && inventory.items.length > 0) {
+    lines.push("", "Inventory:");
+    for (const item of inventory.items.slice(0, 5)) {
+      const variantLabel =
+        item.variantTitle && item.variantTitle.trim() ? ` — ${item.variantTitle.trim()}` : "";
+      lines.push(
+        `- ${item.productTitle}${variantLabel} — ${formatInventoryStateLabel(item.state)} — ${item.onHand} on hand`,
+      );
+    }
+  }
+
+  return lines.join("\n");
+}
+
+function formatInventoryDetailText(query: string, response: ShopifyInventoryResponse): string {
+  if (response.items.length === 0) {
+    return `I couldn't find inventory matching "${query}".`;
+  }
+  if (response.items.length > 1) {
+    return formatInventoryText(response);
+  }
+
+  const item = response.items[0]!;
+  const variantLabel =
+    item.variantTitle && item.variantTitle.trim() ? ` — ${item.variantTitle.trim()}` : "";
+  return [
+    `Inventory detail for ${item.productTitle}${variantLabel} as of ${response.asOf}`,
+    "",
+    `- State: ${formatInventoryStateLabel(item.state)}`,
+    `- On hand: ${item.onHand}`,
+  ].join("\n");
+}
+
 export async function executeProductsRequest(
   args: ShopifyProductsRequest,
   pluginConfig: unknown,
@@ -453,6 +791,187 @@ export async function executeProductsRequest(
   }
 }
 
+export async function executeMetricsRequest(
+  args: ShopifyMetricsRequest,
+  pluginConfig: unknown,
+): Promise<ShopifyMetricsResponse> {
+  const config = parseDomainConfig(pluginConfig);
+  const snapshots = await loadLatestSnapshots(config.storeDomain);
+
+  if (!snapshots) {
+    const fallbackAsOf = new Date().toISOString();
+    const parsed = parseShopifyMetricsResponse({
+      ok: false,
+      text: "Metrics are unavailable until fresh snapshots exist. Run a sync and try again.",
+      mode: args.mode ?? "overview",
+      asOf: fallbackAsOf,
+      latestDate: fallbackAsOf.slice(0, 10),
+      windowDays: args.windowDays ?? 7,
+      compareDays: args.compareDays ?? 7,
+      current: {
+        startDate: fallbackAsOf.slice(0, 10),
+        endDate: fallbackAsOf.slice(0, 10),
+        revenueAmount: 0,
+        orders: 0,
+        aovAmount: 0,
+        currencyCode: "",
+      },
+      topProducts: [],
+      warnings: ["Run a sync to generate snapshots first."],
+    });
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    return parsed.value;
+  }
+
+  const dailyKpis = safeArray(snapshots.dailyKpis).sort((a, b) => a.date.localeCompare(b.date));
+  const topProducts = safeArray(snapshots.topProducts);
+  const latestDate =
+    dailyKpis.length > 0
+      ? dailyKpis[dailyKpis.length - 1]!.date
+      : snapshots.meta?.asOf?.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
+  const windowDays = args.windowDays ?? 7;
+  const compareDays = args.compareDays ?? windowDays;
+  const topN = args.topN ?? 5;
+  const currentStartDate = addDaysIsoDate(latestDate, -(windowDays - 1));
+  const priorEndDate = addDaysIsoDate(currentStartDate, -1);
+  const priorStartDate = addDaysIsoDate(priorEndDate, -(compareDays - 1));
+  const currencyCode =
+    pickKpiForDate(dailyKpis, latestDate)?.currencyCode ||
+    dailyKpis.find((entry) => typeof entry.currencyCode === "string" && entry.currencyCode.trim())?.currencyCode ||
+    "";
+
+  const current = buildMetricsWindowSummary(dailyKpis, currentStartDate, latestDate, currencyCode);
+  const prior = buildMetricsWindowSummary(dailyKpis, priorStartDate, priorEndDate, currencyCode);
+  const warnings: string[] = [];
+
+  if (dailyKpis.length < windowDays) {
+    warnings.push(`Current snapshot contains only ${dailyKpis.length} day(s) of KPI data.`);
+  }
+  if (prior.orders === 0 && prior.revenueAmount === 0) {
+    warnings.push("Prior comparison window has little or no data.");
+  }
+  if (topProducts.length === 0) {
+    warnings.push("Top-product movement is empty in the latest snapshot.");
+  }
+
+  const responseTopProducts: ShopifyMetricsTopProduct[] = topProducts.slice(0, topN).map((product) => ({
+    productId: product.productId,
+    title: product.title,
+    unitsSold: product.unitsSold,
+    revenueAmount: product.revenueAmount,
+    currencyCode: product.currencyCode,
+  }));
+
+  const parsed = parseShopifyMetricsResponse({
+    ok: true,
+    text: "",
+    mode: args.mode ?? "overview",
+    asOf: snapshots.meta?.asOf ?? new Date().toISOString(),
+    latestDate,
+    windowDays,
+    compareDays,
+    current,
+    prior,
+    topProducts: responseTopProducts,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  });
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
+
+  return {
+    ...parsed.value,
+    text: formatMetricsText(parsed.value),
+  };
+}
+
+export async function executeChangesRequest(
+  args: ShopifyChangesRequest,
+  pluginConfig: unknown,
+): Promise<ShopifyChangesResponse> {
+  const config = parseDomainConfig(pluginConfig);
+  const snapshots = await loadLatestSnapshots(config.storeDomain);
+  if (!snapshots) {
+    const fallbackAsOf = new Date().toISOString();
+    const parsed = parseShopifyChangesResponse({
+      ok: false,
+      text: "Change tracking is unavailable until fresh snapshots exist. Run a sync and try again.",
+      focus: args.focus ?? "overview",
+      asOf: fallbackAsOf,
+      currentDate: fallbackAsOf.slice(0, 10),
+      newIssueTitles: [],
+      resolvedIssueTitles: [],
+      warnings: ["Run a sync to generate snapshots first."],
+    });
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    return parsed.value;
+  }
+
+  const dailyKpis = safeArray(snapshots.dailyKpis).sort((a, b) => a.date.localeCompare(b.date));
+  const currentDate =
+    dailyKpis.length > 0
+      ? dailyKpis[dailyKpis.length - 1]!.date
+      : snapshots.meta?.asOf?.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
+  const currentKpi = dailyKpis.length > 0 ? dailyKpis[dailyKpis.length - 1]! : null;
+  const previousKpi = dailyKpis.length > 1 ? dailyKpis[dailyKpis.length - 2]! : null;
+  const previousSnapshots = await loadPreviousSnapshots(config.storeDomain, currentDate);
+  const latestBrief = await loadLatestBriefSummary(config.storeDomain);
+  const previousBrief = await loadPreviousBriefSummary(config.storeDomain);
+
+  const currentLowStock = countInventoryState(safeArray(snapshots.inventoryWatch), (onHand) => onHand > 0 && onHand <= config.lowStockThreshold);
+  const currentOutOfStock = countInventoryState(safeArray(snapshots.inventoryWatch), (onHand) => onHand <= 0);
+  const previousLowStock = previousSnapshots
+    ? countInventoryState(safeArray(previousSnapshots.inventoryWatch), (onHand) => onHand > 0 && onHand <= config.lowStockThreshold)
+    : undefined;
+  const previousOutOfStock = previousSnapshots
+    ? countInventoryState(safeArray(previousSnapshots.inventoryWatch), (onHand) => onHand <= 0)
+    : undefined;
+
+  const currentIssueTitles = parseStoredIssueTitles(latestBrief);
+  const previousIssueTitles = parseStoredIssueTitles(previousBrief);
+  const newIssueTitles = currentIssueTitles.filter((title) => !previousIssueTitles.includes(title));
+  const resolvedIssueTitles = previousIssueTitles.filter((title) => !currentIssueTitles.includes(title));
+
+  const warnings: string[] = [];
+  if (!previousKpi) {
+    warnings.push("Prior daily KPI baseline is limited or missing in the latest snapshot.");
+  }
+  if (!previousSnapshots) {
+    warnings.push("Prior inventory snapshot is not available yet.");
+  }
+  if (!previousBrief) {
+    warnings.push("Prior brief context is not available yet.");
+  }
+
+  const parsed = parseShopifyChangesResponse({
+    ok: true,
+    text: "",
+    focus: args.focus ?? "overview",
+    asOf: snapshots.meta?.asOf ?? new Date().toISOString(),
+    currentDate,
+    ...(previousSnapshots?.meta?.asOf ? { previousDate: previousSnapshots.meta.asOf.slice(0, 10) } : {}),
+    ...(currentKpi && previousKpi ? { revenueDeltaAmount: Number((currentKpi.revenueAmount - previousKpi.revenueAmount).toFixed(2)) } : {}),
+    ...(currentKpi && previousKpi ? { ordersDelta: currentKpi.orders - previousKpi.orders } : {}),
+    ...(previousLowStock !== undefined ? { lowStockDelta: currentLowStock - previousLowStock } : {}),
+    ...(previousOutOfStock !== undefined ? { outOfStockDelta: currentOutOfStock - previousOutOfStock } : {}),
+    newIssueTitles,
+    resolvedIssueTitles,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  });
+  if (!parsed.ok) {
+    throw new Error(parsed.error);
+  }
+
+  return {
+    ...parsed.value,
+    text: formatChangesText(parsed.value),
+  };
+}
+
 async function loadLatestSnapshots(storeDomain: string): Promise<SnapshotsContainer | null> {
   const layout = await ensureStorageLayout(storeDomain.toLowerCase());
   const snapshotLatestPath = path.join(layout.snapshotsDir, SNAPSHOT_LATEST_FILENAME);
@@ -463,10 +982,41 @@ async function loadLatestSnapshots(storeDomain: string): Promise<SnapshotsContai
   return read.exists ? read.value : null;
 }
 
+async function loadPreviousSnapshots(storeDomain: string, currentDate: string): Promise<SnapshotsContainer | null> {
+  const layout = await ensureStorageLayout(storeDomain.toLowerCase());
+  const files = await readdir(layout.snapshotsDir).catch(() => [] as string[]);
+  const previousSnapshotFile = files
+    .filter((file) => /^snapshot-\d{4}-\d{2}-\d{2}\.json$/.test(file))
+    .sort()
+    .reverse()
+    .find((file) => file.slice("snapshot-".length, "snapshot-".length + 10) < currentDate);
+
+  if (!previousSnapshotFile) {
+    return null;
+  }
+
+  const previousSnapshotPath = path.join(layout.snapshotsDir, previousSnapshotFile);
+  const read = await readJsonFile<SnapshotsContainer | null>(previousSnapshotPath, null).catch(() => ({
+    value: null as SnapshotsContainer | null,
+    exists: false,
+  }));
+  return read.exists ? read.value : null;
+}
+
 async function loadLatestBriefSummary(storeDomain: string): Promise<StoredBriefSummary | null> {
   const layout = await ensureStorageLayout(storeDomain.toLowerCase());
   const briefLatestPath = path.join(layout.baseDir, BRIEF_LATEST_FILENAME);
   const read = await readJsonFile<StoredBriefSummary | null>(briefLatestPath, null).catch(() => ({
+    value: null as StoredBriefSummary | null,
+    exists: false,
+  }));
+  return read.exists ? read.value : null;
+}
+
+async function loadPreviousBriefSummary(storeDomain: string): Promise<StoredBriefSummary | null> {
+  const layout = await ensureStorageLayout(storeDomain.toLowerCase());
+  const briefPreviousPath = path.join(layout.baseDir, BRIEF_PREVIOUS_FILENAME);
+  const read = await readJsonFile<StoredBriefSummary | null>(briefPreviousPath, null).catch(() => ({
     value: null as StoredBriefSummary | null,
     exists: false,
   }));
@@ -1017,16 +1567,105 @@ export async function executeSearchRequest(
   };
 }
 
+export async function executeGetRequest(args: ShopifyGetRequest, pluginConfig: unknown): Promise<ShopifyGetResponse> {
+  const requestedResource = args.resource ?? "auto";
+  const first = args.first ?? 5;
+  const query = args.query.trim();
+  const asOf = new Date().toISOString();
+  const warnings: string[] = [];
+
+  const finalize = (resolvedResource: ShopifyGetResolvedResource, text: string): ShopifyGetResponse => {
+    const parsed = parseShopifyGetResponse({
+      ok: true,
+      text,
+      query,
+      requestedResource,
+      resolvedResource,
+      asOf,
+      ...(warnings.length > 0 ? { warnings } : {}),
+    });
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+    return parsed.value;
+  };
+
+  if (requestedResource === "order" || (requestedResource === "auto" && isOrderLookupQuery(query))) {
+    const orders = await executeOrdersRequest(
+      {
+        first: Math.min(first, 5),
+        status: "any",
+        query: buildOrderLookupQuery(query),
+      },
+      pluginConfig,
+    );
+    return finalize(orders.orders.length > 0 ? "order" : "none", formatOrderDetailText(query, orders));
+  }
+
+  if (requestedResource === "inventory") {
+    const inventory = await executeInventoryRequest({ first, query }, pluginConfig);
+    return finalize(inventory.items.length > 0 ? "inventory" : "none", formatInventoryDetailText(query, inventory));
+  }
+
+  if (requestedResource === "product") {
+    const products = await executeProductsRequest({ first: Math.min(first, 5), query }, pluginConfig);
+    const inventory =
+      products.products.length === 1 ? await executeInventoryRequest({ first: 10, query: products.products[0]!.title }, pluginConfig) : null;
+    return finalize(products.products.length > 0 ? "product" : "none", formatProductDetailText(query, products, inventory));
+  }
+
+  const products = await executeProductsRequest({ first: Math.min(first, 5), query }, pluginConfig);
+  if (products.products.length > 0) {
+    const inventory =
+      products.products.length === 1 ? await executeInventoryRequest({ first: 10, query: products.products[0]!.title }, pluginConfig) : null;
+    return finalize("product", formatProductDetailText(query, products, inventory));
+  }
+
+  const inventory = await executeInventoryRequest({ first, query }, pluginConfig);
+  if (inventory.items.length > 0) {
+    return finalize("inventory", formatInventoryDetailText(query, inventory));
+  }
+
+  const orders = await executeOrdersRequest({ first: Math.min(first, 5), status: "any", query }, pluginConfig);
+  if (orders.orders.length > 0) {
+    warnings.push("Matched an order through the broad detail path.");
+    return finalize("order", formatOrderDetailText(query, orders));
+  }
+
+  return finalize(
+    "none",
+    `I couldn't find a matching order, product, or inventory row for "${query}". Try a narrower product name or exact order number.`,
+  );
+}
+
 export function createDomainShopifyServer(options: {
   loadPluginConfig: PluginConfigLoader;
   executeStatus: StatusExecutor;
   executeProducts: ProductsExecutor;
   executeAttention: AttentionExecutor;
   executeBriefContext: BriefContextExecutor;
+  executeChanges?: ChangesExecutor;
+  executeGet?: GetExecutor;
   executeOrders: OrdersExecutor;
   executeInventory: InventoryExecutor;
+  executeMetrics?: MetricsExecutor;
   executeSearch?: SearchExecutor;
 }) {
+  const executeChanges =
+    options.executeChanges ??
+    (async () => {
+      throw new Error("shopify.changes is not configured");
+    });
+  const executeMetrics =
+    options.executeMetrics ??
+    (async () => {
+      throw new Error("shopify.metrics is not configured");
+    });
+  const executeGet =
+    options.executeGet ??
+    (async () => {
+      throw new Error("shopify.get is not configured");
+    });
   const executeSearch =
     options.executeSearch ??
     (async () => {
@@ -1044,7 +1683,10 @@ export function createDomainShopifyServer(options: {
         (req.url !== "/v1/shopify/status" &&
           req.url !== "/v1/shopify/attention" &&
           req.url !== "/v1/shopify/brief-context" &&
+          req.url !== "/v1/shopify/changes" &&
+          req.url !== "/v1/shopify/get" &&
           req.url !== "/v1/shopify/products" &&
+          req.url !== "/v1/shopify/metrics" &&
           req.url !== "/v1/shopify/orders" &&
           req.url !== "/v1/shopify/inventory" &&
           req.url !== "/v1/shopify/search")
@@ -1057,6 +1699,12 @@ export function createDomainShopifyServer(options: {
       const parsed =
         req.url === "/v1/shopify/search"
           ? parseShopifySearchRequest(body)
+          : req.url === "/v1/shopify/get"
+          ? parseShopifyGetRequest(body)
+          : req.url === "/v1/shopify/changes"
+          ? parseShopifyChangesRequest(body)
+          : req.url === "/v1/shopify/metrics"
+          ? parseShopifyMetricsRequest(body)
           : req.url === "/v1/shopify/inventory"
           ? parseShopifyInventoryRequest(body)
           : req.url === "/v1/shopify/orders"
@@ -1077,6 +1725,12 @@ export function createDomainShopifyServer(options: {
       const response =
         req.url === "/v1/shopify/search"
           ? await executeSearch(parsed.value, pluginConfig)
+          : req.url === "/v1/shopify/get"
+          ? await executeGet(parsed.value, pluginConfig)
+          : req.url === "/v1/shopify/changes"
+          ? await executeChanges(parsed.value, pluginConfig)
+          : req.url === "/v1/shopify/metrics"
+          ? await executeMetrics(parsed.value, pluginConfig)
           : req.url === "/v1/shopify/inventory"
           ? await options.executeInventory(parsed.value, pluginConfig)
           : req.url === "/v1/shopify/orders"
@@ -1112,8 +1766,11 @@ async function main() {
     executeProducts: executeProductsRequest,
     executeAttention: executeAttentionRequest,
     executeBriefContext: executeBriefContextRequest,
+    executeChanges: executeChangesRequest,
+    executeGet: executeGetRequest,
     executeOrders: executeOrdersRequest,
     executeInventory: executeInventoryRequest,
+    executeMetrics: executeMetricsRequest,
     executeSearch: executeSearchRequest,
   });
 

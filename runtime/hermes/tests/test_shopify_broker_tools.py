@@ -112,6 +112,30 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         )
         self.assertIn("Latest brief context", result)
 
+    def test_render_changes_result_returns_text_for_allow(self):
+        result = broker_tools.render_changes_result(
+            {
+                "decision": "allow",
+                "message": "ok",
+                "result": {
+                    "text": "Changes as of 2026-04-02T00:00:00.000Z\n\n- Revenue delta: +50.00"
+                },
+            }
+        )
+        self.assertIn("Changes as of", result)
+
+    def test_render_get_result_returns_text_for_allow(self):
+        result = broker_tools.render_get_result(
+            {
+                "decision": "allow",
+                "message": "ok",
+                "result": {
+                    "text": "Order #1001 as of 2026-04-02T00:00:00.000Z\n\n- Total: $45.00"
+                },
+            }
+        )
+        self.assertIn("Order #1001", result)
+
     def test_render_products_result_returns_text_for_allow(self):
         result = broker_tools.render_products_result(
             {
@@ -133,6 +157,16 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
             }
         )
         self.assertIn("Low stock", result)
+
+    def test_render_metrics_result_returns_text_for_allow(self):
+        result = broker_tools.render_metrics_result(
+            {
+                "decision": "allow",
+                "message": "ok",
+                "result": {"text": "Metrics as of 2026-04-01T00:00:00.000Z\n\n- Revenue: $1,200.00"},
+            }
+        )
+        self.assertIn("Metrics as of", result)
 
     def test_render_orders_result_returns_text_for_allow(self):
         result = broker_tools.render_orders_result(
@@ -187,6 +221,18 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         )
         self.assertIn("I can't load the latest brief context right now.", result)
 
+    def test_render_changes_result_denies_gracefully(self):
+        result = broker_tools.render_changes_result(
+            {"decision": "deny", "message": "Owner change reads are blocked"}
+        )
+        self.assertIn("I can't compare store changes right now.", result)
+
+    def test_render_get_result_denies_gracefully(self):
+        result = broker_tools.render_get_result(
+            {"decision": "deny", "message": "Owner detail reads are blocked"}
+        )
+        self.assertIn("I can't load that store detail right now.", result)
+
     def test_render_products_result_denies_gracefully(self):
         result = broker_tools.render_products_result(
             {"decision": "deny", "message": "Owner product reads are blocked"}
@@ -198,6 +244,12 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
             {"decision": "deny", "message": "Owner inventory reads are blocked"}
         )
         self.assertIn("I can't check inventory right now.", result)
+
+    def test_render_metrics_result_denies_gracefully(self):
+        result = broker_tools.render_metrics_result(
+            {"decision": "deny", "message": "Owner metrics reads are blocked"}
+        )
+        self.assertIn("I can't pull store metrics right now.", result)
 
     def test_render_orders_result_denies_gracefully(self):
         result = broker_tools.render_orders_result(
@@ -238,6 +290,26 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
             result = asyncio.run(broker_tools.shopify_brief_context_handler({}, task_id="task-1"))
         self.assertIn("I couldn't load the latest brief context right now.", result)
 
+    def test_shopify_changes_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "execute_policy_operation",
+            side_effect=RuntimeError("Local policy service is unavailable right now."),
+        ):
+            result = asyncio.run(broker_tools.shopify_changes_handler({}, task_id="task-1"))
+        self.assertIn("I couldn't compare store changes right now.", result)
+
+    def test_shopify_get_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "execute_policy_operation",
+            side_effect=RuntimeError("Local policy service is unavailable right now."),
+        ):
+            result = asyncio.run(
+                broker_tools.shopify_get_handler({"query": "#1001"}, task_id="task-1")
+            )
+        self.assertIn("I couldn't load that store detail right now.", result)
+
     def test_shopify_inventory_handler_returns_graceful_runtime_message(self):
         with patch.object(
             broker_tools,
@@ -246,6 +318,15 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         ):
             result = asyncio.run(broker_tools.shopify_inventory_handler({}, task_id="task-1"))
         self.assertIn("I couldn't fetch inventory right now.", result)
+
+    def test_shopify_metrics_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "execute_policy_operation",
+            side_effect=RuntimeError("Local policy service is unavailable right now."),
+        ):
+            result = asyncio.run(broker_tools.shopify_metrics_handler({}, task_id="task-1"))
+        self.assertIn("I couldn't pull store metrics right now.", result)
 
     def test_shopify_orders_handler_returns_graceful_runtime_message(self):
         with patch.object(
@@ -349,6 +430,84 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
             {"query": "AgentPi", "first": 4, "resources": ["products", "inventory"]},
         )
         self.assertIn('Store search for "AgentPi"', result)
+
+    def test_shopify_metrics_handler_forwards_metric_shape(self):
+        captured = {}
+
+        def fake_execute(operation, **kwargs):
+            captured["operation"] = operation
+            captured["input_payload"] = kwargs.get("input_payload")
+            return {
+                "decision": "allow",
+                "message": "ok",
+                "result": {"text": "Metrics as of 2026-04-01T00:00:00.000Z"},
+            }
+
+        with patch.object(broker_tools, "execute_policy_operation", side_effect=fake_execute):
+            result = asyncio.run(
+                broker_tools.shopify_metrics_handler(
+                    {"mode": "sales", "window_days": 7, "compare_days": 7, "top_n": 3},
+                    task_id="task-1",
+                )
+            )
+
+        self.assertEqual(captured["operation"], "shopify.metrics")
+        self.assertEqual(
+            captured["input_payload"],
+            {"mode": "sales", "windowDays": 7, "compareDays": 7, "topN": 3},
+        )
+        self.assertIn("Metrics as of", result)
+
+    def test_shopify_changes_handler_forwards_change_focus(self):
+        captured = {}
+
+        def fake_execute(operation, **kwargs):
+            captured["operation"] = operation
+            captured["input_payload"] = kwargs.get("input_payload")
+            return {
+                "decision": "allow",
+                "message": "ok",
+                "result": {"text": "Changes as of 2026-04-02T00:00:00.000Z"},
+            }
+
+        with patch.object(broker_tools, "execute_policy_operation", side_effect=fake_execute):
+            result = asyncio.run(
+                broker_tools.shopify_changes_handler(
+                    {"focus": "inventory"},
+                    task_id="task-1",
+                )
+            )
+
+        self.assertEqual(captured["operation"], "shopify.changes")
+        self.assertEqual(captured["input_payload"], {"focus": "inventory"})
+        self.assertIn("Changes as of", result)
+
+    def test_shopify_get_handler_forwards_detail_shape(self):
+        captured = {}
+
+        def fake_execute(operation, **kwargs):
+            captured["operation"] = operation
+            captured["input_payload"] = kwargs.get("input_payload")
+            return {
+                "decision": "allow",
+                "message": "ok",
+                "result": {"text": "Order #1001 as of 2026-04-02T00:00:00.000Z"},
+            }
+
+        with patch.object(broker_tools, "execute_policy_operation", side_effect=fake_execute):
+            result = asyncio.run(
+                broker_tools.shopify_get_handler(
+                    {"query": "#1001", "resource": "order", "limit": 3},
+                    task_id="task-1",
+                )
+            )
+
+        self.assertEqual(captured["operation"], "shopify.get")
+        self.assertEqual(
+            captured["input_payload"],
+            {"query": "#1001", "resource": "order", "first": 3},
+        )
+        self.assertIn("Order #1001", result)
 
     def test_render_sync_result_denies_gracefully(self):
         result = broker_tools.render_sync_result(

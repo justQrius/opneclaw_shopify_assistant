@@ -6,10 +6,13 @@ requires_env:
   - POLICY_BROKER_URL
 provides_tools:
   - shopify_brief_context
+  - shopify_changes
+  - shopify_get
   - shopify_attention
   - shopify_status
   - shopify_search
   - shopify_sync
   - shopify_products
   - shopify_inventory
+  - shopify_metrics
   - shopify_orders

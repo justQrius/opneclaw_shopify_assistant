@@ -174,6 +174,38 @@ def render_brief_context_result(response: dict[str, Any]) -> str:
     raise RuntimeError("Unexpected brief context decision from policy service.")
 
 
+def render_changes_result(response: dict[str, Any]) -> str:
+    decision = response.get("decision")
+    if decision == "allow":
+        result = response.get("result")
+        if isinstance(result, dict):
+            text = result.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        raise RuntimeError("Changes response was incomplete.")
+    if decision == "deny":
+        return _graceful_block_message("I can't compare store changes right now.", response.get("message"))
+    if decision == "pending":
+        return "Store change tracking is queued right now. Try again in a moment."
+    raise RuntimeError("Unexpected changes decision from policy service.")
+
+
+def render_get_result(response: dict[str, Any]) -> str:
+    decision = response.get("decision")
+    if decision == "allow":
+        result = response.get("result")
+        if isinstance(result, dict):
+            text = result.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        raise RuntimeError("Detail lookup response was incomplete.")
+    if decision == "deny":
+        return _graceful_block_message("I can't load that store detail right now.", response.get("message"))
+    if decision == "pending":
+        return "That store detail is queued right now. Try again in a moment."
+    raise RuntimeError("Unexpected detail lookup decision from policy service.")
+
+
 def render_products_result(response: dict[str, Any]) -> str:
     decision = response.get("decision")
     if decision == "allow":
@@ -204,6 +236,22 @@ def render_inventory_result(response: dict[str, Any]) -> str:
     if decision == "pending":
         return "Inventory is queued right now. Try again in a moment."
     raise RuntimeError("Unexpected inventory decision from policy service.")
+
+
+def render_metrics_result(response: dict[str, Any]) -> str:
+    decision = response.get("decision")
+    if decision == "allow":
+        result = response.get("result")
+        if isinstance(result, dict):
+            text = result.get("text")
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        raise RuntimeError("Metrics response was incomplete.")
+    if decision == "deny":
+        return _graceful_block_message("I can't pull store metrics right now.", response.get("message"))
+    if decision == "pending":
+        return "Store metrics are queued right now. Try again in a moment."
+    raise RuntimeError("Unexpected metrics decision from policy service.")
 
 
 def render_orders_result(response: dict[str, Any]) -> str:
@@ -297,6 +345,40 @@ async def shopify_brief_context_handler(args: dict[str, Any], **kwargs: Any) -> 
         return _graceful_runtime_message("I couldn't load the latest brief context right now.", error)
 
 
+async def shopify_changes_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    try:
+        focus = args.get("focus")
+        response = execute_policy_operation(
+            "shopify.changes",
+            input_payload={
+                **({"focus": focus} if focus in {"overview", "sales", "inventory", "issues"} else {}),
+            },
+            task_id=kwargs.get("task_id"),
+            honcho_session_key=kwargs.get("honcho_session_key"),
+        )
+        return render_changes_result(response)
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't compare store changes right now.", error)
+
+
+async def shopify_get_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    try:
+        resource = args.get("resource")
+        response = execute_policy_operation(
+            "shopify.get",
+            input_payload={
+                "query": args.get("query"),
+                **({"resource": resource} if resource in {"auto", "order", "product", "inventory"} else {}),
+                **({"first": args.get("limit")} if isinstance(args.get("limit"), int) else {}),
+            },
+            task_id=kwargs.get("task_id"),
+            honcho_session_key=kwargs.get("honcho_session_key"),
+        )
+        return render_get_result(response)
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't load that store detail right now.", error)
+
+
 async def shopify_products_handler(args: dict[str, Any], **kwargs: Any) -> str:
     try:
         response = execute_policy_operation(
@@ -327,6 +409,25 @@ async def shopify_inventory_handler(args: dict[str, Any], **kwargs: Any) -> str:
         return render_inventory_result(response)
     except RuntimeError as error:
         return _graceful_runtime_message("I couldn't fetch inventory right now.", error)
+
+
+async def shopify_metrics_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    try:
+        mode = args.get("mode")
+        response = execute_policy_operation(
+            "shopify.metrics",
+            input_payload={
+                **({"mode": mode} if mode in {"overview", "sales", "top_products"} else {}),
+                **({"windowDays": args.get("window_days")} if isinstance(args.get("window_days"), int) else {}),
+                **({"compareDays": args.get("compare_days")} if isinstance(args.get("compare_days"), int) else {}),
+                **({"topN": args.get("top_n")} if isinstance(args.get("top_n"), int) else {}),
+            },
+            task_id=kwargs.get("task_id"),
+            honcho_session_key=kwargs.get("honcho_session_key"),
+        )
+        return render_metrics_result(response)
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't pull store metrics right now.", error)
 
 
 async def shopify_orders_handler(args: dict[str, Any], **kwargs: Any) -> str:
@@ -403,6 +504,72 @@ def register_tools(ctx) -> None:
         is_async=True,
         description="Load the latest brokered brief context for continuity-aware follow-ups.",
         emoji="memo",
+    )
+    ctx.register_tool(
+        name="shopify_changes",
+        toolset="shopify",
+        schema={
+            "name": "shopify_changes",
+            "description": (
+                "Compare the latest trusted Shopify snapshot and brief state to the prior stored baseline. "
+                "Use this when the owner asks what changed since yesterday, what got better or worse, "
+                "whether inventory risk changed, or whether the issue queue changed."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "focus": {
+                        "type": "string",
+                        "description": "Optional change focus.",
+                        "enum": ["overview", "sales", "inventory", "issues"],
+                    },
+                },
+                "additionalProperties": False,
+            },
+        },
+        handler=shopify_changes_handler,
+        requires_env=["POLICY_BROKER_URL"],
+        is_async=True,
+        description="Compare brokered Shopify change state against the prior stored baseline.",
+        emoji="delta",
+    )
+    ctx.register_tool(
+        name="shopify_get",
+        toolset="shopify",
+        schema={
+            "name": "shopify_get",
+            "description": (
+                "Load one concrete Shopify entity detail through the brokered local domain service. "
+                "Use this for single order numbers, named product drill-downs, and inventory detail lookups."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Exact order number, product name, or inventory target to inspect.",
+                    },
+                    "resource": {
+                        "type": "string",
+                        "description": "Optional detail family hint.",
+                        "enum": ["auto", "order", "product", "inventory"],
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Optional cap on returned matches for ambiguous detail lookups.",
+                        "minimum": 1,
+                        "maximum": 10,
+                    },
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+        handler=shopify_get_handler,
+        requires_env=["POLICY_BROKER_URL"],
+        is_async=True,
+        description="Inspect one brokered Shopify order, product, or inventory detail target.",
+        emoji="mag",
     )
     ctx.register_tool(
         name="shopify_attention",
@@ -560,7 +727,9 @@ def register_tools(ctx) -> None:
             "name": "shopify_inventory",
             "description": (
                 "Inspect the owner's Shopify inventory watch or look up inventory for a specific product query. "
-                "Use this when the owner asks about stock risk, inventory levels, or drills into a low-stock issue."
+                "Use this when the owner asks how inventory is looking, how stock is looking, whether anything is low, "
+                "what inventory health looks like, or drills into a low-stock issue. "
+                "Call this before making current inventory claims."
             ),
             "parameters": {
                 "type": "object",
@@ -584,6 +753,52 @@ def register_tools(ctx) -> None:
         is_async=True,
         description="Inspect brokered Shopify inventory watch and product stock.",
         emoji="boxes",
+    )
+    ctx.register_tool(
+        name="shopify_metrics",
+        toolset="shopify",
+        schema={
+            "name": "shopify_metrics",
+            "description": (
+                "Inspect brokered Shopify store metrics and trend comparisons from the latest trusted snapshots. "
+                "Use this when the owner asks how sales are trending, how this period compares to the prior one, "
+                "what is selling best, or what moved in the latest snapshot window."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "mode": {
+                        "type": "string",
+                        "description": "Optional metrics focus.",
+                        "enum": ["overview", "sales", "top_products"],
+                    },
+                    "window_days": {
+                        "type": "integer",
+                        "description": "Optional current-window length in days. Defaults to 7.",
+                        "minimum": 1,
+                        "maximum": 30,
+                    },
+                    "compare_days": {
+                        "type": "integer",
+                        "description": "Optional prior-window length in days. Defaults to match window_days.",
+                        "minimum": 1,
+                        "maximum": 30,
+                    },
+                    "top_n": {
+                        "type": "integer",
+                        "description": "How many top movers to include. Defaults to 5.",
+                        "minimum": 1,
+                        "maximum": 10,
+                    },
+                },
+                "additionalProperties": False,
+            },
+        },
+        handler=shopify_metrics_handler,
+        requires_env=["POLICY_BROKER_URL"],
+        is_async=True,
+        description="Inspect brokered Shopify metrics and top movers from trusted snapshots.",
+        emoji="chart",
     )
     ctx.register_tool(
         name="shopify_orders",

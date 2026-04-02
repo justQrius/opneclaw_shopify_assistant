@@ -56,6 +56,7 @@ const DEFAULT_REFRESH_EVERY_HOURS = 6;
 const DEFAULT_LOW_STOCK_THRESHOLD = 5;
 const SNAPSHOT_LATEST_FILENAME = "latest.json";
 const BRIEF_LATEST_FILENAME = "brief-latest.json";
+const BRIEF_PREVIOUS_FILENAME = "brief-previous.json";
 
 type StoredBriefSummary = {
   version: 1;
@@ -299,6 +300,7 @@ export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolConte
   });
 
   const briefLatestPath = path.join(layout.baseDir, BRIEF_LATEST_FILENAME);
+  const briefPreviousPath = path.join(layout.baseDir, BRIEF_PREVIOUS_FILENAME);
   const priorBriefRead = await readJsonFile<StoredBriefSummary | null>(briefLatestPath, null).catch(() => ({
     value: null as StoredBriefSummary | null,
     exists: false,
@@ -324,6 +326,9 @@ export async function dailyBrief(_args: DailyBriefArgs = {}, context?: ToolConte
     })),
   };
   try {
+    if (priorBriefRead.exists && priorBriefRead.value) {
+      await writeJsonFile(briefPreviousPath, priorBriefRead.value);
+    }
     await writeJsonFile(briefLatestPath, nextBriefSummary);
   } catch (error) {
     warnings.push(

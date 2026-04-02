@@ -657,6 +657,229 @@ describe("domain Shopify HTTP server", () => {
     });
   });
 
+  it("accepts a valid metrics request", async () => {
+    const server = createDomainShopifyServer({
+      loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
+      executeStatus: async () => ({ ok: true, text: "unused" }),
+      executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeInventory: async () => inventoryOk,
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeMetrics: async (args) => ({
+        ok: true,
+        text: `metrics mode=${args.mode ?? "overview"} window=${args.windowDays ?? 7}`,
+        mode: args.mode ?? "overview",
+        asOf: "2026-04-01T00:00:00.000Z",
+        latestDate: "2026-04-01",
+        windowDays: args.windowDays ?? 7,
+        compareDays: args.compareDays ?? args.windowDays ?? 7,
+        current: {
+          startDate: "2026-03-26",
+          endDate: "2026-04-01",
+          revenueAmount: 1200,
+          orders: 8,
+          aovAmount: 150,
+          currencyCode: "USD",
+        },
+        prior: {
+          startDate: "2026-03-19",
+          endDate: "2026-03-25",
+          revenueAmount: 800,
+          orders: 6,
+          aovAmount: 133.33,
+          currencyCode: "USD",
+        },
+        topProducts: [
+          {
+            productId: "gid://shopify/Product/1",
+            title: "AgentPi Starter",
+            unitsSold: 4,
+            revenueAmount: 596,
+            currencyCode: "USD",
+          },
+        ],
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/shopify/metrics`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "sales", windowDays: 7, topN: 3 }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      text: "metrics mode=sales window=7",
+      mode: "sales",
+      asOf: "2026-04-01T00:00:00.000Z",
+      latestDate: "2026-04-01",
+      windowDays: 7,
+      compareDays: 7,
+      current: {
+        startDate: "2026-03-26",
+        endDate: "2026-04-01",
+        revenueAmount: 1200,
+        orders: 8,
+        aovAmount: 150,
+        currencyCode: "USD",
+      },
+      prior: {
+        startDate: "2026-03-19",
+        endDate: "2026-03-25",
+        revenueAmount: 800,
+        orders: 6,
+        aovAmount: 133.33,
+        currencyCode: "USD",
+      },
+      topProducts: [
+        {
+          productId: "gid://shopify/Product/1",
+          title: "AgentPi Starter",
+          unitsSold: 4,
+          revenueAmount: 596,
+          currencyCode: "USD",
+        },
+      ],
+    });
+  });
+
+  it("accepts a valid changes request", async () => {
+    const server = createDomainShopifyServer({
+      loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
+      executeStatus: async () => ({ ok: true, text: "unused" }),
+      executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
+      executeChanges: async (args) => ({
+        ok: true,
+        text: `changes focus=${args.focus ?? "overview"}`,
+        focus: args.focus ?? "overview",
+        asOf: "2026-04-02T00:00:00.000Z",
+        currentDate: "2026-04-02",
+        previousDate: "2026-04-01",
+        revenueDeltaAmount: 50,
+        ordersDelta: 1,
+        lowStockDelta: -1,
+        outOfStockDelta: 0,
+        newIssueTitles: ["1 watched variant is out of stock."],
+        resolvedIssueTitles: [],
+      }),
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeInventory: async () => inventoryOk,
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/shopify/changes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ focus: "inventory" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      text: "changes focus=inventory",
+      focus: "inventory",
+      asOf: "2026-04-02T00:00:00.000Z",
+      currentDate: "2026-04-02",
+      previousDate: "2026-04-01",
+      revenueDeltaAmount: 50,
+      ordersDelta: 1,
+      lowStockDelta: -1,
+      outOfStockDelta: 0,
+      newIssueTitles: ["1 watched variant is out of stock."],
+      resolvedIssueTitles: [],
+    });
+  });
+
+  it("accepts a valid get request", async () => {
+    const server = createDomainShopifyServer({
+      loadPluginConfig: async () => ({ storeDomain: "test.myshopify.com" }),
+      executeStatus: async () => ({ ok: true, text: "unused" }),
+      executeAttention: async () => attentionOk,
+      executeBriefContext: async () => briefContextOk,
+      executeChanges: async () => ({
+        ok: true,
+        text: "unused",
+        focus: "overview",
+        asOf: "2026-04-02T00:00:00.000Z",
+        currentDate: "2026-04-02",
+        newIssueTitles: [],
+        resolvedIssueTitles: [],
+      }),
+      executeGet: async (args) => ({
+        ok: true,
+        text: `get query=${args.query} resource=${args.resource ?? "auto"} first=${args.first ?? 5}`,
+        query: args.query,
+        requestedResource: args.resource ?? "auto",
+        resolvedResource: "order",
+        asOf: "2026-04-02T00:00:00.000Z",
+      }),
+      executeProducts: async () => ({
+        ok: true,
+        text: "unused",
+        products: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+      executeInventory: async () => inventoryOk,
+      executeOrders: async () => ({
+        ok: true,
+        text: "unused",
+        orders: [],
+        hasMore: false,
+        asOf: "2026-04-01T00:00:00.000Z",
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/shopify/get`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "#1001", resource: "order", first: 3 }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      text: "get query=#1001 resource=order first=3",
+      query: "#1001",
+      requestedResource: "order",
+      resolvedResource: "order",
+      asOf: "2026-04-02T00:00:00.000Z",
+    });
+  });
+
   it("rejects an invalid inventory request", async () => {
     const server = createDomainShopifyServer({
       loadPluginConfig: async () => ({}),

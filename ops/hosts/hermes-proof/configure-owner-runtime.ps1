@@ -143,6 +143,18 @@ OPENCLAW_STATE_DIR=/home/hermes/.shopify-assistant-state
                 allowedChannels = @("telegram")
                 allowedSubjects = $allowedSubjects
             }
+            "shopify.changes" = [ordered]@{
+                decision = "allow"
+                reason = "Allow owner read-only Shopify change tracking reads"
+                allowedChannels = @("telegram")
+                allowedSubjects = $allowedSubjects
+            }
+            "shopify.get" = [ordered]@{
+                decision = "allow"
+                reason = "Allow owner read-only Shopify detail lookups"
+                allowedChannels = @("telegram")
+                allowedSubjects = $allowedSubjects
+            }
             "shopify.products" = [ordered]@{
                 decision = "allow"
                 reason = "Allow owner read-only Shopify product reads"
@@ -158,6 +170,12 @@ OPENCLAW_STATE_DIR=/home/hermes/.shopify-assistant-state
             "shopify.inventory" = [ordered]@{
                 decision = "allow"
                 reason = "Allow owner read-only Shopify inventory reads"
+                allowedChannels = @("telegram")
+                allowedSubjects = $allowedSubjects
+            }
+            "shopify.metrics" = [ordered]@{
+                decision = "allow"
+                reason = "Allow owner read-only Shopify metrics reads"
                 allowedChannels = @("telegram")
                 allowedSubjects = $allowedSubjects
             }

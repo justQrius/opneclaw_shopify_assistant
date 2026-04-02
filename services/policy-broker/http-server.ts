@@ -7,8 +7,14 @@ import {
   parsePolicyBrokerShopifyAttentionResult,
   parsePolicyBrokerShopifyBriefContextInput,
   parsePolicyBrokerShopifyBriefContextResult,
+  parsePolicyBrokerShopifyChangesInput,
+  parsePolicyBrokerShopifyChangesResult,
+  parsePolicyBrokerShopifyGetInput,
+  parsePolicyBrokerShopifyGetResult,
   parsePolicyBrokerShopifyInventoryInput,
   parsePolicyBrokerShopifyInventoryResult,
+  parsePolicyBrokerShopifyMetricsInput,
+  parsePolicyBrokerShopifyMetricsResult,
   parsePolicyBrokerShopifyOrdersInput,
   parsePolicyBrokerShopifyOrdersResult,
   parsePolicyBrokerShopifyProductsInput,
@@ -280,6 +286,72 @@ async function callShopifyBriefContext(domainServiceBaseUrl: string, input: unkn
   };
 }
 
+async function callShopifyChanges(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
+  const parsedInput = parsePolicyBrokerShopifyChangesInput(input);
+  if (!parsedInput.ok) {
+    return {
+      decision: "deny",
+      reason: parsedInput.error,
+      forwarded: false,
+    };
+  }
+
+  const response = await fetch(`${domainServiceBaseUrl}/v1/shopify/changes`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parsedInput.value),
+  });
+
+  const json = await response.json();
+  const parsedResult = parsePolicyBrokerShopifyChangesResult(json);
+  if (!parsedResult.ok) {
+    throw new Error(`Domain service returned invalid shopify.changes result: ${parsedResult.error}`);
+  }
+
+  return {
+    decision: "allow",
+    reason: "Allowed by initial owner read-only changes policy",
+    forwarded: true,
+    result: parsedResult.value,
+    resultOk: parsedResult.value.ok,
+  };
+}
+
+async function callShopifyGet(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
+  const parsedInput = parsePolicyBrokerShopifyGetInput(input);
+  if (!parsedInput.ok) {
+    return {
+      decision: "deny",
+      reason: parsedInput.error,
+      forwarded: false,
+    };
+  }
+
+  const response = await fetch(`${domainServiceBaseUrl}/v1/shopify/get`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parsedInput.value),
+  });
+
+  const json = await response.json();
+  const parsedResult = parsePolicyBrokerShopifyGetResult(json);
+  if (!parsedResult.ok) {
+    throw new Error(`Domain service returned invalid shopify.get result: ${parsedResult.error}`);
+  }
+
+  return {
+    decision: "allow",
+    reason: "Allowed by initial owner read-only detail policy",
+    forwarded: true,
+    result: parsedResult.value,
+    resultOk: parsedResult.value.ok,
+  };
+}
+
 async function callShopifyProducts(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
   const parsedInput = parsePolicyBrokerShopifyProductsInput(input);
   if (!parsedInput.ok) {
@@ -340,6 +412,39 @@ async function callShopifyInventory(domainServiceBaseUrl: string, input: unknown
   return {
     decision: "allow",
     reason: "Allowed by initial owner read-only inventory policy",
+    forwarded: true,
+    result: parsedResult.value,
+    resultOk: parsedResult.value.ok,
+  };
+}
+
+async function callShopifyMetrics(domainServiceBaseUrl: string, input: unknown): Promise<PolicyOutcome> {
+  const parsedInput = parsePolicyBrokerShopifyMetricsInput(input);
+  if (!parsedInput.ok) {
+    return {
+      decision: "deny",
+      reason: parsedInput.error,
+      forwarded: false,
+    };
+  }
+
+  const response = await fetch(`${domainServiceBaseUrl}/v1/shopify/metrics`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parsedInput.value),
+  });
+
+  const json = await response.json();
+  const parsedResult = parsePolicyBrokerShopifyMetricsResult(json);
+  if (!parsedResult.ok) {
+    throw new Error(`Domain service returned invalid shopify.metrics result: ${parsedResult.error}`);
+  }
+
+  return {
+    decision: "allow",
+    reason: "Allowed by initial owner read-only metrics policy",
     forwarded: true,
     result: parsedResult.value,
     resultOk: parsedResult.value.ok,
@@ -482,11 +587,20 @@ export async function executePolicyRequest(
   if (request.operation === "shopify.briefContext") {
     return callShopifyBriefContext(domainServiceBaseUrl, request.input);
   }
+  if (request.operation === "shopify.changes") {
+    return callShopifyChanges(domainServiceBaseUrl, request.input);
+  }
+  if (request.operation === "shopify.get") {
+    return callShopifyGet(domainServiceBaseUrl, request.input);
+  }
   if (request.operation === "shopify.products") {
     return callShopifyProducts(domainServiceBaseUrl, request.input);
   }
   if (request.operation === "shopify.inventory") {
     return callShopifyInventory(domainServiceBaseUrl, request.input);
+  }
+  if (request.operation === "shopify.metrics") {
+    return callShopifyMetrics(domainServiceBaseUrl, request.input);
   }
   if (request.operation === "shopify.orders") {
     return callShopifyOrders(domainServiceBaseUrl, request.input);

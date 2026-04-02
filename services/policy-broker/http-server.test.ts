@@ -310,6 +310,117 @@ describe("policy broker HTTP server", () => {
     });
   });
 
+  it("allows shopify.metrics and returns the rendered text", async () => {
+    const config: PolicyBrokerConfig = {
+      auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
+      operations: {
+        "shopify.metrics": {
+          decision: "allow",
+          reason: "Allow owner metrics reads",
+          allowedChannels: ["telegram"],
+          allowedSubjects: ["owner"],
+        },
+      },
+    };
+
+    const server = createPolicyBrokerServer({
+      loadConfig: async () => config,
+      executeRequest: async () => ({
+        decision: "allow",
+        reason: "Allow owner metrics reads",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          ok: true,
+          text: "Metrics as of 2026-04-01T00:00:00.000Z",
+          mode: "sales",
+          asOf: "2026-04-01T00:00:00.000Z",
+          latestDate: "2026-04-01",
+          windowDays: 7,
+          compareDays: 7,
+          current: {
+            startDate: "2026-03-26",
+            endDate: "2026-04-01",
+            revenueAmount: 1200,
+            orders: 8,
+            aovAmount: 150,
+            currencyCode: "USD",
+          },
+          prior: {
+            startDate: "2026-03-19",
+            endDate: "2026-03-25",
+            revenueAmount: 800,
+            orders: 6,
+            aovAmount: 133.33,
+            currencyCode: "USD",
+          },
+          topProducts: [
+            {
+              productId: "gid://shopify/Product/1",
+              title: "AgentPi Starter",
+              unitsSold: 4,
+              revenueAmount: 596,
+              currencyCode: "USD",
+            },
+          ],
+        },
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/policy/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "shopify.metrics",
+        actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
+        input: { mode: "sales", windowDays: 7, compareDays: 7, topN: 3 },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      decision: "allow",
+      operation: "shopify.metrics",
+      message: "Allow owner metrics reads",
+      result: {
+        ok: true,
+        text: "Metrics as of 2026-04-01T00:00:00.000Z",
+        mode: "sales",
+        asOf: "2026-04-01T00:00:00.000Z",
+        latestDate: "2026-04-01",
+        windowDays: 7,
+        compareDays: 7,
+        current: {
+          startDate: "2026-03-26",
+          endDate: "2026-04-01",
+          revenueAmount: 1200,
+          orders: 8,
+          aovAmount: 150,
+          currencyCode: "USD",
+        },
+        prior: {
+          startDate: "2026-03-19",
+          endDate: "2026-03-25",
+          revenueAmount: 800,
+          orders: 6,
+          aovAmount: 133.33,
+          currencyCode: "USD",
+        },
+        topProducts: [
+          {
+            productId: "gid://shopify/Product/1",
+            title: "AgentPi Starter",
+            unitsSold: 4,
+            revenueAmount: 596,
+            currencyCode: "USD",
+          },
+        ],
+      },
+    });
+  });
+
   it("allows shopify.attention and returns the rendered issue queue", async () => {
     const config: PolicyBrokerConfig = {
       auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
@@ -458,6 +569,136 @@ describe("policy broker HTTP server", () => {
             recommendation: "Review fulfillment on #1001 and #1002 first.",
           },
         ],
+      },
+    });
+  });
+
+  it("allows shopify.changes and returns the rendered text", async () => {
+    const config: PolicyBrokerConfig = {
+      auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
+      operations: {
+        "shopify.changes": {
+          decision: "allow",
+          reason: "Allow owner change tracking reads",
+          allowedChannels: ["telegram"],
+          allowedSubjects: ["owner"],
+        },
+      },
+    };
+
+    const server = createPolicyBrokerServer({
+      loadConfig: async () => config,
+      executeRequest: async () => ({
+        decision: "allow",
+        reason: "Allow owner change tracking reads",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          ok: true,
+          text: "Changes as of 2026-04-02T00:00:00.000Z",
+          focus: "overview",
+          asOf: "2026-04-02T00:00:00.000Z",
+          currentDate: "2026-04-02",
+          previousDate: "2026-04-01",
+          revenueDeltaAmount: 50,
+          ordersDelta: 1,
+          lowStockDelta: -1,
+          outOfStockDelta: 0,
+          newIssueTitles: ["1 watched variant is out of stock."],
+          resolvedIssueTitles: [],
+        },
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/policy/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "shopify.changes",
+        actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
+        input: { focus: "overview" },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      decision: "allow",
+      operation: "shopify.changes",
+      message: "Allow owner change tracking reads",
+      result: {
+        ok: true,
+        text: "Changes as of 2026-04-02T00:00:00.000Z",
+        focus: "overview",
+        asOf: "2026-04-02T00:00:00.000Z",
+        currentDate: "2026-04-02",
+        previousDate: "2026-04-01",
+        revenueDeltaAmount: 50,
+        ordersDelta: 1,
+        lowStockDelta: -1,
+        outOfStockDelta: 0,
+        newIssueTitles: ["1 watched variant is out of stock."],
+        resolvedIssueTitles: [],
+      },
+    });
+  });
+
+  it("allows shopify.get and returns the rendered text", async () => {
+    const config: PolicyBrokerConfig = {
+      auditDir: await mkdtemp(path.join(os.tmpdir(), "policy-broker-audit-")),
+      operations: {
+        "shopify.get": {
+          decision: "allow",
+          reason: "Allow owner detail reads",
+          allowedChannels: ["telegram"],
+          allowedSubjects: ["owner"],
+        },
+      },
+    };
+
+    const server = createPolicyBrokerServer({
+      loadConfig: async () => config,
+      executeRequest: async () => ({
+        decision: "allow",
+        reason: "Allow owner detail reads",
+        forwarded: true,
+        resultOk: true,
+        result: {
+          ok: true,
+          text: "Order #1001 as of 2026-04-02T00:00:00.000Z",
+          query: "#1001",
+          requestedResource: "order",
+          resolvedResource: "order",
+          asOf: "2026-04-02T00:00:00.000Z",
+        },
+      }),
+    });
+    const handle = await listen(server);
+    closers.push(handle.close);
+
+    const response = await fetch(`${handle.baseUrl}/v1/policy/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        operation: "shopify.get",
+        actor: { runtime: "hermes", channel: "telegram", subject: "owner" },
+        input: { query: "#1001", resource: "order", first: 3 },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      decision: "allow",
+      operation: "shopify.get",
+      message: "Allow owner detail reads",
+      result: {
+        ok: true,
+        text: "Order #1001 as of 2026-04-02T00:00:00.000Z",
+        query: "#1001",
+        requestedResource: "order",
+        resolvedResource: "order",
+        asOf: "2026-04-02T00:00:00.000Z",
       },
     });
   });

@@ -11,11 +11,29 @@ import {
   type ShopifyBriefContextResponse,
 } from "./shopify-brief-context.js";
 import {
+  parseShopifyChangesRequest,
+  parseShopifyChangesResponse,
+  type ShopifyChangesRequest,
+  type ShopifyChangesResponse,
+} from "./shopify-changes.js";
+import {
+  parseShopifyGetRequest,
+  parseShopifyGetResponse,
+  type ShopifyGetRequest,
+  type ShopifyGetResponse,
+} from "./shopify-get.js";
+import {
   parseShopifyInventoryRequest,
   parseShopifyInventoryResponse,
   type ShopifyInventoryRequest,
   type ShopifyInventoryResponse,
 } from "./shopify-inventory.js";
+import {
+  parseShopifyMetricsRequest,
+  parseShopifyMetricsResponse,
+  type ShopifyMetricsRequest,
+  type ShopifyMetricsResponse,
+} from "./shopify-metrics.js";
 import {
   parseShopifyOrdersRequest,
   parseShopifyOrdersResponse,
@@ -178,6 +196,22 @@ export function parsePolicyBrokerShopifyBriefContextResult(
   return parseShopifyBriefContextResponse(raw);
 }
 
+export function parsePolicyBrokerShopifyChangesInput(raw: unknown): ParseSuccess<ShopifyChangesRequest> | ParseFailure {
+  return parseShopifyChangesRequest(raw);
+}
+
+export function parsePolicyBrokerShopifyChangesResult(raw: unknown): ParseSuccess<ShopifyChangesResponse> | ParseFailure {
+  return parseShopifyChangesResponse(raw);
+}
+
+export function parsePolicyBrokerShopifyGetInput(raw: unknown): ParseSuccess<ShopifyGetRequest> | ParseFailure {
+  return parseShopifyGetRequest(raw);
+}
+
+export function parsePolicyBrokerShopifyGetResult(raw: unknown): ParseSuccess<ShopifyGetResponse> | ParseFailure {
+  return parseShopifyGetResponse(raw);
+}
+
 export function parsePolicyBrokerShopifyProductsInput(raw: unknown): ParseSuccess<ShopifyProductsRequest> | ParseFailure {
   return parseShopifyProductsRequest(raw);
 }
@@ -186,6 +220,14 @@ export function parsePolicyBrokerShopifyProductsResult(
   raw: unknown,
 ): ParseSuccess<ShopifyProductsResponse> | ParseFailure {
   return parseShopifyProductsResponse(raw);
+}
+
+export function parsePolicyBrokerShopifyMetricsInput(raw: unknown): ParseSuccess<ShopifyMetricsRequest> | ParseFailure {
+  return parseShopifyMetricsRequest(raw);
+}
+
+export function parsePolicyBrokerShopifyMetricsResult(raw: unknown): ParseSuccess<ShopifyMetricsResponse> | ParseFailure {
+  return parseShopifyMetricsResponse(raw);
 }
 
 export function parsePolicyBrokerShopifyInventoryInput(
