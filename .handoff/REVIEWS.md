@@ -1327,3 +1327,44 @@ Use this file to record durable review outcomes for active and completed work.
     which is already sequenced into `WP-036` by `D017`
 - Required follow-up:
   - none
+
+### R038 - WP-036 operator voice and continuity review (2026-04-02T13:03:59Z)
+
+- Packet: `WP-036`
+- Reviewer: `OpenCode`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - operator voice and graceful capability-gap redirects are clearly encoded in
+    `runtime/hermes/SOUL.owner-template.md`, including the final
+    brief-context-first routing rules for "that issue" style follow-ups
+  - brief continuity is implemented in `extensions/shopify-assistant/src/brief.ts`
+    via persisted `brief-latest.json` summaries and continuity-line rendering
+  - the brief-to-chat seam is wired end to end through the new typed
+    `shopify.briefContext` contract, domain endpoint, broker operation, and
+    Hermes tool exposure
+  - local validation was rerun and passed: `vitest` (`24/24`), Hermes Python
+    tests (`27`), `audit_repo.py`, and `check_packet_scope.py`
+  - packet evidence supports Codex's `6/7` scenario tally, which exceeds the
+    packet threshold of `>=5/7`
+- Required follow-up:
+  - keep broad-session continuity feel under follow-on surface work in
+    `WP-037` / `WP-038`
+  - add stronger eval fixtures or transcript-based checks for
+    `briefContext -> fresh read` follow-up behavior when that work is revisited
+
+### R039 - WP-036 close-out acceptance (2026-04-02T13:04:30Z)
+
+- Packet: `WP-036`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the `R038` review outcome and approved packet close-out
+  - the owner-facing Hermes runtime now has a proactive brief, cross-day
+    continuity in the brief itself, and a brokered brief-to-chat handoff for
+    follow-up questions about recent flagged issues
+  - the remaining product gap is broader cross-session continuity feel, which
+    is accepted as follow-on work rather than a close-out blocker for this packet
+- Required follow-up:
+  - none

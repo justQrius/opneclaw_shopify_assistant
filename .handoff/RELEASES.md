@@ -307,3 +307,35 @@ Use this file to record meaningful deployable changes.
     brief/chat handoff in `WP-036`
   - keep SOUL quality and tool-routing behavior under focused regression review
     as the surface broadens
+
+### REL-010 - WP-036 operator voice and continuity (2026-04-02T13:04:30Z)
+
+- Version or identifier: `WP-036`
+- Scope:
+  - upgraded Ownerbot's affirmative operator voice and capability-gap redirects
+  - made the daily brief read like a proactive operator check-in and persist
+    a `brief-latest.json` continuity summary
+  - added the brokered `shopify.briefContext` seam so follow-ups on recent
+    briefed issues can recover continuity context before refreshing current facts
+  - tightened Hermes routing so brief follow-ups widen to the relevant current
+    read surface instead of collapsing into stale memory or arbitrary single-order guesses
+- Risk:
+  - low to moderate, because the owner-facing Hermes surface and brief/chat
+    behavior changed materially
+  - bounded by the unchanged broker/domain/workflow trust boundary, read-only
+    authority, and the fact that no new backend services or Shopify scopes were introduced
+- Deploy notes:
+  - proof-host service refresh must include the domain service, policy broker,
+    Hermes runtime render, and Hermes gateway restart
+  - stale `tsx` cache on the proof host can mask TypeScript changes; clear
+    `/tmp/tsx-1000` before restart when behavior does not match repo code
+  - live Telegram proof confirmed `shopify.briefContext -> shopify.orders`
+    routing for `Show me the orders behind that`
+- Rollback notes:
+  - revert the SOUL and brief-context changes, remove the `shopify.briefContext`
+    seam, and restart the affected proof-host services
+  - host-level rollback remains the existing D015 path:
+    stop Hermes proof-host services and restart the hardened OpenClaw rollback host
+- Follow-up:
+  - continue continuity-feel hardening and broader session evaluation in `WP-037`
+  - consider stronger transcript-based eval fixtures for continuity regressions

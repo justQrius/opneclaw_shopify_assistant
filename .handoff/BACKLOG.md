@@ -246,7 +246,7 @@ program is the operator product sequence defined in `D017`.
 
 ### WP-036 — Operator Voice, Proactive Brief, And Cross-Session Continuity
 
-**Status: draft (next candidate, queued for approval)**
+**Status: completed and archived (`.handoff/archive/WP-036-done.md`) on 2026-04-02T13:04:30Z.**
 
 #### Header
 
@@ -584,6 +584,12 @@ Prove:
 #### Notes / Discussion
 
 - `[Claude Code] 2026-04-01T23:30:00Z` Drafted packet based on the direction discussion between Owner and Claude Code. The core thesis is that continuity and voice deliver more "alive" feeling than additional read families. The packet intentionally does not add new brokered capability families — that is WP-037. The risk is that Hermes' memory/session system may not be straightforward to use for brief stashing; M3 should research this early and propose the simplest mechanism.`
+
+Closed after operator-voice upgrades, proactive brief rendering, persisted
+`brief-latest.json` continuity, and the brokered `shopify.briefContext`
+follow-up seam were proven on the Hermes proof host. Reviewer approval was
+recorded in `R038` and owner close-out in `R039`. `WP-037` is now the next
+candidate in the operator-product sequence.
 
 ### WP-037 — Broad Read-Surface Expansion And Tool Routing Eval
 
