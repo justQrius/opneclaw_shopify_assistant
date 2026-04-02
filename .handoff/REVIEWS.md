@@ -1277,3 +1277,35 @@ Use this file to record durable review outcomes for active and completed work.
     underlying brokered read architecture
 - Required follow-up:
   - none
+
+### R036 - WP-035 agentic surface upgrade review (2026-04-02T02:50:00Z)
+
+- Packet: `WP-035`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - `WP-035` is correctly marked `review-requested` in `.handoff/CURRENT.md`, and
+    the late packet notes document completion of the remaining Telegram proof gate.
+  - The late behavioral fix in `4d42b90` is substantive and correctly scoped:
+    `runtime/hermes/SOUL.owner-template.md` now requires fresh brokered reads
+    before product/catalog opinions and requires a fresh order-aware read in the
+    same turn before making buying-pattern commentary.
+  - The same SOUL update explicitly blocks stale-memory-only catalog opinions and
+    blocks product-only evidence from being used to infer order behavior.
+  - The two companion commits are documentation-state updates only:
+    `cfe48a5` records program direction (`D017` + backlog sequencing), and
+    `2aeba34` marks packet status / reviewer-facing evidence in `CURRENT.md`.
+  - No executable write-path expansion appears in the late commits, and no new
+    Shopify mutation/scope changes are introduced by those changes.
+  - Acceptance review is approved on repo evidence plus packet-recorded proof notes;
+    no blocking trust-boundary regressions were found in this pass.
+- Observations:
+  - Fresh-read enforcement for catalog opinions is primarily SOUL/prompt policy
+    enforcement (not a hard runtime guard), so this area should stay under focused
+    regression attention in follow-on packets.
+  - `cfe48a5` expands future program planning docs; this review approves `WP-035`
+    implementation/acceptance status, not automatic acceptance of future packets.
+- Required follow-up:
+  - owner close-out approval to move `WP-035` to `done` and archive
+  - continue SOUL quality/routing hardening in `WP-036` per `D017`
