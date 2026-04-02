@@ -352,3 +352,67 @@ broad capability families and tiered runtime power rather than a proliferation
 of tiny tools.
 
 **Participants:** Codex, Owner
+
+### D017 — Operator product program shape and sequencing for WP-036 through WP-039 (2026-04-01)
+
+**Decision:** Lock the following program shape for the operator product phase
+that follows WP-035. Each packet has one primary unlock and a clear success
+test. The sequence prioritizes continuity and voice (what makes the product
+feel alive) over raw capability breadth (what makes the product cover more
+questions).
+
+| Packet | Focus | Primary unlock |
+|--------|-------|----------------|
+| WP-036 | Operator voice, proactive brief, cross-session continuity | "Ownerbot remembers what it told me and follows up" |
+| WP-037 | Broad read-surface expansion (metrics, changes, get) + tool routing eval | "I can ask about anything in the store" |
+| WP-038 | Tiered runtime power (workspace + web research) with per-tier threat models | "Ownerbot can research beyond the store" |
+| WP-039 | First approval-gated action loop through broker + Temporal | "Ownerbot prepares actions and waits for my go" |
+
+Key sequencing rules:
+
+1. **Continuity before breadth.** Cross-session state and brief-to-chat
+   handoff come before adding new read families. The partner feeling depends
+   more on the assistant remembering what it said than on covering more
+   Shopify endpoints.
+
+2. **Voice before tools.** SOUL template refinement with affirmative operator
+   personality is the first milestone of WP-036, not a side effect of later
+   work. The ecomclaw.co competitive gap is voice and initiative, not tool
+   count.
+
+3. **Brief as proactive investigation.** The daily brief should evolve from a
+   formatted report into the output of a multi-tool investigation the
+   assistant already ran. This is the highest-leverage surface for the
+   "already working for you" feeling.
+
+4. **Threat models before tier expansion.** Each new runtime tier
+   (workspace_research, web_research) requires a 1-page practical threat
+   model before shipping: what can go wrong, what's the blast radius, what
+   mitigates it. Prompt injection from web content and accidental secret
+   exposure from workspace files are the two specific risks that must be
+   addressed.
+
+5. **Concrete interaction scenarios replace fuzzy "alive" metrics.** Each
+   packet defines 5-7 specific owner interaction scenarios that constitute
+   success. "Feels more alive" is the direction, not the acceptance test.
+
+6. **Tool routing eval before family expansion.** Before WP-037 adds new
+   capability families, a lightweight eval (10-15 natural owner prompts,
+   check whether Hermes picks the right tool(s)) must confirm that routing
+   accuracy is above ~80%. If not, consolidate before expanding.
+
+7. **One packet at a time.** The program shape is a plan, not a commitment.
+   Each packet is approved individually. Later packets can be resequenced or
+   replaced if earlier packets change the picture.
+
+**Rationale:** The post-WP-035 direction discussion between Owner and Claude
+Code identified that the biggest gap in the operator surface is not capability
+breadth but continuity, voice, and proactive behavior. A well-voiced assistant
+with cross-session memory and a strong brief feels more like a partner with 7
+tools than a neutral bot with 12. The sequencing therefore pulls personality
+and continuity forward (WP-036) and pushes broader data expansion and tier
+widening back (WP-037/038). This also respects the trust boundary: each tier
+expansion gets a threat model before it ships, and the approval-gated action
+loop (WP-039) only lands after the read surface and research tiers are proven.
+
+**Participants:** Claude Code, Owner
