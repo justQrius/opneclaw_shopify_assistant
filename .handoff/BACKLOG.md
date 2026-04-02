@@ -593,22 +593,13 @@ candidate in the operator-product sequence.
 
 ### WP-037 — Broad Read-Surface Expansion And Tool Routing Eval
 
-**Status: outline (not drafted, queued behind WP-036)**
+**Status: completed and archived (`.handoff/archive/WP-037-done.md`) on 2026-04-02T16:05:17Z.**
 
-- Focus: add remaining capability families (`shopify_metrics`, `shopify_changes`,
-  `shopify_get`) plus any consolidation suggested by the tool routing eval
-- Gate prerequisite: tool routing eval on the WP-035/036 surface — 10-15
-  natural owner prompts, check Hermes picks right tool(s) ≥80% of the time;
-  if below 80%, consolidate before expanding
-- Primary unlock: "I can ask about anything in the store"
-- Key milestones:
-  - M0: tool routing eval on current surface
-  - M1: add `shopify_metrics` (revenue trends, order velocity, top sellers)
-  - M2: add `shopify_changes` (what changed since yesterday / last sync)
-  - M3: add or refine `shopify_get` (single-entity deep detail by ID/name)
-  - M4: interaction scenario eval (5-7 new scenarios)
-- Trust boundary: same as WP-035/036 — brokered read-only, no new scopes
-- Depends on: WP-036 completion, tool routing eval results
+Closed after the Hermes owner surface proved `shopify.metrics`,
+`shopify.changes`, and `shopify.get` through the existing broker/domain
+boundary, with the initial routing gate passing at `11/12 = 91.7%`. Reviewer
+approval was recorded in `R040` and owner close-out in `R041`. `WP-038` is now
+the next candidate in the operator-product sequence.
 
 ### WP-038 — Tiered Runtime Power With Threat Models
 

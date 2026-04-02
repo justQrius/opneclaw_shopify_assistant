@@ -1368,3 +1368,45 @@ Use this file to record durable review outcomes for active and completed work.
     is accepted as follow-on work rather than a close-out blocker for this packet
 - Required follow-up:
   - none
+
+### R040 - WP-037 broad read-surface expansion review (2026-04-02T16:00:40Z)
+
+- Packet: `WP-037`
+- Reviewer: `OpenCode`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - `WP-037` closed the remaining broad read-surface gaps with three coherent
+    brokered capability families: `shopify.metrics`, `shopify.changes`, and
+    `shopify.get`
+  - the `M0` routing gate passed at `11/12 = 91.7%`, which satisfied the
+    packet's sequencing rule that routing quality had to be proven before more
+    surface breadth was added
+  - live proof notes and Telegram traces now account for all seven `M4`
+    scenario categories, with the five packet-final prompts plus two still-valid
+    live proofs carried forward from the current surface
+  - local validation passed on the final implementation state: focused Vitest
+    suites, Hermes Python tests, `audit_repo.py`, and `check_packet_scope.py`
+  - the remaining softness is synthesis/tone polish rather than a routing,
+    capability-family, or trust-boundary defect
+- Required follow-up:
+  - continue response-shaping and broader "agentic feel" work in `WP-038`
+  - keep transcript-based routing and tone regressions under focused review as
+    the Hermes surface expands further
+
+### R041 - WP-037 close-out acceptance (2026-04-02T16:05:17Z)
+
+- Packet: `WP-037`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner approved close-out after the `M4` scenario-accounting clarification
+    removed the final evidence-format gap
+  - Ownerbot can now answer materially broader store questions with brokered
+    metrics, changes, and single-entity detail paths while preserving the
+    existing read-only trust boundary
+  - the next priority shifts from read-surface breadth to tiered runtime power
+    and broader research capability, which is already queued as `WP-038`
+- Required follow-up:
+  - none

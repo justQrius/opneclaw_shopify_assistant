@@ -339,3 +339,49 @@ Use this file to record meaningful deployable changes.
 - Follow-up:
   - continue continuity-feel hardening and broader session evaluation in `WP-037`
   - consider stronger transcript-based eval fixtures for continuity regressions
+
+### REL-011 - WP-037 broad read-surface expansion and routing eval (2026-04-02T16:05:17Z)
+
+- Version or identifier: `WP-037`
+- Scope:
+  - added three broad brokered read families for the Hermes owner surface:
+    `shopify.metrics`, `shopify.changes`, and `shopify.get`
+  - expanded the domain service, policy broker, typed contracts, Hermes plugin,
+    and tests so natural owner prompts can reach trend questions, recent-change
+    questions, and single-entity detail drill-downs without exposing direct
+    Shopify access to Hermes
+  - refined Ownerbot routing guidance so fresh reads are enforced for current
+    store facts and single-entity prompts prefer the coherent `shopify_get`
+    family when appropriate
+  - hardened proof-host service reinstall scripts after discovering real deploy
+    traps around stale `tsx` cache, copied `node_modules`, `esbuild` execute
+    bits, and broker restarts after domain-service reinstalls
+  - proved the broadened surface live in Telegram across all seven `M4`
+    scenario categories, including metrics, changes, detail drill-down,
+    inventory-risk, ambiguous broad search/get choice, and brief-follow-up
+    continuity
+- Risk:
+  - moderate, because the owner-facing Hermes surface is materially broader and
+    now depends on more routing combinations across the same broker/domain chain
+  - bounded by the unchanged read-only trust boundary, localhost-only brokered
+    access, and the lack of any new Shopify scopes or write authority
+- Deploy notes:
+  - proof-host refresh must include the domain service, policy broker, Hermes
+    plugin sync, owner-runtime render, and Hermes gateway restart
+  - the proof-host install scripts now wait on health endpoints more cleanly
+    and the domain reinstall path explicitly restarts the broker afterward
+  - live Telegram proof covered `How are sales trending?`, `What changed since
+    yesterday?`, `Show me #1001`, `Tell me about AgentPi Starter`, `Show
+    inventory for AgentPi`, plus the already-proven broad-search and
+    brief-follow-up scenarios on the same current surface
+- Rollback notes:
+  - revert the new broker/domain/routes/contracts and SOUL routing refinements,
+    then refresh the affected proof-host services to return to the `WP-036`
+    surface
+  - host-level rollback remains the existing `D015` path: stop Hermes proof-host
+    services and restart the hardened OpenClaw rollback host
+- Follow-up:
+  - move from broad store-read coverage to tiered runtime power and research
+    capability in `WP-038`
+  - continue transcript-based routing/tone evaluation as the Hermes surface
+    becomes more agentic
