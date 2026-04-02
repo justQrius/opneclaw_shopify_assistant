@@ -97,12 +97,75 @@ of the other layers.
           └──────────────────────────────────────────────┘
 ```
 
+## Surface Capability Model Update
+
+The first implementation wave (`WP-032` through `WP-035`) made one thing
+clear: keeping Hermes/OpenClaw as the product surface is not enough by itself.
+If the surface is reduced to a set of tiny point tools, the product still feels
+like a careful query bot instead of an operator.
+
+That means the composition model needs one more explicit rule:
+
+> Do not design the assistant surface around one narrow tool per question or
+> permission. Give the runtime a small number of broad, composable capability
+> families, then keep the real authority deterministic and brokered below it.
+
+In practice:
+
+- Shopify permissions are backend authority constraints, not the unit of UX
+  design.
+- Hermes/OpenClaw should be able to chain multiple safe reads during one
+  conversation turn.
+- The broker/domain/workflow layers should expose broad safe primitives, not
+  raw token access or arbitrary raw GraphQL.
+- Runtime power should expand through explicit tiers, not through blanket
+  unrestricted tool access.
+
+### Capability families, not point tools
+
+The target surface shape is closer to:
+
+- `shopify_search`
+- `shopify_get`
+- `shopify_list`
+- `shopify_metrics`
+- `shopify_changes`
+- `shopify_attention`
+- later, approval-gated `shopify_action`
+
+The exact API can evolve, but the architectural point is stable: the runtime
+should have enough breadth to investigate normal owner questions without
+requiring a bespoke tool for every phrasing.
+
+### Tiered runtime power
+
+To use Hermes/OpenClaw as genuinely agentic surfaces without collapsing the
+trust boundary, runtime capability should be widened intentionally in tiers:
+
+- `store_read`
+  Brokered Shopify/domain reads only
+- `workspace_research`
+  Repo/docs/files with no store-secret authority
+- `web_research`
+  Sandboxed browser/search for external context
+- `operator_execute`
+  Approval-gated durable actions through the broker and Temporal
+
+This preserves the main principle of the architecture:
+
+> agentic at the surface, deterministic at the boundary
+
+The runtime is free to investigate and synthesize. The backend remains the
+source of truth for authority, side effects, retries, approvals, and audit.
+
 ## How Each Component Contributes
 
 ### Hermes/OpenClaw — The Product Surface (Layers 1-2)
 
 **Role:** The user-facing assistant shell. Owns the conversation, persona,
 messaging delivery, memory, skills, and the "magical assistant" experience.
+It should feel active and investigative, not reduced to a static report
+renderer.
 
 **What it does well that no other component replaces:**
 - Multi-platform messaging gateway (Telegram is the current delivery channel)
@@ -116,7 +179,10 @@ messaging delivery, memory, skills, and the "magical assistant" experience.
 
 **What changes:** Tool dispatch no longer goes directly from the conversation
 loop to the tool. Instead, Hermes' `pre_tool_call` hook routes through the
-policy broker.
+policy broker. As the product matures, Hermes should also be allowed to chain
+safe capability-family calls during a single turn and use broader runtime tiers
+deliberately, rather than being limited forever to a tiny set of one-off
+surface tools.
 
 ### Policy Broker — The Trust Boundary (Layer 3)
 

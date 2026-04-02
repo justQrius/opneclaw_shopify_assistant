@@ -470,7 +470,7 @@ read as working research notes rather than a durable repo decision document.
 **"I need to evaluate OpenClaw successor runtimes (Hermes, LangGraph, Deep Agents)."**
 → Read [16](./16-runtime-selection-for-production.md) → [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md) → [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md) → [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md) → [33](./33-hermes-agent-runtime-evaluation.md) → [34](./34-langchain-langgraph-deep-agents-evaluation.md)
 
-**"I want to compose Hermes/OpenClaw with infrastructure layers instead of replacing the runtime."**
+**"I want to compose Hermes/OpenClaw with infrastructure layers instead of replacing the runtime, and I need the current thinking on broad capability families / tiered runtime power."**
 → Read [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md) → [33](./33-hermes-agent-runtime-evaluation.md) → [34](./34-langchain-langgraph-deep-agents-evaluation.md) → [35](./35-composite-runtime-architecture-hermes-plus-infrastructure.md)
 
 **"I want the current external market research inputs that informed the beta-launch docs."**

@@ -13,7 +13,7 @@
 - Support scope: adjunct test scaffolding, prompt/SOUL iteration, operator UX review
 - Research/design support: `D014`, `R030`, `R034`, owner community intelligence (2026-03-30)
 - Created: `2026-04-01T14:30:00Z`
-- Updated: `2026-04-01T18:35:00Z`
+- Updated: `2026-04-02T00:16:00Z`
 
 ## Problem
 
@@ -34,7 +34,8 @@ boundary is proven. The missing piece is product behavior: the assistant does
 not yet feel like an evidence-backed operator that investigates the store,
 highlights issues, explains why they matter, and prepares the next bounded step.
 It also does not yet have broad enough read-only store access for normal owner
-questions.
+questions. The current surface is still too shaped around narrow point tools
+instead of a few broad capability families that Hermes can compose naturally.
 
 ## User / Job To Be Done
 
@@ -88,6 +89,9 @@ adding new write authority or weakening the trust boundary.
   not a raw list of data.
 - The Telegram surface should feel like active operator triage, not like a
   passive report generator waiting for prompts.
+- The surface should not feel like "one tool per question." Hermes should have
+  enough broad read capability to investigate normal owner prompts without the
+  product collapsing into capability-gap responses.
 - For core questions like `how is the store doing?`, the assistant should
   investigate with multiple read tools when needed instead of replying from a
   single narrow tool.
@@ -106,6 +110,10 @@ adding new write authority or weakening the trust boundary.
 - Temporal continues to own the scheduled refresh-and-brief flow.
 - Hermes remains the product surface only; no new business logic should be
   embedded in Hermes beyond thin adapter behavior and response shaping.
+- The product surface should move toward broad capability families, not a
+  proliferation of tiny point tools keyed to individual permissions or prompts.
+- Hermes may become more agentic at the surface, but backend execution must
+  stay deterministic, typed, allowlisted, and brokered.
 - Existing tools (`shopify_status`, `shopify_products`, `shopify_orders`,
   `shopify_sync`) must continue to work unchanged.
 - New store access in this packet must remain read-only and brokered.
@@ -124,14 +132,18 @@ adding new write authority or weakening the trust boundary.
    signals are the right first operator issues to surface.
 5. The assistant needs at least one broader drill-down read path in this packet
    so common owner questions do not collapse back to "not wired yet."
+6. The surface will remain underwhelming if we keep designing it as a set of
+   one-off point tools instead of broad capability families Hermes can combine.
+7. Hermes can safely feel more agentic if power is expanded through tiered
+   runtime profiles while store authority still routes through the broker.
 
 ## Smallest Learning Slice
 
 Upgrade the daily brief to include an explicit attention section, add a
 read-only issue-queue surface so the owner can ask `what needs attention?`,
 then extend the Hermes surface so it investigates key prompts with multiple
-brokered reads and supports at least one deeper read-only drill-down path. If
-the owner starts using those outputs as the primary entry point into the
+brokered reads and supports broader read-only drill-down capability families.
+If the owner starts using those outputs as the primary entry point into the
 product, and the Telegram surface feels like it is already working the store
 rather than merely answering questions, the packet succeeds.
 
@@ -202,14 +214,17 @@ Prove:
 - live Telegram chat feels like an operator loop built on the same brokered
   data surface.
 
-### M4 — Agentic Investigation And First Read Drill-Down
+### M4 — Agentic Investigation And Capability-Family Expansion
 
 - Expand the Hermes-side read surface so common operator prompts can trigger
   small multi-tool investigations instead of a single-tool reply.
-- Add at least one deeper read-only drill-down capability beyond the current
-  list/read summary layer. Preferred first candidates:
+- Add broader read-only drill-down capability beyond the current list/read
+  summary layer. Preferred first candidates:
   - order detail / top open-order drill-down
   - inventory drill-down by product/query
+  - product search/detail by query
+- Begin shifting the surface shape from many tiny point tools toward a smaller
+  number of broader capability families Hermes can choose among.
 - Make the assistant prepare the next useful follow-up instead of waiting for
   the owner to discover the next question manually.
 
@@ -218,6 +233,26 @@ Prove:
 - the owner can ask a natural follow-up on a surfaced issue and get a real
   read-only answer instead of a capability gap.
 - the Telegram surface feels more agentic than a strict report template.
+
+### M5 — Tiered Hermes Runtime Power
+
+- Define the first tiered runtime capability model for the owner surface:
+  - `store_read`
+  - `workspace_research`
+  - `web_research`
+  - future `operator_execute`
+- Keep `store_read` brokered and deterministic.
+- Document when Hermes is allowed to use broader runtime features versus when
+  it must stay inside the brokered Shopify/domain path.
+- Tighten SOUL/runtime guidance so higher-level owner questions use the right
+  tier intentionally instead of falling back to unsafe or irrelevant runtime
+  behaviors.
+
+Prove:
+- the repo has an explicit direction for broadening Hermes power without
+  collapsing the trust boundary.
+- the owner-facing surface can become more agentic without reintroducing the
+  earlier "shell out and guess" failure mode.
 
 ## Out Of Scope
 
@@ -229,6 +264,8 @@ Prove:
 - rich causal diagnosis that requires additional historical or external data
 - store-readiness / agentic-commerce audit features
 - cross-source analytics or ad-platform integrations
+- full open-ended web-research rollout in Telegram before the tiered runtime
+  profile is explicitly defined and reviewed
 
 These can become `WP-036+` once the thin operator loop is proven.
 
@@ -245,6 +282,8 @@ These can become `WP-036+` once the thin operator loop is proven.
   - `runtime/hermes/plugins/shopify_broker/broker_tools.py`
   - `runtime/hermes/plugins/shopify_broker/plugin.yaml`
   - `runtime/hermes/SOUL.owner-template.md`
+  - `docs/operations/hermes-proof-host.md` if the active Hermes tool profile or
+    runtime-surface policy changes materially
   - proof-host config/install scripts only if a new brokered operation is added
 - Systems:
   - Hermes proof host
@@ -262,6 +301,7 @@ These can become `WP-036+` once the thin operator loop is proven.
 - [research/05-full-product-vision.md](d:/Projects/openclaw_assistant_business/research/05-full-product-vision.md)
 - [research/28-execution-roadmap-and-program-plan.md](d:/Projects/openclaw_assistant_business/research/28-execution-roadmap-and-program-plan.md)
 - [research/35-composite-runtime-architecture-hermes-plus-infrastructure.md](d:/Projects/openclaw_assistant_business/research/35-composite-runtime-architecture-hermes-plus-infrastructure.md)
+- [.handoff/DECISIONS.md](d:/Projects/openclaw_assistant_business/.handoff/DECISIONS.md)
 - [extensions/shopify-assistant/src/brief.ts](d:/Projects/openclaw_assistant_business/extensions/shopify-assistant/src/brief.ts)
 - [extensions/shopify-assistant/src/alerts.ts](d:/Projects/openclaw_assistant_business/extensions/shopify-assistant/src/alerts.ts)
 - [runtime/hermes/SOUL.owner-template.md](d:/Projects/openclaw_assistant_business/runtime/hermes/SOUL.owner-template.md)
@@ -300,8 +340,12 @@ These can become `WP-036+` once the thin operator loop is proven.
 - [ ] The assistant explicitly communicates what it checked.
 - [ ] At least one deeper read-only drill-down path is added for common owner
       follow-ups.
+- [ ] The packet demonstrates movement toward broader capability families rather
+      than continued proliferation of tiny point tools.
 - [ ] Common operator follow-ups no longer collapse back to "not wired yet" for
       the chosen drill-down area.
+- [ ] The repo documents a tiered Hermes runtime-power model consistent with the
+      trust boundary.
 - [ ] No new write-path authority is introduced.
 - [ ] Existing brokered tools keep working unchanged.
 - [ ] Live proof succeeds on the Hermes proof host through real Telegram chat.
@@ -363,3 +407,7 @@ existing owner runtime foundations from `WP-032` through `WP-034`.
 - `[Codex] 2026-04-01T17:39:00Z` First widened-scope slice is implemented and live on the proof host. `shopify_orders` now supports a free-text Shopify order query plus line-item summaries, which creates the first real drill-down path for surfaced issues. Live Hermes proof-host checks now show: (1) `How is the store doing?` chaining `shopify_attention` + `shopify_orders` in one answer, and (2) `Show me #1001` returning a concrete order view with amount, customer, status, and item list. I also tightened the owner SOUL so the agent cannot treat memory as current evidence, cannot invent unsourced issues, cannot imply unavailable write actions, and must not mention sync/service status unless it actually called `shopify_status`. Validation after this slice: `npx vitest run services/domain-shopify/shopify-orders.contract.test.ts services/domain-shopify/http-server.test.ts services/policy-broker/http-server.test.ts`, `python -m unittest discover -s runtime/hermes/tests -p "test_*.py"`, `python scripts/audit_repo.py .`, and `python scripts/check_packet_scope.py .` all passed.`
 - `[Codex] 2026-04-01T18:35:00Z` Second widened-scope slice is implemented and deployed on the Hermes proof host. Added brokered `shopify_inventory` with a typed contract in `shared/contracts/shopify-inventory.ts`, domain and broker support in `services/domain-shopify/http-server.ts` and `services/policy-broker/http-server.ts`, Hermes tool wiring in `runtime/hermes/plugins/shopify_broker/broker_tools.py`, and owner-policy/runtime config support in `ops/hosts/hermes-proof/configure-owner-runtime.ps1` plus `runtime/hermes/SOUL.owner-template.md`. The operation is intentionally honest about two modes: snapshot-backed inventory watch when no query is supplied, and live Shopify inventory lookup when the owner asks about a specific product. Local validation passed with `npx vitest run services/domain-shopify/shopify-inventory.contract.test.ts services/domain-shopify/http-server.test.ts services/policy-broker/http-server.test.ts services/domain-shopify/shopify-attention.contract.test.ts services/domain-shopify/shopify-orders.contract.test.ts`, `python -m unittest discover -s runtime/hermes/tests -p "test_*.py"`, `python scripts/audit_repo.py .`, and `python scripts/check_packet_scope.py .`.`
 - `[Codex] 2026-04-01T18:35:00Z` Proof-host deployment for the new inventory path is complete on `142.93.157.121`. After a full repo sync and service reinstall, direct broker proof succeeded: `shopify.inventory` through `127.0.0.1:8788` returned concrete live inventory rows for query `AgentPi` (`AgentPi Starter — 96 on hand`, `AgentPi Setup Service — 97 on hand`, etc.). This closes the next common read-only follow-up area for stock questions without adding a new trust boundary. Telegram/native-Hermes proof for the new tool is still pending because the packet remains open and the surface still needs more agentic feel.`
+- `[Owner] 2026-04-01T22:50:00Z` Direction correction: the product should not be designed around one narrow tool per question or permission. Hermes/OpenClaw should be allowed to use much more of their agentic runtime strength, while the architecture still applies deterministic brokered guardrails at the boundary.`
+- `[Codex] 2026-04-01T23:05:00Z` Packet doctrine updated in place to reflect the new direction. WP-035 now explicitly targets broader capability families plus a tiered Hermes runtime-power model instead of continued point-tool expansion. This keeps the "agentic at the surface, deterministic at the boundary" principle intact while acknowledging that the current surface remains too constrained and underuses Hermes. Durable architectural record for this shift is in `D016`.`
+- `[Codex] 2026-04-02T00:16:00Z` First broad capability-family slice is implemented locally and deployed on the Hermes proof host: brokered `shopify.search`. This new read-only capability fans out across products, orders, and inventory from a single owner query, with typed contracts in `shared/contracts/shopify-search.ts`, domain aggregation in `services/domain-shopify/http-server.ts`, broker routing in `services/policy-broker/http-server.ts`, and Hermes tool exposure in `runtime/hermes/plugins/shopify_broker/broker_tools.py`. The intent is to move the surface one step away from "one question -> one tiny tool" and toward a smaller number of broader read primitives Hermes can combine.`
+- `[Codex] 2026-04-02T00:16:00Z` Focused validation passed: `npx vitest run services/domain-shopify/shopify-search.contract.test.ts services/domain-shopify/http-server.test.ts services/policy-broker/http-server.test.ts services/domain-shopify/shopify-orders.contract.test.ts services/domain-shopify/shopify-inventory.contract.test.ts services/domain-shopify/shopify-products.contract.test.ts services/domain-shopify/shopify-attention.contract.test.ts`, `python -m unittest discover -s runtime/hermes/tests -p "test_*.py"`, `python scripts/audit_repo.py .`, and `python scripts/check_packet_scope.py .`. Live proof on `142.93.157.121` also succeeded directly through the broker: `shopify.search` for query `AgentPi` returned matched products, orders, and inventory in one response. Remaining product proof is live Telegram use through Ownerbot to judge whether the broader surface actually feels more agentic in conversation.`

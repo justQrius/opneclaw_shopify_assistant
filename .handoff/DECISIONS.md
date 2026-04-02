@@ -310,3 +310,45 @@ accidentally localhost-coupled. The hardened host is paused, not destroyed,
 preserving the validated rollback target required by D014.
 
 **Participants:** Claude Code, Owner
+
+### D016 — Hermes surface should use broad capability families and tiered runtime power, not one narrow tool per question or permission (2026-04-01)
+
+**Decision:** The owner-facing Hermes surface should move away from a
+point-tool model (`one question -> one tiny tool`) toward a small set of broad,
+composable capability families that Hermes can chain agentically during normal
+conversation. Shopify permissions are backend authority constraints, not the
+unit of surface design. New read-only store access should therefore be exposed
+through brokered capability families such as search, list, get, metrics,
+changes, attention, and later approval-gated action, rather than through a
+separate thin tool for every permission or user phrasing.
+
+Hermes should also be allowed to use more of its native agentic runtime
+strengths through tiered tool profiles:
+
+- `store_read`: brokered Shopify/domain reads only
+- `workspace_research`: repo/docs/files with no store-secret authority
+- `web_research`: sandboxed browser/search for external context
+- `operator_execute`: approval-gated durable actions through the broker and
+  Temporal
+
+Key rules:
+- do not give Hermes raw Shopify tokens or arbitrary raw GraphQL authority
+- do not design the product surface around one tool per permission
+- keep backend execution deterministic and allowlisted even when the surface is
+  flexible
+- keep writes, approvals, and long-running side effects outside the Hermes
+  process
+- use broad safe primitives plus broker policy, not runtime neutering, as the
+  main way to preserve trust boundaries
+
+**Rationale:** WP-032 through WP-034 proved the trust architecture, but live
+owner use during WP-035 showed that a narrow brokered tool surface still feels
+like a careful query bot rather than an agentic operator. The product needs to
+feel like Hermes is investigating the store, preparing next steps, and using
+its runtime strengths, while the actual data access and side effects remain
+constrained by the broker/domain/workflow layers. The right pattern is
+"agentic at the surface, deterministic at the boundary," implemented through
+broad capability families and tiered runtime power rather than a proliferation
+of tiny tools.
+
+**Participants:** Codex, Owner
