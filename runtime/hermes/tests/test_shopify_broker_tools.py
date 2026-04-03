@@ -1,6 +1,8 @@
 import asyncio
 import importlib.util
 import json
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -263,6 +265,179 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
         )
         self.assertIn("I can't search the store right now.", result)
 
+    def test_workspace_research_returns_allowed_docs_match(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            target = root / "docs" / "operations"
+            target.mkdir(parents=True)
+            (target / "rollback.md").write_text(
+                "Rollback path: stop Hermes proof-host services and restart the hardened OpenClaw host.",
+                encoding="utf-8",
+            )
+            with patch.dict(
+                broker_tools.os.environ,
+                {
+                    "WORKSPACE_RESEARCH_ROOT": str(root),
+                    "WORKSPACE_RESEARCH_ALLOWLIST": "docs/operations",
+                },
+                clear=False,
+            ):
+                result = broker_tools.run_workspace_research(query="rollback", scope="docs", limit=2)
+
+        self.assertIn('Workspace evidence for "rollback"', result)
+        self.assertIn("docs/operations/rollback.md", result)
+        self.assertIn("workspace doc (operations)", result)
+
+    def test_workspace_research_respects_scope_boundary(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            docs_target = root / "docs" / "operations"
+            code_target = root / "services"
+            docs_target.mkdir(parents=True)
+            code_target.mkdir(parents=True)
+            (docs_target / "rollback.md").write_text("Rollback guidance.", encoding="utf-8")
+            (code_target / "server.ts").write_text("const rollback = true;", encoding="utf-8")
+            with patch.dict(
+                broker_tools.os.environ,
+                {
+                    "WORKSPACE_RESEARCH_ROOT": str(root),
+                    "WORKSPACE_RESEARCH_ALLOWLIST": "docs/operations;services",
+                },
+                clear=False,
+            ):
+                result = broker_tools.run_workspace_research(query="rollback", scope="docs", limit=5)
+
+        self.assertIn("docs/operations/rollback.md", result)
+        self.assertNotIn("services/server.ts", result)
+
+    def test_workspace_research_can_preview_direct_allowed_file(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            target = root / "docs" / "operations"
+            target.mkdir(parents=True)
+            (target / "rollback.md").write_text(
+                "Line one.\nLine two.\nLine three.",
+                encoding="utf-8",
+            )
+            with patch.dict(
+                broker_tools.os.environ,
+                {
+                    "WORKSPACE_RESEARCH_ROOT": str(root),
+                    "WORKSPACE_RESEARCH_ALLOWLIST": "docs/operations",
+                },
+                clear=False,
+            ):
+                result = broker_tools.run_workspace_research(
+                    query="show me docs/operations/rollback.md full content",
+                    scope="docs",
+                    limit=3,
+                )
+
+        self.assertIn("Workspace file preview for docs/operations/rollback.md", result)
+        self.assertIn("Line one.", result)
+
+    def test_run_web_research_returns_source_labeled_results(self):
+        search_html = """
+        <html><body>
+        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.shopify.com%2Fnews%2Fwinter%2D26">Shopify Winter 26</a>
+        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.shopify.com%2Fnews%2Fwinter%2D26">Agentic storefronts are now rolling out.</a>
+        <a rel="nofollow" class="result__a" href="https://example.com/report">Example report</a>
+        <a class="result__snippet" href="https://example.com/report">Competitor context snippet.</a>
+        </body></html>
+        """
+        with patch.object(broker_tools, "_web_fetch_text", return_value=search_html):
+            result = broker_tools.run_web_research(query="agentic storefronts", limit=2)
+
+        self.assertIn('Web research for "agentic storefronts"', result)
+        self.assertIn("External web sources (not store-authoritative)", result)
+        self.assertIn("https://www.shopify.com/news/winter-26", result)
+        self.assertIn("Agentic storefronts are now rolling out.", result)
+
+    def test_run_web_research_can_fetch_direct_public_page(self):
+        page_html = """
+        <html>
+          <head>
+            <title>EcomClaw</title>
+            <meta name="description" content="AI e-commerce operating system for modern brands." />
+          </head>
+        </html>
+        """
+        with patch.object(broker_tools, "_web_fetch_text", return_value=page_html):
+            result = broker_tools.run_web_research(query="Research ecomclaw.co", limit=2)
+
+        self.assertIn('Web research for "https://ecomclaw.co"', result)
+        self.assertIn("Source: direct public web page", result)
+        self.assertIn("AI e-commerce operating system for modern brands.", result)
+
+    def test_web_research_handler_returns_graceful_runtime_message(self):
+        with patch.object(broker_tools, "run_web_research", side_effect=RuntimeError("search upstream timed out")):
+            result = asyncio.run(broker_tools.web_research_handler({"query": "shopify news"}))
+
+        self.assertIn("I couldn't research the public web right now.", result)
+        self.assertIn("search upstream timed out", result)
+
+    def test_run_public_browser_research_returns_browser_rendered_page(self):
+        def fake_run(command, **kwargs):
+            if command[-2:] == ["close", "--all"]:
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            if command[-2:] == ["open", "https://ecomclaw.co"]:
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            if command[-2:] == ["wait", str(broker_tools.PUBLIC_BROWSER_WAIT_MS)]:
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            if command[-2:] == ["get", "title"]:
+                return subprocess.CompletedProcess(command, 0, stdout="EcomClaw\n", stderr="")
+            if command[-2:] == ["get", "url"]:
+                return subprocess.CompletedProcess(command, 0, stdout="https://ecomclaw.co/\n", stderr="")
+            if command[-3:] == ["get", "text", "body"]:
+                return subprocess.CompletedProcess(
+                    command,
+                    0,
+                    stdout="The AI that runs your entire e-commerce brand 24/7.\nReplace your entire e-commerce team with one AI agent.",
+                    stderr="",
+                )
+            if command[-1] == "close":
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            raise AssertionError(f"Unexpected command: {command}")
+
+        with patch.object(broker_tools.subprocess, "run", side_effect=fake_run) as mock_run:
+            result = broker_tools.run_public_browser_research(query="Inspect ecomclaw.co")
+
+        self.assertIn('Public browser evidence for "https://ecomclaw.co"', result)
+        self.assertIn("Source: public browser research", result)
+        self.assertIn("The AI that runs your entire e-commerce brand 24/7.", result)
+        open_call = next(call for call in mock_run.call_args_list if "open" in call.args[0])
+        self.assertIn("--allowed-domains", open_call.args[0])
+        self.assertIn("ecomclaw.co,www.ecomclaw.co", open_call.args[0])
+
+    def test_public_browser_base_command_prefers_pinned_runtime_binary(self):
+        with patch.dict(
+            broker_tools.os.environ,
+            {"AGENT_BROWSER_CMD": "agent-browser"},
+            clear=False,
+        ):
+            with patch.object(
+                broker_tools,
+                "PREFERRED_AGENT_BROWSER_PATHS",
+                ("/preferred/agent-browser",),
+            ):
+                with patch.object(broker_tools.Path, "is_file", return_value=True):
+                    command = broker_tools._public_browser_base_command()
+
+        self.assertEqual(command, ["/preferred/agent-browser"])
+
+    def test_public_browser_research_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "run_public_browser_research",
+            side_effect=RuntimeError("Public browser research is not installed on this runtime."),
+        ):
+            result = asyncio.run(
+                broker_tools.public_browser_research_handler({"query": "inspect https://example.com"})
+            )
+
+        self.assertIn("I couldn't inspect that public page right now.", result)
+        self.assertIn("not installed", result)
+
     def test_shopify_products_handler_returns_graceful_runtime_message(self):
         with patch.object(
             broker_tools,
@@ -347,6 +522,17 @@ class ShopifyBrokerToolsTests(unittest.TestCase):
                 broker_tools.shopify_search_handler({"query": "AgentPi"}, task_id="task-1")
             )
         self.assertIn("I couldn't search the store right now.", result)
+
+    def test_workspace_research_handler_returns_graceful_runtime_message(self):
+        with patch.object(
+            broker_tools,
+            "run_workspace_research",
+            side_effect=RuntimeError("Need a more specific repo or docs question to search the workspace."),
+        ):
+            result = asyncio.run(
+                broker_tools.workspace_research_handler({"query": "docs"}, task_id="task-1")
+            )
+        self.assertIn("I couldn't inspect the approved workspace right now.", result)
 
     def test_shopify_orders_handler_forwards_query_filter(self):
         captured = {}

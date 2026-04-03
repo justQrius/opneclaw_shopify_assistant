@@ -21,5 +21,6 @@ security:
 platform_toolsets:
   telegram:
     - "clarify"
+    - "research"
     - "shopify"
     - "tts"

@@ -209,6 +209,10 @@ POLICY_BROKER_URL=http://127.0.0.1:8788
 POLICY_BROKER_DEFAULT_CHANNEL=telegram
 POLICY_BROKER_DEFAULT_SUBJECT=$($allowedSubjects[0])
 WORKFLOW_SERVICE_URL=http://127.0.0.1:8789
+WORKSPACE_RESEARCH_ROOT=/srv/openclaw_assistant_business
+WORKSPACE_RESEARCH_ALLOWLIST=docs/engineering;docs/operations;research;.handoff/DECISIONS.md;.handoff/RELEASES.md;.handoff/BACKLOG.md;.handoff/archive;runtime/hermes;services;shared;extensions/shopify-assistant
+AGENT_BROWSER_CMD=/home/hermes/.hermes/node/bin/agent-browser
+PUBLIC_BROWSER_ARGS=--no-sandbox,--disable-setuid-sandbox
 "@
     [System.IO.File]::WriteAllText($hermesEnvLocal, $hermesEnvContent.Trim() + "`n")
 

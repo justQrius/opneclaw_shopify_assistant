@@ -32,6 +32,14 @@ if [[ ! -f /home/hermes/.hermes/.env ]]; then
   exit 1
 fi
 
+hermes_path="/home/hermes/.local/bin:/home/hermes/.hermes/node/bin:/usr/local/bin:/usr/bin:/bin"
+agent_browser_bin="/home/hermes/.hermes/node/bin/agent-browser"
+
+if ! su - hermes -c "HOME=/home/hermes PATH=$hermes_path command -v npm >/dev/null" >/dev/null 2>&1; then
+  echo "npm is required for hermes user to install agent-browser" >&2
+  exit 1
+fi
+
 install -d -o hermes -g hermes -m 0700 /home/hermes/.hermes/plugins
 install -d -o hermes -g hermes -m 0700 "$plugin_backup_root"
 if [[ -d "/home/hermes/.hermes/plugins/shopify_broker.wp033.bak" ]]; then
@@ -50,13 +58,33 @@ mkdir -p "$plugin_dst"
 cp -a "$plugin_src"/. "$plugin_dst"/
 chown -R hermes:hermes "$plugin_dst"
 
+if [[ ! -x "$agent_browser_bin" ]]; then
+  su - hermes -c "HOME=/home/hermes PATH=$hermes_path npm install -g agent-browser >/dev/null"
+fi
+
+if [[ ! -x "$agent_browser_bin" ]]; then
+  echo "agent-browser binary was not installed at $agent_browser_bin" >&2
+  exit 1
+fi
+
+if ! su - hermes -c "HOME=/home/hermes PATH=$hermes_path $agent_browser_bin --version >/dev/null" >/dev/null 2>&1; then
+  echo "agent-browser is installed but not runnable for hermes user" >&2
+  exit 1
+fi
+
+if ! su - hermes -c "HOME=/home/hermes PATH=$hermes_path $agent_browser_bin install >/dev/null" >/dev/null 2>&1; then
+  echo "agent-browser browser install failed for hermes user" >&2
+  exit 1
+fi
+
 systemctl restart hermes-gateway
 systemctl status hermes-gateway --no-pager --lines=30
 
 su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable shopify >/dev/null"
-su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable --platform telegram clarify shopify tts >/dev/null"
+su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable --platform telegram clarify research shopify tts >/dev/null"
 su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools disable --platform telegram browser code_execution cronjob delegation file homeassistant image_gen memory moa session_search skills terminal todo vision web >/dev/null"
 su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable --platform telegram shopify >/dev/null"
+su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable --platform telegram research >/dev/null"
 
 for attempt in $(seq 1 30); do
   if journalctl -u hermes-gateway -n 200 --no-pager | grep -q "shopify-broker"; then
@@ -73,8 +101,12 @@ if ! grep -q "shopify-broker" <<<"$plugins_output"; then
 fi
 
 tools_output="$(su - hermes -c 'HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools list')"
-echo "$tools_output" | grep -E "Plugin toolsets|shopify" || true
+echo "$tools_output" | grep -E "Plugin toolsets|Built-in toolsets|shopify|research|web" || true
 if ! grep -q "shopify" <<<"$tools_output"; then
   echo "shopify toolset did not appear in Hermes tools list" >&2
+  exit 1
+fi
+if ! grep -q "research" <<<"$tools_output"; then
+  echo "research toolset did not appear in Hermes tools list" >&2
   exit 1
 fi

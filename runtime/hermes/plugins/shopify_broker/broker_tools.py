@@ -1,14 +1,74 @@
 from __future__ import annotations
 
+import html
 import json
 import os
+import re
+import shlex
+import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import Any
 
 DEFAULT_POLICY_BROKER_URL = "http://127.0.0.1:8788"
 DEFAULT_CHANNEL = "telegram"
+DEFAULT_WORKSPACE_ROOT = "/srv/openclaw_assistant_business"
+DEFAULT_WORKSPACE_ALLOWLIST = (
+    "docs/engineering",
+    "docs/operations",
+    "research",
+    ".handoff/DECISIONS.md",
+    ".handoff/RELEASES.md",
+    ".handoff/BACKLOG.md",
+    ".handoff/archive",
+    "runtime/hermes",
+    "services",
+    "shared",
+    "extensions/shopify-assistant",
+)
+WORKSPACE_SCOPE_PREFIXES = {
+    "docs": ("docs/engineering", "docs/operations", "research", ".handoff"),
+    "code": ("runtime/hermes", "services", "shared", "extensions/shopify-assistant"),
+    "all": (),
+}
+WORKSPACE_TEXT_SUFFIXES = {".md", ".txt", ".json", ".yaml", ".yml", ".py", ".ts", ".tsx", ".js"}
+WORKSPACE_MAX_FILE_BYTES = 200_000
+WORKSPACE_STOPWORDS = {
+    "the",
+    "and",
+    "for",
+    "with",
+    "that",
+    "this",
+    "what",
+    "does",
+    "our",
+    "your",
+    "from",
+    "into",
+    "about",
+    "show",
+    "look",
+    "check",
+    "tell",
+}
+WEB_RESEARCH_SEARCH_URL = "https://html.duckduckgo.com/html/"
+WEB_RESEARCH_USER_AGENT = (
+    "Mozilla/5.0 (compatible; OwnerbotWebResearch/1.0; +https://shopify.com)"
+)
+WEB_RESEARCH_TIMEOUT_SECONDS = 20
+WEB_RESEARCH_MAX_SNIPPET_CHARS = 280
+WEB_RESEARCH_DIRECT_MAX_CHARS = 320
+PUBLIC_BROWSER_MAX_TEXT_CHARS = 3500
+PUBLIC_BROWSER_WAIT_MS = 2000
+DEFAULT_PUBLIC_BROWSER_ARGS = "--no-sandbox,--disable-setuid-sandbox"
+PREFERRED_AGENT_BROWSER_PATHS = (
+    "/home/hermes/.hermes/node/bin/agent-browser",
+    "/home/hermes/.local/bin/agent-browser",
+)
 
 
 def load_env_file() -> None:
@@ -124,6 +184,453 @@ def _graceful_runtime_message(prefix: str, error: Exception) -> str:
     if not detail:
         return prefix
     return f"{prefix} {detail}".strip()
+
+
+def _workspace_root() -> Path:
+    return Path(os.environ.get("WORKSPACE_RESEARCH_ROOT", DEFAULT_WORKSPACE_ROOT)).resolve()
+
+
+def _workspace_allowlist_entries() -> list[str]:
+    raw = os.environ.get("WORKSPACE_RESEARCH_ALLOWLIST", "").strip()
+    if not raw:
+        return list(DEFAULT_WORKSPACE_ALLOWLIST)
+    entries = [item.strip().replace("\\", "/") for item in re.split(r"[;,]", raw) if item.strip()]
+    return entries or list(DEFAULT_WORKSPACE_ALLOWLIST)
+
+
+def _workspace_allowed_paths(root: Path) -> list[tuple[str, Path]]:
+    allowed: list[tuple[str, Path]] = []
+    for entry in _workspace_allowlist_entries():
+        candidate = (root / entry).resolve()
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            continue
+        if candidate.exists():
+            allowed.append((entry.replace("\\", "/"), candidate))
+    return allowed
+
+
+def _workspace_scope_matches(relative_path: str, scope: str) -> bool:
+    prefixes = WORKSPACE_SCOPE_PREFIXES.get(scope, ())
+    if not prefixes:
+        return True
+    return any(relative_path == prefix or relative_path.startswith(f"{prefix}/") for prefix in prefixes)
+
+
+def _workspace_text_file(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    if path.suffix.lower() not in WORKSPACE_TEXT_SUFFIXES:
+        return False
+    try:
+        return path.stat().st_size <= WORKSPACE_MAX_FILE_BYTES
+    except OSError:
+        return False
+
+
+def _workspace_tokens(query: str) -> list[str]:
+    tokens = []
+    for token in re.findall(r"[A-Za-z0-9#._/-]+", query.lower()):
+        if len(token) < 3 and not token.startswith("#"):
+            continue
+        if token in WORKSPACE_STOPWORDS:
+            continue
+        tokens.append(token)
+    return tokens[:8]
+
+
+def _workspace_snippet(text: str, token: str) -> str:
+    lowered = text.lower()
+    index = lowered.find(token.lower())
+    if index < 0:
+        snippet = text.strip().replace("\n", " ")
+        return snippet[:180] if len(snippet) > 180 else snippet
+    start = max(0, index - 80)
+    end = min(len(text), index + 160)
+    snippet = text[start:end].replace("\n", " ").strip()
+    if start > 0:
+        snippet = f"...{snippet}"
+    if end < len(text):
+        snippet = f"{snippet}..."
+    return snippet
+
+
+def _workspace_direct_path_from_query(root: Path, query: str) -> tuple[str, Path] | None:
+    path_candidates = re.findall(
+        r"(?:\.handoff/)?[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+\.(?:md|txt|json|yaml|yml|py|ts|tsx|js)",
+        query,
+    )
+    allowed_map = {entry.replace("\\", "/"): path for entry, path in _workspace_allowed_paths(root)}
+    for candidate in path_candidates:
+        normalized = candidate.strip().lstrip("./").replace("\\", "/")
+        for allowed_entry, allowed_path in allowed_map.items():
+            if normalized == allowed_entry or normalized.startswith(f"{allowed_entry}/"):
+                resolved = (root / normalized).resolve()
+                try:
+                    resolved.relative_to(root)
+                except ValueError:
+                    continue
+                if resolved.exists() and _workspace_text_file(resolved):
+                    return normalized, resolved
+    return None
+
+
+def _workspace_file_preview(relative_path: str, path: Path) -> str:
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    preview = text[:4000].strip()
+    if len(text) > 4000:
+        preview = f"{preview}\n\n[truncated]"
+    return (
+        f"Workspace file preview for {relative_path}\n\n"
+        f"Source: {_workspace_source_type(relative_path)}\n\n"
+        f"{preview}"
+    )
+
+
+def _web_fetch_text(url: str) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": WEB_RESEARCH_USER_AGENT})
+    with urllib.request.urlopen(request, timeout=WEB_RESEARCH_TIMEOUT_SECONDS) as response:
+        return response.read().decode("utf-8", errors="ignore")
+
+
+def _web_strip_html(raw_html: str) -> str:
+    text = re.sub(r"<[^>]+>", " ", raw_html)
+    text = html.unescape(text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def _web_decode_result_url(raw_href: str) -> str:
+    href = html.unescape(raw_href).strip()
+    if href.startswith("//"):
+        href = f"https:{href}"
+    parsed = urllib.parse.urlparse(href)
+    if "duckduckgo.com" not in parsed.netloc:
+        return href
+    query = urllib.parse.parse_qs(parsed.query)
+    target = query.get("uddg", [None])[0]
+    if not target:
+        return href
+    decoded = urllib.parse.unquote(target).strip()
+    return decoded or href
+
+
+def _web_direct_url_from_query(query: str) -> str | None:
+    explicit = re.search(r"https?://[^\s)]+", query)
+    if explicit:
+        return explicit.group(0).rstrip(".,)")
+
+    domain_match = re.search(r"\b(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?:/[^\s)]*)?", query)
+    if not domain_match:
+        return None
+    candidate = domain_match.group(0).rstrip(".,)")
+    return f"https://{candidate}"
+
+
+def _web_meta_content(page_html: str, key: str) -> str | None:
+    patterns = [
+        rf'<meta[^>]+name="{re.escape(key)}"[^>]+content="(?P<content>[^"]+)"',
+        rf'<meta[^>]+property="{re.escape(key)}"[^>]+content="(?P<content>[^"]+)"',
+        rf'<meta[^>]+content="(?P<content>[^"]+)"[^>]+name="{re.escape(key)}"',
+        rf'<meta[^>]+content="(?P<content>[^"]+)"[^>]+property="{re.escape(key)}"',
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, page_html, re.I)
+        if match:
+            value = _web_strip_html(match.group("content"))
+            if value:
+                return value
+    return None
+
+
+def _web_direct_page_summary(url: str) -> str:
+    page_html = _web_fetch_text(url)
+    title_match = re.search(r"<title>(?P<title>.*?)</title>", page_html, re.I | re.S)
+    title = _web_strip_html(title_match.group("title")) if title_match else url
+    description = _web_meta_content(page_html, "description") or _web_meta_content(page_html, "og:description") or ""
+    if len(description) > WEB_RESEARCH_DIRECT_MAX_CHARS:
+        description = f"{description[:WEB_RESEARCH_DIRECT_MAX_CHARS].rstrip()}..."
+
+    lines = [f"Web research for \"{url}\"", "", "External web source (not store-authoritative):", ""]
+    lines.append(f"1. {title}")
+    lines.append("   - Source: direct public web page")
+    lines.append(f"   - URL: {url}")
+    if description:
+        lines.append(f"   - Evidence: {description}")
+    lines.append("")
+    lines.append("Treat this page as external evidence until it is checked against store data or first-party docs.")
+    return "\n".join(lines)
+
+
+def _public_browser_base_command() -> list[str]:
+    raw = os.environ.get("AGENT_BROWSER_CMD", "").strip()
+    parts = shlex.split(raw) if raw else []
+    executable = parts[0] if parts else ""
+
+    # Treat AGENT_BROWSER_CMD as an executable path only. The wrapper owns the
+    # rest of the CLI shape, which avoids drift between incompatible versions.
+    if executable in {"", "agent-browser"}:
+        for candidate in PREFERRED_AGENT_BROWSER_PATHS:
+            if Path(candidate).is_file():
+                executable = candidate
+                break
+
+    if not executable:
+        executable = "agent-browser"
+
+    return [executable]
+
+
+def _public_browser_allowed_domains(url: str) -> str:
+    host = urllib.parse.urlparse(url).netloc.lower()
+    host = host.split("@")[-1].split(":")[0]
+    if host.startswith("www."):
+        bare = host[4:]
+        return f"{host},{bare}"
+    return f"{host},www.{host}"
+
+
+def _public_browser_launch_args() -> str:
+    return os.environ.get("PUBLIC_BROWSER_ARGS", DEFAULT_PUBLIC_BROWSER_ARGS).strip()
+
+
+def _run_public_browser_command(*, session: str, allowed_domains: str, args: list[str]) -> str:
+    command = [
+        *_public_browser_base_command(),
+        "--session",
+        session,
+        "--allowed-domains",
+        allowed_domains,
+        "--max-output",
+        str(PUBLIC_BROWSER_MAX_TEXT_CHARS),
+        "--content-boundaries",
+        "--args",
+        _public_browser_launch_args(),
+        *args,
+    ]
+    try:
+        completed = subprocess.run(
+            command,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except FileNotFoundError as error:
+        raise RuntimeError("Public browser research is not installed on this runtime.") from error
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or "").strip()
+        raise RuntimeError(detail or "Public browser research failed.") from error
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("Public browser research timed out.") from error
+    return (completed.stdout or "").strip()
+
+
+def _restart_public_browser_daemon_if_needed() -> None:
+    command = [
+        *_public_browser_base_command(),
+        "close",
+        "--all",
+    ]
+    try:
+        subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except Exception:
+        pass
+
+
+def run_public_browser_research(*, query: str) -> str:
+    target_url = _web_direct_url_from_query(query.strip())
+    if target_url is None:
+        raise RuntimeError("Need a specific public page or domain for browser research.")
+
+    session = f"ownerbot-public-{uuid.uuid4().hex[:8]}"
+    allowed_domains = _public_browser_allowed_domains(target_url)
+    title = ""
+    final_url = target_url
+    text = ""
+
+    try:
+        _restart_public_browser_daemon_if_needed()
+        _run_public_browser_command(session=session, allowed_domains=allowed_domains, args=["open", target_url])
+        _run_public_browser_command(session=session, allowed_domains=allowed_domains, args=["wait", str(PUBLIC_BROWSER_WAIT_MS)])
+        title = _run_public_browser_command(session=session, allowed_domains=allowed_domains, args=["get", "title"])
+        current_url = _run_public_browser_command(session=session, allowed_domains=allowed_domains, args=["get", "url"])
+        if current_url:
+            final_url = current_url.splitlines()[-1].strip()
+        text = _run_public_browser_command(session=session, allowed_domains=allowed_domains, args=["get", "text", "body"])
+    finally:
+        try:
+            _run_public_browser_command(session=session, allowed_domains=allowed_domains, args=["close"])
+        except RuntimeError:
+            pass
+
+    visible_text = re.sub(r"\s+", " ", text).strip()
+    if len(visible_text) > PUBLIC_BROWSER_MAX_TEXT_CHARS:
+        visible_text = f"{visible_text[:PUBLIC_BROWSER_MAX_TEXT_CHARS].rstrip()}..."
+
+    lines = [f'Public browser evidence for "{target_url}"', "", "External web source (browser-rendered, not store-authoritative):", ""]
+    lines.append(f"1. {title or final_url}")
+    lines.append("   - Source: public browser research")
+    lines.append(f"   - URL: {final_url}")
+    if visible_text:
+        lines.append(f"   - Visible text: {visible_text}")
+    lines.append("")
+    lines.append("Treat this page as external evidence until it is checked against store data or first-party docs.")
+    return "\n".join(lines)
+
+
+def run_web_research(*, query: str, limit: int = 3) -> str:
+    normalized_query = query.strip()
+    if not normalized_query:
+        raise RuntimeError("Need a specific public-web question to research first.")
+
+    direct_url = _web_direct_url_from_query(normalized_query)
+    if direct_url is not None:
+        try:
+            return _web_direct_page_summary(direct_url)
+        except urllib.error.URLError:
+            pass
+        except Exception:
+            pass
+
+    search_url = f"{WEB_RESEARCH_SEARCH_URL}?{urllib.parse.urlencode({'q': normalized_query})}"
+    try:
+        search_html = _web_fetch_text(search_url)
+    except urllib.error.URLError as error:
+        raise RuntimeError("Public web search is unavailable right now.") from error
+    except Exception as error:
+        raise RuntimeError("Public web search failed right now.") from error
+
+    pattern = re.compile(
+        r'<a rel="nofollow" class="result__a" href="(?P<href>[^"]+)">(?P<title>.*?)</a>(?P<body>.*?)(?=<a rel="nofollow" class="result__a"|$)',
+        re.S,
+    )
+
+    results: list[tuple[str, str, str]] = []
+    for match in pattern.finditer(search_html):
+        title = _web_strip_html(match.group("title"))
+        url = _web_decode_result_url(match.group("href"))
+        if not title or not url.startswith(("http://", "https://")):
+            continue
+        snippet_match = re.search(r'<a class="result__snippet" href="[^"]+">(?P<snippet>.*?)</a>', match.group("body"), re.S)
+        snippet = _web_strip_html(snippet_match.group("snippet")) if snippet_match else ""
+        if len(snippet) > WEB_RESEARCH_MAX_SNIPPET_CHARS:
+            snippet = f"{snippet[:WEB_RESEARCH_MAX_SNIPPET_CHARS].rstrip()}..."
+        results.append((title, url, snippet))
+        if len(results) >= max(1, min(limit, 5)):
+            break
+
+    if not results:
+        return (
+            f'Web research for "{normalized_query}"\n\n'
+            "I couldn't find a grounded public-web result right now. Try a more specific query."
+        )
+
+    lines = [f'Web research for "{normalized_query}"', "", "External web sources (not store-authoritative):", ""]
+    for index, (title, url, snippet) in enumerate(results, start=1):
+        lines.append(f"{index}. {title}")
+        lines.append(f"   - Source: public web search")
+        lines.append(f"   - URL: {url}")
+        if snippet:
+            lines.append(f"   - Evidence: {snippet}")
+    lines.append("")
+    lines.append("Treat web sources as external claims until they are checked against store data or first-party docs.")
+    return "\n".join(lines)
+
+
+def run_workspace_research(*, query: str, scope: str = "docs", limit: int = 3) -> str:
+    root = _workspace_root()
+    if not root.is_dir():
+        raise RuntimeError("Workspace root is unavailable right now.")
+
+    normalized_scope = scope if scope in {"docs", "code", "all"} else "docs"
+    direct_path = _workspace_direct_path_from_query(root, query)
+    if direct_path is not None:
+        relative_path, path = direct_path
+        if not _workspace_scope_matches(relative_path, normalized_scope):
+            raise RuntimeError("That workspace path is outside the approved scope for this request.")
+        return _workspace_file_preview(relative_path, path)
+
+    tokens = _workspace_tokens(query)
+    if not tokens:
+        raise RuntimeError("Need a more specific repo or docs question to search the workspace.")
+
+    matches: list[tuple[int, str, str, str]] = []
+    for relative_entry, allowed_path in _workspace_allowed_paths(root):
+        relative_entry = relative_entry.strip("/")
+        if allowed_path.is_file():
+            relative_path = relative_entry
+            if not _workspace_scope_matches(relative_path, normalized_scope):
+                continue
+            if not _workspace_text_file(allowed_path):
+                continue
+            text = allowed_path.read_text(encoding="utf-8", errors="ignore")
+            score = _workspace_score_match(relative_path, text, tokens)
+            if score > 0:
+                matches.append((score, relative_path, _workspace_snippet(text, tokens[0]), _workspace_source_type(relative_path)))
+            continue
+
+        for path in allowed_path.rglob("*"):
+            if any(part in {"node_modules", ".git", "__pycache__"} for part in path.parts):
+                continue
+            if not _workspace_text_file(path):
+                continue
+            relative_path = path.relative_to(root).as_posix()
+            if not _workspace_scope_matches(relative_path, normalized_scope):
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            score = _workspace_score_match(relative_path, text, tokens)
+            if score > 0:
+                matches.append((score, relative_path, _workspace_snippet(text, tokens[0]), _workspace_source_type(relative_path)))
+
+    matches.sort(key=lambda item: (-item[0], item[1]))
+    if not matches:
+        return (
+            f"Workspace evidence for \"{query}\" ({normalized_scope})\n\n"
+            "I didn't find a grounded match in the approved workspace paths. "
+            "Try a more specific doc, operation, or code term."
+        )
+
+    lines = [f'Workspace evidence for "{query}" ({normalized_scope})', ""]
+    for index, (_score, relative_path, snippet, source_type) in enumerate(matches[: max(1, min(limit, 5))], start=1):
+        lines.append(f"{index}. {relative_path}")
+        lines.append(f"   - Source: {source_type}")
+        lines.append(f"   - Evidence: {snippet}")
+    lines.append("")
+    lines.append("Use workspace evidence as internal reference, not as live store state.")
+    return "\n".join(lines)
+
+
+def _workspace_score_match(relative_path: str, text: str, tokens: list[str]) -> int:
+    score = 0
+    lowered_path = relative_path.lower()
+    lowered_text = text.lower()
+    for token in tokens:
+        if token in lowered_path:
+            score += 5
+        count = lowered_text.count(token)
+        if count > 0:
+            score += min(count, 5)
+    return score
+
+
+def _workspace_source_type(relative_path: str) -> str:
+    if relative_path.startswith("docs/operations/"):
+        return "workspace doc (operations)"
+    if relative_path.startswith("docs/engineering/"):
+        return "workspace doc (engineering)"
+    if relative_path.startswith("research/"):
+        return "workspace research note"
+    if relative_path.startswith(".handoff/"):
+        return "workspace handoff record"
+    return "workspace source"
 
 
 def render_status_result(response: dict[str, Any]) -> str:
@@ -482,7 +989,151 @@ async def shopify_sync_handler(args: dict[str, Any], **kwargs: Any) -> str:
     return render_sync_result(response)
 
 
+async def workspace_research_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    del kwargs
+    try:
+        query = args.get("query")
+        if not isinstance(query, str) or not query.strip():
+            raise RuntimeError("Need a specific docs or repo question first.")
+        scope = args.get("scope")
+        limit = args.get("limit")
+        return run_workspace_research(
+            query=query.strip(),
+            scope=scope if isinstance(scope, str) else "docs",
+            limit=limit if isinstance(limit, int) else 3,
+        )
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't inspect the approved workspace right now.", error)
+
+
+async def web_research_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    del kwargs
+    try:
+        query = args.get("query")
+        if not isinstance(query, str) or not query.strip():
+            raise RuntimeError("Need a specific public-web question first.")
+        limit = args.get("limit")
+        return run_web_research(
+            query=query.strip(),
+            limit=limit if isinstance(limit, int) else 3,
+        )
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't research the public web right now.", error)
+
+
+async def public_browser_research_handler(args: dict[str, Any], **kwargs: Any) -> str:
+    del kwargs
+    try:
+        query = args.get("query")
+        if not isinstance(query, str) or not query.strip():
+            raise RuntimeError("Need a specific public page or domain first.")
+        return run_public_browser_research(query=query.strip())
+    except RuntimeError as error:
+        return _graceful_runtime_message("I couldn't inspect that public page right now.", error)
+
+
 def register_tools(ctx) -> None:
+    ctx.register_tool(
+        name="workspace_research",
+        toolset="research",
+        schema={
+            "name": "workspace_research",
+            "description": (
+                "Search approved repo docs and source files for internal product, operations, and implementation context. "
+                "Use this for questions about our docs, rollback/runbooks, research notes, or repo implementation shape. "
+                "This is workspace evidence only, not live store state."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The docs or repo question to investigate.",
+                    },
+                    "scope": {
+                        "type": "string",
+                        "description": "Optional workspace slice to search first.",
+                        "enum": ["docs", "code", "all"],
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum matches to return. Defaults to 3.",
+                        "minimum": 1,
+                        "maximum": 5,
+                    },
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+        handler=workspace_research_handler,
+        requires_env=[],
+        is_async=True,
+        description="Search approved workspace docs and source files for internal evidence.",
+        emoji="books",
+    )
+    ctx.register_tool(
+        name="web_research",
+        toolset="research",
+        schema={
+            "name": "web_research",
+            "description": (
+                "Search the public web for external policy, competitor, and market context. "
+                "Returns source-labeled external evidence only. "
+                "Do not treat this as store-authoritative fact."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The public-web question to research.",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum sources to return. Defaults to 3.",
+                        "minimum": 1,
+                        "maximum": 5,
+                    },
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+        handler=web_research_handler,
+        requires_env=[],
+        is_async=True,
+        description="Search the public web and return source-labeled external evidence.",
+        emoji="globe_with_meridians",
+    )
+    ctx.register_tool(
+        name="public_browser_research",
+        toolset="research",
+        schema={
+            "name": "public_browser_research",
+            "description": (
+                "Inspect one specific public page or domain with a bounded headless browser. "
+                "Use this for direct page claims on a specific site or JS-heavy public pages. "
+                "This is read-only external evidence, not store-authoritative fact."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The specific public page or domain to inspect.",
+                    }
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+        handler=public_browser_research_handler,
+        requires_env=[],
+        is_async=True,
+        description="Inspect a specific public page or domain with a bounded headless browser.",
+        emoji="compass",
+    )
     ctx.register_tool(
         name="shopify_brief_context",
         toolset="shopify",
