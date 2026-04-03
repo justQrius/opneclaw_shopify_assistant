@@ -518,3 +518,129 @@ what authority it can exercise." This preserves the architecture principle
 surface meaningfully more capable.
 
 **Participants:** Codex, Owner
+
+### D020 — Dual-runtime parity is now a product requirement, with runtime-neutral core and adapter-specific parity tracking (2026-04-03)
+
+**Decision:** The product should no longer be planned as Hermes-primary with
+OpenClaw merely retained as a passive rollback/reference runtime. The durable
+goal is now dual-runtime parity: Hermes and OpenClaw should both be able to run
+the same core business capabilities through the shared broker/domain/workflow
+layers, with runtime-specific behavior isolated to adapter layers.
+
+This does **not** mean building two unrelated products. It means:
+
+- one capability model
+- one runtime-neutral core
+- one parity matrix for Hermes and OpenClaw adapters
+- one explicit record of what is implemented where
+
+Program rules added by this decision:
+
+1. **Classify every major capability by layer.** Future capability work should
+   identify:
+   - runtime-neutral core
+   - Hermes adapter status
+   - OpenClaw adapter status
+   - parity gaps
+
+2. **Do not bury runtime-specific behavior inside core business logic.** Any
+   runtime-specific routing, memory/session behavior, plugin registration, or
+   UX shaping should stay adapter-local.
+
+3. **Packets should describe parity implications.** Even if implementation is
+   still single-runtime for a thin slice, the packet should say whether it is:
+   - runtime-neutral only
+   - Hermes-only adapter work
+   - OpenClaw-only adapter work
+   - or parity-closing work
+
+4. **Rollback remains valid but is no longer the only OpenClaw role.**
+   OpenClaw is still a rollback path today, but parity work is now part of the
+   forward product plan, not just a future contingency.
+
+**Rationale:** The recent product reset and runtime research made two things
+clear. First, the durable value of the project lives above any one runtime.
+Second, the owner explicitly wants both Hermes and OpenClaw implemented with
+the full capability model rather than treating one runtime as the only serious
+surface. Formalizing parity as a product requirement prevents the repo from
+drifting back into runtime-specific product design while preserving the
+"agentic at the surface, deterministic at the boundary" architecture.
+
+**Participants:** Codex, Owner
+
+### D021 — Track latest stable Hermes and OpenClaw releases continuously, and treat changelog analysis as part of engineering doctrine (2026-04-03)
+
+**Decision:** The repo should track the latest stable Hermes and OpenClaw
+versions continuously. Release/changelog review is now part of normal
+engineering doctrine, not ad hoc research.
+
+Program rules added by this decision:
+
+1. **Use latest stable by default.** New packets and implementations should
+   assume the latest stable runtime versions unless a packet explicitly pins an
+   older version for a justified reason.
+
+2. **Review changelogs regularly.** Hermes and OpenClaw changelogs/releases
+   should be reviewed on an ongoing cadence and summarized in repo docs when
+   they materially affect:
+   - security
+   - capability surface
+   - migration/deprecation risk
+   - runtime parity implications
+   - packet feasibility
+
+3. **Security-relevant runtime updates are urgent.** Security fixes and
+   supply-chain hardening in either runtime should be applied with priority over
+   non-critical feature work.
+
+4. **Packets should mention runtime version assumptions.** Future packet drafts
+   should note the runtime versions they assume or the runtime changes that make
+   the packet more/less attractive now.
+
+**Rationale:** Both Hermes and OpenClaw are evolving quickly, and recent work
+already benefited from newer capabilities and fixes. The owner explicitly wants
+the product to take advantage of runtime improvements rather than designing
+around stale snapshots. Making runtime freshness a standing rule reduces drift
+between product ambition and actual runtime capability.
+
+**Participants:** Codex, Owner
+
+### D022 — Official capability sourcing is mandatory in packet drafting and implementation planning (2026-04-03)
+
+**Decision:** For any new capability or integration, the repo should evaluate
+implementation options in this default order:
+
+1. official built-in runtime capability
+2. official plugin
+3. official skill
+4. official MCP server
+5. official CLI
+6. custom wrapper or custom integration
+
+This sourcing ladder is now part of packet drafting and implementation planning.
+
+Program rules added by this decision:
+
+1. **Packets should state the chosen implementation method.** New capability
+   packets should say why the chosen method is built-in, plugin, skill, MCP,
+   CLI, or custom.
+
+2. **Official sources come first.** The burden of proof is on custom work when
+   a viable official option already exists.
+
+3. **Runtime-specific official options still count.** A runtime-native built-in,
+   plugin, or skill may be the right answer for one adapter even when the core
+   capability remains runtime-neutral.
+
+4. **Custom remains valid, but last in the ladder.** Domain-specific logic or
+   missing ecosystem support may still require custom implementation; this
+   decision simply makes the evaluation order explicit.
+
+**Rationale:** Recent WP-038 work and adjacent runtime research showed that the
+repo was not consistently checking official runtime capabilities, official
+skills, MCP servers, or trusted CLIs before building custom wrappers. The owner
+explicitly wants this evaluation to be part of research, packet drafting, and
+implementation, so the repo can move faster while staying aligned with official
+ecosystem improvements.
+
+**Participants:** Codex, Owner

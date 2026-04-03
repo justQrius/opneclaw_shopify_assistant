@@ -13,7 +13,7 @@
 - Support scope: threat-model challenge, hostile-content test cases, runtime-tier eval scenarios
 - Research/design support: `D016`, `D017`, `WP-037`, owner product-surface direction
 - Created: `2026-04-02T16:25:55Z`
-- Updated: `2026-04-03T16:48:49Z`
+- Updated: `2026-04-03T17:05:00Z`
 
 ## Problem
 
@@ -342,3 +342,5 @@ Prove:
 - `[Owner] 2026-04-03T01:08:00Z` Direction correction: this should not be treated as only a web/research problem. Merchants will ask arbitrary questions across all integrations and tools, and the solution to security should be authority gating rather than limiting what the agent can investigate or which fixed sources it may use.`
 - `[Codex] 2026-04-03T01:08:00Z` Recorded that correction durably in `D019` and reshaped the queued next packet from `Research Freedom Expansion` to `Capability Freedom Expansion`. `WP-038` remains the active transitional packet because its threat models and runtime tiers are still the right prerequisite evidence, but the program now explicitly says the long-term control surface is broad capability freedom with authority-gated execution, not scenario wrappers or fixed prompt-to-source recipes.`
 - `[Codex] 2026-04-03T16:48:49Z` Consolidated the recent research/program reset into `research/41-merchant-operator-product-synthesis.md`. That note pulls together `37` through `40`, separates what is now aligned from what is still only proposed, and restates the program in merchant-outcome terms: broad read/investigate freedom, narrow action authority, merchant-workflow-first packet planning, and runtime parity as an open proposal rather than already adopted doctrine.`
+- `[Owner] 2026-04-03T17:05:00Z` Additional standing direction: both Hermes and OpenClaw should be implemented as real product runtimes; latest stable runtime versions should be tracked and changelogs analyzed continuously; and future packets should explicitly evaluate official built-ins/plugins/skills/MCPs/CLIs before custom work.`
+- `[Codex] 2026-04-03T17:05:00Z` Recorded that direction durably in `D020`, `D021`, and `D022`, and reshaped the queued program accordingly. `WP-039` now explicitly includes parity implications for the general capability-freedom controller, `WP-040` is framed as the first merchant-visible approval-gated operator loop rather than generic action plumbing, and `WP-041` is added as the first multi-system merchant operator slice, with Shopify + Stripe as the recommended first pairing.`

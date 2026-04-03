@@ -640,7 +640,9 @@ the next candidate in the operator-product sequence.
     web + public browser while preserving explicit provenance
   - M3: prove richer multi-step investigation and cross-source synthesis on
     real Telegram prompts that vary widely in phrasing and scope
-  - M4: interaction scenario eval
+  - M4: record Hermes/OpenClaw parity implications for the controller layer and
+    identify the first parity-closing slice
+  - M5: interaction scenario eval
 - Trust boundary: wider read autonomy only — no new write authority
 - Depends on: WP-038 completion
 
@@ -648,18 +650,40 @@ the next candidate in the operator-product sequence.
 
 **Status: outline (not drafted, queued behind WP-039)**
 
-- Focus: introduce `operator_execute` tier — Ownerbot prepares a bounded
-  action, presents it to the owner for approval, and executes through the
-  broker and Temporal upon confirmation
-- Primary unlock: "Ownerbot prepares actions and waits for my go"
+- Focus: introduce the first merchant-visible operator action loop — Ownerbot
+  prepares a bounded high-value action, presents it to the owner for approval,
+  and executes through the broker and Temporal upon confirmation
+- Primary unlock: "Ownerbot not only investigates, it prepares real business
+  actions and waits for my go"
 - Key milestones:
-  - M0: action preparation and presentation pattern (Ownerbot drafts, owner
+  - M0: choose the first merchant workflow and define its approval/risk tier
+  - M1: action preparation and presentation pattern (Ownerbot drafts, owner
     approves/rejects in Telegram)
-  - M1: first approval-gated action (likely restock reminder or order
-    fulfillment prep)
-  - M2: broker/Temporal integration for durable action execution
-  - M3: audit trail for approved/rejected actions
-  - M4: interaction scenario eval
+  - M2: first approval-gated Shopify action slice, likely one of:
+    refund draft/approval, restock draft/approval, customer reply draft/approval,
+    or bounded product update diff/approval
+  - M3: broker/Temporal integration for durable action execution and audit
+  - M4: live merchant workflow eval
 - Trust boundary: new write-path authority — requires explicit approval gate
   and Temporal durability
 - Depends on: WP-039 completion, first write-path Shopify scope if needed
+
+### WP-041 — First Multi-System Merchant Operator Slice
+
+**Status: outline (not drafted, queued behind WP-040)**
+
+- Focus: expand the operator from Shopify-only context into the first
+  high-value cross-system workflow
+- Primary unlock: "Ownerbot can reason across more than one business system and
+  help me operate the business, not just the store"
+- Recommended first system pairing:
+  - Shopify + Stripe
+- Key milestones:
+  - M0: choose the first cross-system merchant workflow
+  - M1: adopt the best-fit official capability source first (built-in / plugin /
+    skill / MCP / CLI / custom)
+  - M2: implement the first cross-system read/investigate slice
+  - M3: add one bounded action or draft path if the workflow supports it
+  - M4: prove the end-to-end merchant workflow live
+- Trust boundary: cross-system read first, then bounded action only if justified
+- Depends on: WP-040 completion or explicit resequencing by the owner
