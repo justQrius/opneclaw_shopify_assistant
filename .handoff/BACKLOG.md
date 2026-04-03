@@ -603,27 +603,17 @@ the next candidate in the operator-product sequence.
 
 ### WP-038 — Tiered Runtime Power With Threat Models
 
-**Status: outline (not drafted, queued behind WP-037)**
+**Status: superseded in execution by owner direction on 2026-04-03.**
 
-- Focus: introduce `workspace_research` and `web_research` tiers to the Hermes
-  owner surface, with per-tier threat models
-- Gate prerequisite: per-tier 1-page threat model reviewed and approved before
-  implementation begins
-- Primary unlock: "Ownerbot can research beyond the store"
-- Key milestones:
-  - M0: threat model for `workspace_research` (file-path allowlists, secret
-    exposure risk, content filtering)
-  - M1: threat model for `web_research` (prompt injection from web content,
-    trust boundary between web-sourced and store-authoritative content)
-  - M2: implement `workspace_research` tier on the Hermes surface
-  - M3: implement `web_research` tier on the Hermes surface
-  - M4: interaction scenario eval
-- Trust boundary: new tiers — requires explicit threat models and review
-- Depends on: WP-037 completion, threat model approval
+This packet produced useful prerequisite work around `workspace_research`,
+`web_research`, `public_browser_research`, and threat-model documentation, but
+the owner explicitly redirected the mainline away from continuing this packet as
+the product-defining shape. The next active packet is `WP-039`, which treats
+`WP-038` as transitional groundwork rather than the long-term control model.
 
 ### WP-039 — Capability Freedom Expansion
 
-**Status: outline (not drafted, queued behind WP-038)**
+**Status: approved and active in `CURRENT.md` on 2026-04-03.**
 
 - Focus: widen the owner-facing capability substrate so Ownerbot can use broad
   read/investigation families across store, workspace, public web, browser,
@@ -644,7 +634,8 @@ the next candidate in the operator-product sequence.
     identify the first parity-closing slice
   - M5: interaction scenario eval
 - Trust boundary: wider read autonomy only — no new write authority
-- Depends on: WP-038 completion
+- Depends on: prerequisite research/runtime-tier work from `WP-038`, plus the
+  product-direction decisions recorded in `D019` through `D022`
 
 ### WP-040 — First Approval-Gated Action Loop
 
