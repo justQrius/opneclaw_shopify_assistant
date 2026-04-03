@@ -66,6 +66,20 @@ Canonical reading note:
 - [35 — Composite Runtime Architecture: Hermes + Infrastructure Stack](./35-composite-runtime-architecture-hermes-plus-infrastructure.md)
 - [36 — Browser Tier Options For Hermes And OpenClaw](./36-browser-tier-options-for-hermes-and-openclaw.md)
 
+### Production Reality Check
+
+- [37 — Production Agentic Commerce Reality Check: 2026](./37-production-agentic-commerce-reality-check.md) — Industry research on what's working in production
+
+### Implementation Strategy
+
+- [38 — Dual-Runtime Strategy and Capability Matrix](./38-dual-runtime-capability-matrix.md)
+
+### Merchant Perspective
+
+- [39 — Merchant Capability Map: Peace of Mind](./39-merchant-capability-map-peace-of-mind.md)
+- [40 — Merchant Capability Implementation Map](./40-merchant-capability-implementation-map.md) — **Primary reference: Consolidates merchant needs, production reality, and implementation methods**
+- [41 — Merchant Operator Product Synthesis](./41-merchant-operator-product-synthesis.md) — **Working synthesis: what is aligned now, what remains proposed, and how recent research changes packet planning**
+
 ### External Research Inputs / Synthesis Aids
 
 - [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md)
@@ -474,6 +488,21 @@ read as working research notes rather than a durable repo decision document.
 **"I want to compose Hermes/OpenClaw with infrastructure layers instead of replacing the runtime, and I need the current thinking on broad capability families / tiered runtime power."**
 → Read [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md) → [33](./33-hermes-agent-runtime-evaluation.md) → [34](./34-langchain-langgraph-deep-agents-evaluation.md) → [35](./35-composite-runtime-architecture-hermes-plus-infrastructure.md)
 
+**"I need to understand what's actually working in production agentic commerce, what merchants need, and why our product surface feels limited despite excellent architecture."**
+→ Read [37](./37-production-agentic-commerce-reality-check.md) → [05](./05-full-product-vision.md) → [35](./35-composite-runtime-architecture-hermes-plus-infrastructure.md)
+
+**"I need the dual-runtime strategy (OpenClaw + Hermes), version tracking process, capability mapping (plugin vs skill vs MCP vs CLI), and official integrations catalog."**
+→ Read [38](./38-dual-runtime-capability-matrix.md) → [33](./33-hermes-agent-runtime-evaluation.md) → [35](./35-composite-runtime-architecture-hermes-plus-infrastructure.md)
+
+**"I need to understand what merchants actually need to run their business — peace of mind, time savings, and superpowers — not just integration categories."**
+→ Read [39](./39-merchant-capability-map-peace-of-mind.md) → [37](./37-production-agentic-commerce-reality-check.md) → [05](./05-full-product-vision.md)
+
+**"I need the complete capability map: merchant needs, production reality, and implementation methods (plugin/skill/MCP/CLI) for each capability."**
+→ Read [40](./40-merchant-capability-implementation-map.md) — **Primary reference, consolidates everything**
+
+**"I need the current synthesis across product surface, autonomy model, runtime policy, and next-program shape without rereading four separate research docs and the recent chat history."**
+→ Read [41](./41-merchant-operator-product-synthesis.md) → [37](./37-production-agentic-commerce-reality-check.md) → [39](./39-merchant-capability-map-peace-of-mind.md) → [40](./40-merchant-capability-implementation-map.md)
+
 **"I want the current external market research inputs that informed the beta-launch docs."**
 → Read [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md) → [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md) → [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md)
 
@@ -515,5 +544,11 @@ read as working research notes rather than a durable repo decision document.
 | 33 | Hermes Agent Runtime Evaluation | Analysis complete |
 | 34 | LangChain / LangGraph / Deep Agents Evaluation | Analysis complete |
 | 35 | Composite Runtime Architecture: Hermes + Infrastructure | Analysis complete |
+| 36 | Browser Tier Options For Hermes And OpenClaw | Analysis complete |
+| 37 | Production Agentic Commerce Reality Check: 2026 | Research complete |
+| 38 | Dual-Runtime Strategy and Capability Matrix | Research complete |
+| 39 | Merchant Capability Map: Peace of Mind | Research complete |
+| 40 | Merchant Capability Implementation Map | Research complete |
+| 41 | Merchant Operator Product Synthesis | Research complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
