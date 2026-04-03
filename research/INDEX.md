@@ -64,6 +64,7 @@ Canonical reading note:
 - [33 — Hermes Agent Runtime Evaluation](./33-hermes-agent-runtime-evaluation.md)
 - [34 — LangChain / LangGraph / Deep Agents Evaluation](./34-langchain-langgraph-deep-agents-evaluation.md)
 - [35 — Composite Runtime Architecture: Hermes + Infrastructure Stack](./35-composite-runtime-architecture-hermes-plus-infrastructure.md)
+- [36 — Browser Tier Options For Hermes And OpenClaw](./36-browser-tier-options-for-hermes-and-openclaw.md)
 
 ### External Research Inputs / Synthesis Aids
 
