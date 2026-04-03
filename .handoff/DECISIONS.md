@@ -416,3 +416,105 @@ expansion gets a threat model before it ships, and the approval-gated action
 loop (WP-039) only lands after the read surface and research tiers are proven.
 
 **Participants:** Claude Code, Owner
+
+### D018 — Broader research freedom now takes priority over the first action loop (2026-04-02)
+
+**Decision:** After the live `WP-038` dogfood rounds, the next program
+priority shifts from "first approval-gated action loop" to "broader read and
+investigation freedom." The owner-facing runtime is still too constrained and
+does not yet feel agentic enough, even with the current store-read families,
+workspace research, shallow web research, and bounded public-browser proof.
+
+The sequence after `WP-038` is therefore updated:
+
+| Packet | Focus | Primary unlock |
+|--------|-------|----------------|
+| WP-039 | Research freedom expansion across workspace + web + public browser | "Ownerbot can investigate broadly without feeling neutered" |
+| WP-040 | First approval-gated action loop through broker + Temporal | "Ownerbot prepares actions and waits for my go" |
+
+Program rules added by this decision:
+
+1. **Research freedom before action authority.** The product should first feel
+   genuinely capable at reading, browsing, comparing, and synthesizing before
+   it is expanded into more write-path authority.
+
+2. **Read autonomy can widen faster than execution autonomy.** The runtime may
+   gain much more freedom to inspect the workspace, public web, and public
+   pages while store writes, durable actions, and external side effects remain
+   tightly brokered and approval-gated.
+
+3. **Shallow search and deeper browser investigation are separate tiers.**
+   Search/research lookup, direct public-page inspection, and later broader
+   public-browser investigation should not be collapsed into one ambiguous
+   "web" lane.
+
+4. **The owner should not have to think in tool shapes.** Future surface work
+   should bias toward a higher-level investigative lane that composes bounded
+   reads more freely rather than exposing many narrow explicit tools.
+
+**Rationale:** `WP-038` confirmed the architectural direction but also exposed a
+product truth: the assistant still feels too constrained. The owner's
+complaint was not about the trust boundary being wrong; it was that the
+surface still cannot do enough. That means the next leverage point is broader
+read/investigation autonomy, not early action-taking. The architecture remains
+"agentic at the surface, deterministic at the boundary," but the surface now
+needs more room to actually investigate before we ask it to execute.
+
+**Participants:** Codex, Owner
+
+### D019 — Capability freedom is general and dynamic; policy should constrain authority, not merchant question shapes or fixed source recipes (2026-04-02)
+
+**Decision:** Reframe the post-`WP-038` product direction from a
+research-specific widening effort to a general capability-freedom model across
+all integrations and tool families. The owner-facing agent must be able to
+handle arbitrary merchant questions and choose dynamically among whatever broad
+read/investigation capabilities are relevant, rather than being limited to
+predefined question classes, narrow scenario wrappers, or fixed source recipes.
+
+The system should therefore be designed around two planes:
+
+- **Read / investigate plane:** broad, dynamic, and agentic across allowed
+  capability families (store reads, workspace/docs/code reads, public web
+  lookup, public browser inspection, future analytics/support/CRM reads, etc.)
+- **Action / authority plane:** narrow, explicit, brokered, approval-gated,
+  and durable for anything that changes business state, uses authenticated
+  third-party power, or creates side effects
+
+Program rules added by this decision:
+
+1. **Do not shape the product around prompt categories.** Merchants may ask
+   any kind of question. The agent should decide how to investigate within its
+   allowed capability classes instead of relying on one wrapper per scenario.
+
+2. **Do not hardcode source recipes per prompt.** The controller may impose
+   budgets, provenance rules, escalation rules, and stop conditions, but it
+   should not require a fixed source list for each merchant question in
+   advance.
+
+3. **Security should constrain authority, not curiosity.** The safe boundary
+   is achieved by controlling secrets, authenticated sessions, writes,
+   side effects, and durable actions, not by making the owner-facing agent
+   unable to read, compare, browse, or synthesize broadly.
+
+4. **Capability families remain broad and composable.** Tool and integration
+   design should continue to favor families such as `store_read`,
+   `workspace_read`, `web_research`, `browser_research`, and later
+   `action_request`, rather than a proliferation of narrow question-specific
+   helpers.
+
+5. **General orchestration policy is about budgets and provenance.** Step
+   limits, time/cost budgets, source labeling, uncertainty handling, and
+   escalation from shallow to deep inspection are valid policy controls. Fixed
+   prompt-to-source mappings are not the intended long-term control surface.
+
+**Rationale:** Live owner dogfood during `WP-038` showed a deeper product truth
+than "the research lane is too narrow." The issue is broader: merchants will
+ask arbitrary questions across the whole business, and the agent should not
+feel limited to scenario-shaped prompts or predesigned source combinations. The
+correct trust model is therefore not "limit what kinds of questions the agent
+can pursue," but "let the agent investigate widely while tightly constraining
+what authority it can exercise." This preserves the architecture principle
+"agentic at the surface, deterministic at the boundary" while making the
+surface meaningfully more capable.
+
+**Participants:** Codex, Owner

@@ -621,9 +621,32 @@ the next candidate in the operator-product sequence.
 - Trust boundary: new tiers — requires explicit threat models and review
 - Depends on: WP-037 completion, threat model approval
 
-### WP-039 — First Approval-Gated Action Loop
+### WP-039 — Capability Freedom Expansion
 
 **Status: outline (not drafted, queued behind WP-038)**
+
+- Focus: widen the owner-facing capability substrate so Ownerbot can use broad
+  read/investigation families across store, workspace, public web, browser,
+  and future integrations more freely and naturally during normal conversation
+- Primary unlock: "Ownerbot can investigate broadly without feeling neutered,
+  regardless of how the merchant phrases the question"
+- Key milestones:
+  - M0: define the broader capability-freedom model and threat-model its
+    expanded read autonomy across capability families
+  - M1: introduce a general bounded investigation/controller layer that can
+    choose among broad capability families without fixed prompt-to-source
+    recipes
+  - M2: expand higher-level investigation across store + workspace + shallow
+    web + public browser while preserving explicit provenance
+  - M3: prove richer multi-step investigation and cross-source synthesis on
+    real Telegram prompts that vary widely in phrasing and scope
+  - M4: interaction scenario eval
+- Trust boundary: wider read autonomy only — no new write authority
+- Depends on: WP-038 completion
+
+### WP-040 — First Approval-Gated Action Loop
+
+**Status: outline (not drafted, queued behind WP-039)**
 
 - Focus: introduce `operator_execute` tier — Ownerbot prepares a bounded
   action, presents it to the owner for approval, and executes through the
@@ -639,4 +662,4 @@ the next candidate in the operator-product sequence.
   - M4: interaction scenario eval
 - Trust boundary: new write-path authority — requires explicit approval gate
   and Temporal durability
-- Depends on: WP-038 completion, first write-path Shopify scope if needed
+- Depends on: WP-039 completion, first write-path Shopify scope if needed
