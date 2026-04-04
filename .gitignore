@@ -33,3 +33,6 @@ Thumbs.db
 
 # Local research workspace clones
 tmp/runtime-research/repos/
+
+# opencode settings
+opencode.json
