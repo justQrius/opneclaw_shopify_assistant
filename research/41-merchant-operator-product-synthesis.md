@@ -76,6 +76,16 @@ That is a better planning lens than:
 - browser tools
 - runtime feature buckets
 
+That does **not** mean the product surface should become a fixed set of
+predefined merchant workflows.
+
+The stronger interpretation is:
+
+- merchant outcomes should guide planning
+- broad capability families should support arbitrary entry points
+- repeated merchant behavior should be allowed to evolve into personalized
+  durable routines over time
+
 ### 4. The control model should constrain authority, not question types
 
 This is the most important recent correction and is already aligned with `D019`.
@@ -128,6 +138,7 @@ That means the product should be:
 - **strict at the authority layer**
 - **proactive at the experience layer**
 - **continuous across time**
+- **personalized through repeated use**
 
 ---
 

@@ -83,6 +83,7 @@ Start from:
 - what the operator should proactively do
 - what the assistant should feel like
 - what a 10-star version of the workflow looks like
+- how repeated merchant behavior could become a durable personalized routine
 
 Do **not** start from:
 
@@ -197,6 +198,14 @@ Packets should explicitly answer:
 - what custom code is still actually necessary?
 - what authority/risk does this slice create?
 - what hardening is justified now, not eventually?
+
+Packets should also avoid a common failure mode:
+
+- turning workflow anchors into hard user-facing lanes
+
+The merchant should still be able to begin anywhere, and the product should
+stay open-ended at the surface even when implementation is sequenced through a
+few common workflow anchors.
 
 ## Immediate Repo-Level Consequence
 

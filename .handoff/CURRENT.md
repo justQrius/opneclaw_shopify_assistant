@@ -11,9 +11,9 @@
 - Reviewer agent: `Claude Code`
 - Parallel support agent: optional `OpenCode`
 - Support scope: doctrine review, packet-sequence critique, runtime-ecosystem sourcing challenge
-- Research/design support: `37`, `39`, `40`, `41`, `42`, `43`, `D020`, `D021`, `D022`
+- Research/design support: `37`, `39`, `40`, `41`, `42`, `43`, `44`, `45`, `D020`, `D021`, `D022`
 - Created: `2026-04-03T18:05:00Z`
-- Updated: `2026-04-03T21:39:00Z`
+- Updated: `2026-04-04T09:24:00Z`
 
 ## Problem
 
@@ -189,3 +189,6 @@ the packet queue away from the old active shape.
 - `[Codex] 2026-04-03T21:16:00Z` Retrofitted the repo against the updated engineering-harness skill. Added the now-expected harness utilities (`scripts/packet_transition.py`, `scripts/validate_evidence.py`, `scripts/check_agent_drift.py`, `scripts/run_project_checks.py`), updated mechanical-enforcement docs and the harness CI workflow to use the unified project-check path, and synced `AGENTS.md` / `CLAUDE.md` on the new doctrine block. Validation is green: repo-local harness checks pass, `npm test` passes, `python scripts/run_project_checks.py . --include-project` passes, and the upstream harness audit now reports `Status: complete`. Remaining optional harness items are still optional (`Taskfile.yml`, `scripts/scan_recurring_findings.py`).`
 - `[Codex] 2026-04-03T21:33:00Z` Added `research/43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md` as a durable UX/product-surface anchor. The note captures the owner's day/week before AI, the target emotional and operational shift with a real AI operator, and the product implications for future merchant-workflow planning. Updated `research/INDEX.md` so future sessions can find it directly from the merchant-perspective reading path.`
 - `[Codex] 2026-04-03T21:39:00Z` Consolidated Claude's stronger merchant-life framing into `research/43`. The note now includes a more concrete weekly narrative, a sharper Monday-morning operator example, the core before/after shift table, and the five-role model for the operator (`memory`, `hands`, `strategist`, `proxy`, `peace`). This makes `43` a better UX standard for future product-surface and workflow design.`
+- `[Codex] 2026-04-03T21:47:00Z` Added `research/44-merchant-operator-workflows-and-product-surface.md` to bridge the merchant-life vision into concrete product design. The new note defines the core operator surface modes (`brief`, `investigate`, `prepare`, `approve`, `run`), the seven owner workflows that matter most, the ideal Telegram surface behavior, the capability families implied by those workflows, and the recommended first implementation sequence. Updated `research/INDEX.md` to make `44` part of the merchant/product-surface reading path.`
+- `[Codex] 2026-04-04T09:18:00Z` Refined the merchant-surface framing so workflows and modes are no longer treated as hard UX boundaries. Updated `44` to position them as design scaffolding only, added explicit open-ended entry points, emergent merchant-specific workflows, and a personalization/routine plane, and adjusted `41`, `42`, and `research/INDEX.md` so future planning stays aligned with an open-ended agentic surface rather than a workflow wizard model.`
+- `[Codex] 2026-04-04T09:24:00Z` Added `research/45-open-ended-agentic-surface-and-emergent-routines.md` as the explicit product principle behind the recent corrections. The new note makes arbitrary merchant entry, broad capability use, merchant-specific memory, routine suggestion, and durable personalized routines first-class concepts, so future work does not drift back toward fixed workflow or fixed mode UX. Updated `research/INDEX.md` to surface `45` directly in the merchant/operator reading paths.`

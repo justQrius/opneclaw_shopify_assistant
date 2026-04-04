@@ -81,6 +81,8 @@ Canonical reading note:
 - [41 — Merchant Operator Product Synthesis](./41-merchant-operator-product-synthesis.md) — **Working synthesis: what is aligned now, what remains proposed, and how recent research changes packet planning**
 - [42 — Vision-First, Runtime-Native Doctrine](./42-vision-first-runtime-native-doctrine.md) — **Current directional correction: start from the ideal operator product, use runtime-native capability first, and add architecture primitives by proven need**
 - [43 — A Day In The Life Of A Shopify Owner: Before AI vs With AI Operator](./43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md) — **UX anchor: how the owner's day and week should feel before AI, with AI, and in the agentic era**
+- [44 — Merchant Operator Workflows And Product Surface](./44-merchant-operator-workflows-and-product-surface.md) — **Workflow bridge: the core operator loops, ideal Telegram surface, capability families, and first implementation sequence**
+- [45 — Open-Ended Agentic Surface And Emergent Routines](./45-open-ended-agentic-surface-and-emergent-routines.md) — **Product principle: arbitrary entry, broad capability, merchant-specific memory, and durable routines emerging from use**
 
 ### External Research Inputs / Synthesis Aids
 
@@ -511,6 +513,12 @@ read as working research notes rather than a durable repo decision document.
 **"I want to design from the store owner's lived experience: what their day feels like now, what it should feel like with an AI operator, and what product surface that implies."**
 → Read [43](./43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md) → [39](./39-merchant-capability-map-peace-of-mind.md) → [41](./41-merchant-operator-product-synthesis.md) → [42](./42-vision-first-runtime-native-doctrine.md)
 
+**"I want the concrete operator product surface: the core owner workflow anchors, what Telegram should feel like, what capability families the product needs, and how personalized routines should emerge over time."**
+→ Read [44](./44-merchant-operator-workflows-and-product-surface.md) → [43](./43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md) → [41](./41-merchant-operator-product-synthesis.md) → [42](./42-vision-first-runtime-native-doctrine.md)
+
+**"I want the stronger product principle behind all of this: open-ended agentic surface, arbitrary merchant entry, and routines that emerge from repeated use instead of fixed workflow UX."**
+→ Read [45](./45-open-ended-agentic-surface-and-emergent-routines.md) → [44](./44-merchant-operator-workflows-and-product-surface.md) → [43](./43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md) → [42](./42-vision-first-runtime-native-doctrine.md)
+
 **"I want the current external market research inputs that informed the beta-launch docs."**
 → Read [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md) → [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md) → [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md)
 
@@ -560,5 +568,7 @@ read as working research notes rather than a durable repo decision document.
 | 41 | Merchant Operator Product Synthesis | Research complete |
 | 42 | Vision-First, Runtime-Native Doctrine | Research complete |
 | 43 | A Day In The Life Of A Shopify Owner: Before AI vs With AI Operator | Research complete |
+| 44 | Merchant Operator Workflows And Product Surface | Research complete |
+| 45 | Open-Ended Agentic Surface And Emergent Routines | Research complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*
