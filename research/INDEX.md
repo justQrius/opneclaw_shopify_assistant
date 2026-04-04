@@ -80,6 +80,7 @@ Canonical reading note:
 - [40 — Merchant Capability Implementation Map](./40-merchant-capability-implementation-map.md) — **Primary reference: Consolidates merchant needs, production reality, and implementation methods**
 - [41 — Merchant Operator Product Synthesis](./41-merchant-operator-product-synthesis.md) — **Working synthesis: what is aligned now, what remains proposed, and how recent research changes packet planning**
 - [42 — Vision-First, Runtime-Native Doctrine](./42-vision-first-runtime-native-doctrine.md) — **Current directional correction: start from the ideal operator product, use runtime-native capability first, and add architecture primitives by proven need**
+- [43 — A Day In The Life Of A Shopify Owner: Before AI vs With AI Operator](./43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md) — **UX anchor: how the owner's day and week should feel before AI, with AI, and in the agentic era**
 
 ### External Research Inputs / Synthesis Aids
 
@@ -507,6 +508,9 @@ read as working research notes rather than a durable repo decision document.
 **"I need the newest repo-level doctrine shift: vision and UX first, no limit on ambition, runtime-native first, and architecture only where proven necessary."**
 → Read [42](./42-vision-first-runtime-native-doctrine.md) → [05](./05-full-product-vision.md) → [41](./41-merchant-operator-product-synthesis.md)
 
+**"I want to design from the store owner's lived experience: what their day feels like now, what it should feel like with an AI operator, and what product surface that implies."**
+→ Read [43](./43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md) → [39](./39-merchant-capability-map-peace-of-mind.md) → [41](./41-merchant-operator-product-synthesis.md) → [42](./42-vision-first-runtime-native-doctrine.md)
+
 **"I want the current external market research inputs that informed the beta-launch docs."**
 → Read [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md) → [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md) → [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md)
 
@@ -555,5 +559,6 @@ read as working research notes rather than a durable repo decision document.
 | 40 | Merchant Capability Implementation Map | Research complete |
 | 41 | Merchant Operator Product Synthesis | Research complete |
 | 42 | Vision-First, Runtime-Native Doctrine | Research complete |
+| 43 | A Day In The Life Of A Shopify Owner: Before AI vs With AI Operator | Research complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*

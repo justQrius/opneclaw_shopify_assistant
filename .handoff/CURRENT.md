@@ -11,9 +11,9 @@
 - Reviewer agent: `Claude Code`
 - Parallel support agent: optional `OpenCode`
 - Support scope: doctrine review, packet-sequence critique, runtime-ecosystem sourcing challenge
-- Research/design support: `37`, `39`, `40`, `41`, `42`, `D020`, `D021`, `D022`
+- Research/design support: `37`, `39`, `40`, `41`, `42`, `43`, `D020`, `D021`, `D022`
 - Created: `2026-04-03T18:05:00Z`
-- Updated: `2026-04-03T21:16:00Z`
+- Updated: `2026-04-03T21:39:00Z`
 
 ## Problem
 
@@ -187,3 +187,5 @@ the packet queue away from the old active shape.
 - `[Owner] 2026-04-03T18:05:00Z` Update and realign the repo for the new philosophy: vision and user experience first, no limit for the vision, use Hermes/OpenClaw and existing capabilities fully first, and add architecture primitives only where proven necessary.`
 - `[Codex] 2026-04-03T18:05:00Z` Opened this packet so the doctrine realignment work is tracked honestly in the repo. This packet supersedes the old active `WP-039` controller-first framing at the planning level; the new queue shape lives in `BACKLOG.md` and the new durable doctrine lives in `research/42-vision-first-runtime-native-doctrine.md`.`
 - `[Codex] 2026-04-03T21:16:00Z` Retrofitted the repo against the updated engineering-harness skill. Added the now-expected harness utilities (`scripts/packet_transition.py`, `scripts/validate_evidence.py`, `scripts/check_agent_drift.py`, `scripts/run_project_checks.py`), updated mechanical-enforcement docs and the harness CI workflow to use the unified project-check path, and synced `AGENTS.md` / `CLAUDE.md` on the new doctrine block. Validation is green: repo-local harness checks pass, `npm test` passes, `python scripts/run_project_checks.py . --include-project` passes, and the upstream harness audit now reports `Status: complete`. Remaining optional harness items are still optional (`Taskfile.yml`, `scripts/scan_recurring_findings.py`).`
+- `[Codex] 2026-04-03T21:33:00Z` Added `research/43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md` as a durable UX/product-surface anchor. The note captures the owner's day/week before AI, the target emotional and operational shift with a real AI operator, and the product implications for future merchant-workflow planning. Updated `research/INDEX.md` so future sessions can find it directly from the merchant-perspective reading path.`
+- `[Codex] 2026-04-03T21:39:00Z` Consolidated Claude's stronger merchant-life framing into `research/43`. The note now includes a more concrete weekly narrative, a sharper Monday-morning operator example, the core before/after shift table, and the five-role model for the operator (`memory`, `hands`, `strategist`, `proxy`, `peace`). This makes `43` a better UX standard for future product-surface and workflow design.`
