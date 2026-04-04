@@ -2,6 +2,15 @@
 
 Date: 2026-03-06
 
+Historical note:
+This roadmap captured an earlier, more architecture-first execution sequence.
+Use it as historical context only where helpful. Current product-program
+direction should be taken from:
+
+- [41 — Merchant Operator Product Synthesis](./41-merchant-operator-product-synthesis.md)
+- [42 — Vision-First, Runtime-Native Doctrine](./42-vision-first-runtime-native-doctrine.md)
+- `.handoff/DECISIONS.md`
+
 ## Purpose
 
 This document is the missing layer between:

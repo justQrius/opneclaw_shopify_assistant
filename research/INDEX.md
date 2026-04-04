@@ -79,6 +79,7 @@ Canonical reading note:
 - [39 — Merchant Capability Map: Peace of Mind](./39-merchant-capability-map-peace-of-mind.md)
 - [40 — Merchant Capability Implementation Map](./40-merchant-capability-implementation-map.md) — **Primary reference: Consolidates merchant needs, production reality, and implementation methods**
 - [41 — Merchant Operator Product Synthesis](./41-merchant-operator-product-synthesis.md) — **Working synthesis: what is aligned now, what remains proposed, and how recent research changes packet planning**
+- [42 — Vision-First, Runtime-Native Doctrine](./42-vision-first-runtime-native-doctrine.md) — **Current directional correction: start from the ideal operator product, use runtime-native capability first, and add architecture primitives by proven need**
 
 ### External Research Inputs / Synthesis Aids
 
@@ -501,7 +502,10 @@ read as working research notes rather than a durable repo decision document.
 → Read [40](./40-merchant-capability-implementation-map.md) — **Primary reference, consolidates everything**
 
 **"I need the current synthesis across product surface, autonomy model, runtime policy, and next-program shape without rereading four separate research docs and the recent chat history."**
-→ Read [41](./41-merchant-operator-product-synthesis.md) → [37](./37-production-agentic-commerce-reality-check.md) → [39](./39-merchant-capability-map-peace-of-mind.md) → [40](./40-merchant-capability-implementation-map.md)
+→ Read [41](./41-merchant-operator-product-synthesis.md) → [42](./42-vision-first-runtime-native-doctrine.md) → [37](./37-production-agentic-commerce-reality-check.md) → [39](./39-merchant-capability-map-peace-of-mind.md) → [40](./40-merchant-capability-implementation-map.md)
+
+**"I need the newest repo-level doctrine shift: vision and UX first, no limit on ambition, runtime-native first, and architecture only where proven necessary."**
+→ Read [42](./42-vision-first-runtime-native-doctrine.md) → [05](./05-full-product-vision.md) → [41](./41-merchant-operator-product-synthesis.md)
 
 **"I want the current external market research inputs that informed the beta-launch docs."**
 → Read [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md) → [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md) → [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md)
@@ -550,5 +554,6 @@ read as working research notes rather than a durable repo decision document.
 | 39 | Merchant Capability Map: Peace of Mind | Research complete |
 | 40 | Merchant Capability Implementation Map | Research complete |
 | 41 | Merchant Operator Product Synthesis | Research complete |
+| 42 | Vision-First, Runtime-Native Doctrine | Research complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*

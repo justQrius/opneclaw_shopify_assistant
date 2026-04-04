@@ -7,6 +7,7 @@ planning, research, implementation, review, release, and learning.
 
 Reduce the work to:
 
+- ideal product outcome
 - root problem
 - user or operator job
 - constraints
@@ -17,11 +18,15 @@ Reduce the work to:
 Ask what must remain true, what can stay flexible, and which assumption should
 be tested first.
 
+Do not cap the product imagination to fit the current implementation. Reduce
+implementation complexity, not the ambition of the surface.
+
 ## Design Thinking
 
 Keep the real workflow explicit:
 
 - what job is the merchant, operator, or internal maintainer trying to get done?
+- what would the best version of this workflow feel like if the runtime and ecosystem were used well?
 - where is the actual friction in that workflow?
 - what outcome should improve?
 - what UX or operational constraint must remain true?
@@ -31,8 +36,12 @@ Keep the real workflow explicit:
 
 - planning must name the user job, root problem, constraints, assumptions, and
   intended learning objective
+- planning should explicitly state the ideal product/workflow target before
+  discussing architecture
 - research must distinguish canon, current official docs, and reference
   implementations
+- research should evaluate existing runtime-native and OSS options before
+  proposing custom architecture
 - development must test the riskiest assumption early and integrate against
   real boundaries
 - review must ask whether the change fixes a root cause or only a symptom

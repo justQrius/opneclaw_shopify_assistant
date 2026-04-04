@@ -9,6 +9,11 @@ as replacements, the owner reframed the question: instead of replacing the
 runtime, can we fill the architectural gaps around it? This doc explores that
 composition model.
 
+Update note:
+Read this together with [42 — Vision-First, Runtime-Native Doctrine](./42-vision-first-runtime-native-doctrine.md).
+The composition model remains useful, but the repo no longer treats "build the
+surrounding architecture first" as the default product-development order.
+
 **Prior reading:** research/22 (reference architecture), research/33 (Hermes
 evaluation), research/34 (LangGraph evaluation), research/16 (runtime selection).
 

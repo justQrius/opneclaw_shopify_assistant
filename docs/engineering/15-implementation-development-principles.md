@@ -4,19 +4,20 @@ Use this document when the repo is in active implementation mode.
 
 ## Principles
 
-1. Build from canon and reference implementations, not from blank-page
-   intuition.
+1. Build from the target product experience first, then use canon and reference
+   implementations to work downward.
 2. Refresh unstable technical facts from current official documentation before
    coding against them.
-3. Prefer thin, reversible slices over broad rewrites.
-4. Use TDD for deterministic logic and eval-driven development for agent
+3. Prefer runtime-native and existing OSS capability before custom architecture.
+4. Prefer thin, reversible slices over broad rewrites.
+5. Use TDD for deterministic logic and eval-driven development for agent
    behavior.
-5. Integrate early against real boundaries instead of relying on mocks as the
+6. Integrate early against real boundaries instead of relying on mocks as the
    only validation story.
-6. Keep the user or operator outcome explicit in each meaningful slice.
-7. Treat rollback, recovery, traces, and auditability as development concerns,
-   not only operations work.
-8. Capture issues and durable lessons while implementing so the next session
+7. Keep the user or operator outcome explicit in each meaningful slice.
+8. Add rollback, recovery, traces, auditability, and approval logic in
+   proportion to the authority the slice actually exposes.
+9. Capture issues and durable lessons while implementing so the next session
    does not rediscover them.
 
 ## Rules
@@ -24,11 +25,13 @@ Use this document when the repo is in active implementation mode.
 - no non-trivial implementation work without an active packet in
   `.handoff/CURRENT.md`
 - require packets to name:
+  - target operator workflow and ideal product outcome
   - user / job to be done
   - user outcome / UX constraint
   - root constraint / invariant
   - assumptions to test
   - smallest learning slice
+  - native runtime / official ecosystem options evaluated first
   - official docs and reference implementations reviewed when relevant
   - integration boundaries
   - tests, evals, integration checks, smoke checks, and rollback

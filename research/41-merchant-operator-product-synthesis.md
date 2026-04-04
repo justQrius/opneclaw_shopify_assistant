@@ -2,6 +2,12 @@
 
 Date: 2026-04-03
 
+Update note:
+This synthesis remains useful, but the repo has since adopted an even stronger
+directional correction in [42 — Vision-First, Runtime-Native Doctrine](./42-vision-first-runtime-native-doctrine.md).
+Read `42` when deciding whether architecture should be added now, later, or not
+at all.
+
 ## Purpose
 
 This note consolidates the recent direction work across:

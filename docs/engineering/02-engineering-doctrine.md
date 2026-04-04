@@ -8,12 +8,18 @@ Use a lightweight system that preserves speed without losing rigor.
 
 ## Core Rules
 
-### 1. Always anchor work in project docs
+### 1. Always anchor work in the vision, product surface, and current doctrine
 
 Before making a meaningful change, read the relevant canonical documents and the
 most relevant local implementation files.
 
-### 2. Use external sources deliberately
+### 2. Start from the ideal workflow, not the current implementation
+
+Before discussing architecture or boundaries, write down what the best version
+of the merchant/operator workflow would feel like if today's runtimes and
+ecosystem capabilities were used well.
+
+### 3. Use external sources deliberately
 
 For non-trivial work, use:
 
@@ -23,7 +29,22 @@ For non-trivial work, use:
 
 Do not rely on generic recollection when the answer is likely to have changed.
 
-### 3. Use coding agents as specialized workers, not as interchangeable chatbots
+### 4. Evaluate runtime-native and existing OSS capability before custom architecture
+
+Default sourcing order:
+
+- runtime built-ins
+- official plugins
+- official skills
+- official MCP servers
+- official CLIs
+- proven OSS building blocks
+- custom repo code last
+
+Do not build custom surrounding layers before checking whether the runtimes or
+existing OSS already solve the problem well enough.
+
+### 5. Use coding agents as specialized workers, not as interchangeable chatbots
 
 Default working pattern:
 
@@ -43,7 +64,7 @@ OpenCode may use its own internal subagents or orchestration model. That does
 not change repo-level ownership. For packet tracking, OpenCode is still one
 repo-level participant.
 
-### 4. Use skills when the task benefits from repeatable specialized behavior
+### 6. Use skills when the task benefits from repeatable specialized behavior
 
 Examples:
 
@@ -51,7 +72,7 @@ Examples:
 - security skills for threat review or secure-by-default checks
 - future project-specific skills for work packets, eval loops, release checks
 
-### 5. Prefer thin vertical slices
+### 7. Prefer thin vertical slices that maximize product learning
 
 A slice should ideally include:
 
@@ -61,28 +82,34 @@ A slice should ideally include:
 - deployment consideration
 - observability hooks if production impact matters
 
-### 6. TDD and eval-driven development are both required
+### 8. TDD and eval-driven development are both required
 
 Use normal tests for deterministic behavior.
 Use evals and scenario checks for model behavior.
 Use both for production-critical agent workflows.
 
-### 7. Design from first principles, then check current best practice
+### 9. Design from first principles, then check current best practice
 
 Do not copy patterns blindly from frameworks, vendor examples, or trending repos.
-Use them as inputs after the problem and trust boundary are clear.
+Use them as inputs after the product goal, workflow, and authority boundary are clear.
 
-### 8. Keep changes reviewable
+### 10. Architecture should be demand-pulled, not pre-built
+
+If a proposed control plane, policy layer, workflow system, or privacy/security
+primitive is not attached to a concrete user workflow or authority risk, it is
+probably too early.
+
+### 11. Keep changes reviewable
 
 Prefer smaller diffs, explicit assumptions, and clear rollback logic over large
 "complete" rewrites.
 
-### 9. Record durable decisions
+### 12. Record durable decisions
 
 If a choice should govern future work, record it in `.handoff/DECISIONS.md`
 instead of letting it live only in a conversation.
 
-### 10. If a step is risky, make the risk visible
+### 13. If a step is risky, make the risk visible
 
 Document:
 

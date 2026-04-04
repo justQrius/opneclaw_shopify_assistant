@@ -65,11 +65,19 @@ Implementation / enforcement support docs:
 Canonical research anchors:
 
 - `research/05-full-product-vision.md`
+- `research/41-merchant-operator-product-synthesis.md`
+- `research/42-vision-first-runtime-native-doctrine.md`
 - `research/20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md`
 - `research/22-reference-architecture-for-a-private-personal-assistant-platform.md`
 - `research/23-technology-decision-scorecard-for-an-agent-native-platform.md`
 - `research/27-research-consolidation-and-canonical-map.md`
-- `research/28-execution-roadmap-and-program-plan.md`
+
+Current doctrine shift:
+
+- vision and user experience come first, with no artificial cap on ambition
+- Hermes/OpenClaw and their ecosystem should be used as strong native product surfaces
+- architecture and control primitives should be added by proven need, not built ahead of product pressure
+- merchant workflows and operator feel outrank tool-category planning
 
 Execution rules:
 

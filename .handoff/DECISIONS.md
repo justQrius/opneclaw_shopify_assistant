@@ -644,3 +644,79 @@ implementation, so the repo can move faster while staying aligned with official
 ecosystem improvements.
 
 **Participants:** Codex, Owner
+
+### D023 — Vision and user experience come first, with no artificial cap on ambition (2026-04-03)
+
+**Decision:** The repo now explicitly reasons from the ideal operator product
+surface downward. Vision, taste, merchant demand, and target user experience
+come before architecture, control primitives, and implementation convenience.
+There is no artificial cap on the product vision because of the current packet
+shape, current implementation, or traditional software habits.
+
+Program rules added by this decision:
+
+1. **Start from the best operator experience we can justify.** Packet framing,
+   research, and implementation should begin with the ideal merchant workflow
+   and target product feel.
+
+2. **Reduce implementation scope, not product imagination.** Thin slices are
+   still required, but they should preserve ambitious end-state direction
+   instead of shrinking the vision itself.
+
+3. **Architecture follows the product, not the reverse.** Control layers,
+   policy, workflow, observability, and privacy/security primitives should be
+   justified by the product surface and exposed authority, not treated as the
+   mandatory starting point for every packet.
+
+4. **Merchant workflow beats tool-category planning.** Future packet planning,
+   research, and reviews should be organized around operator workflows and
+   merchant outcomes first, then map capabilities and integrations beneath
+   that.
+
+**Rationale:** Recent owner direction made the core problem explicit: the repo
+was often thinking architecture-first, which produced a careful but limited
+surface despite the strength of Hermes, OpenClaw, and the current agentic
+ecosystem. The project should now work from the ideal operator product down to
+the required implementation, not the other way around.
+
+**Participants:** Codex, Owner
+
+### D024 — Runtime-native first; custom architecture should be thin and added by proven need (2026-04-03)
+
+**Decision:** Hermes and OpenClaw, plus their official ecosystem and adjacent
+open-source building blocks, are now the default product operating system. The
+repo should first use the full native capability surface of the runtimes and
+existing official/OSS options, then add custom architecture only where the
+product proves a real need for authority control, durability, privacy, or
+reliability.
+
+Program rules added by this decision:
+
+1. **Use the runtime and ecosystem broadly first.** Built-ins, official
+   plugins, official skills, official MCP servers, official CLIs, and proven
+   OSS layers are the default path for new capability work.
+
+2. **Custom architecture is for the authority plane.** The main reasons to add
+   bespoke policy, workflow, audit, control-plane, or privacy layers are:
+   writes, money movement, customer contact, authenticated third-party power,
+   durable side effects, cross-tenant risk, or other high-trust concerns.
+
+3. **Do not pre-build heavy control layers without product pressure.** If a
+   new architecture primitive is not attached to a concrete merchant workflow
+   or exposed authority risk, it is probably too early.
+
+4. **The read/investigate plane should stay broad.** Broad merchant questions
+   and broad capability use are the default. Constrain authority, not curiosity.
+
+5. **This partially supersedes D014 where they conflict.** Hermes is no longer
+   treated as the only serious forward runtime surface. The runtime-neutral core
+   still matters, but the repo should not design around a single-runtime product
+   assumption or around building surrounding infrastructure first.
+
+**Rationale:** The owner explicitly redirected the repo away from heavy
+architecture-first thinking. Hermes and OpenClaw already support much more of
+the target product than the repo has been allowing. The right next move is to
+use that runtime-native capability aggressively and add thin custom trust logic
+only where the exposed workflow truly requires it.
+
+**Participants:** Codex, Owner

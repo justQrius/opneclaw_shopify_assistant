@@ -5,6 +5,8 @@ This file turns the vision into daily engineering rules.
 Canonical references:
 
 - `research/05-full-product-vision.md`
+- `research/41-merchant-operator-product-synthesis.md`
+- `research/42-vision-first-runtime-native-doctrine.md`
 - `research/20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md`
 - `research/22-reference-architecture-for-a-private-personal-assistant-platform.md`
 - `research/23-technology-decision-scorecard-for-an-agent-native-platform.md`
@@ -12,57 +14,69 @@ Canonical references:
 
 ## Non-Negotiables
 
-### 1. Vision is the north star
+### 1. Vision and user experience come first, with no artificial cap on ambition
 
-Every meaningful task should map back to the product vision: a truly personal,
-private, secure, reliable assistant that can become part of daily life and work.
+Every meaningful task should map back to the strongest merchant/operator
+product we can imagine and justify. Do not shrink the vision to fit the current
+stack, current packet shape, or traditional software instincts.
 
-### 2. Production comes first
+### 2. Start from the ideal operator experience, then work downward
 
-Build for deployment and production learning first, not for local completeness.
-Favor thin slices that can be shipped, observed, and iterated.
+Plan from merchant workflows, operator feeling, and product taste first.
+Architecture, control primitives, and implementation detail should be derived
+from the product surface, not used as the starting point.
 
-### 3. Ship fast, but in reversible slices
+### 3. Runtime-native first
 
-Prefer:
+Hermes and OpenClaw should be treated as capable agent operating systems, not
+as thin shells to be constrained before their native strengths are used.
+Default to their built-ins and ecosystem breadth before inventing custom
+surrounding layers.
 
-- a narrow deployable path
-- clear rollback
-- instrumentation from the first useful slice
+### 4. Architecture is demand-pulled by real product pressure
 
-Avoid large speculative batches.
+Reliability, privacy, security, policy, audit, and workflow primitives are
+added because an exposed workflow or authority boundary needs them, not because
+the repo should pre-build every possible control layer.
 
-### 4. Agentic at the product surface, deterministic at the trust boundary
+### 5. Ship fast, but in reversible slices
 
-The system should feel magical to the user, but high-risk execution paths must
-remain explicit, reviewable, and governable.
+Prefer ambitious but reversible slices that get the product closer to the
+vision quickly and can be dogfooded on real workflows.
 
-### 5. Reliability is part of the product
+### 6. Agentic at the product surface, constrained at the authority boundary
+
+The system should feel broad, alive, and capable. High-trust authority paths
+must still remain explicit, reviewable, and governable.
+
+### 7. Reliability is added where authority and product maturity require it
 
 Retries, idempotency, auditability, observability, deletion, and recovery are
-not secondary concerns. They are product features.
+essential when the workflow or authority demands them. Do not use them as a
+reason to pre-limit harmless product surface by default.
 
-### 6. Privacy and security are default requirements
+### 8. Privacy and security remain default requirements
 
 Do not trade private-by-default behavior for convenience unless the tradeoff is
-explicit, reviewed, and justified.
+explicit, reviewed, and justified. Constrain secrets, authenticated sessions,
+writes, money movement, customer contact, and other side effects first.
 
-### 7. The platform must outlive the current stack
+### 9. The platform must outlive the current stack, but not at the cost of the surface
 
 Models, runtimes, protocols, and agent-native tooling are replaceable edges.
-Durable value should live in trust, workflows, domain packages, policy, memory
-boundaries, and operator-grade execution.
+But portability must not become an excuse to underuse the runtime and ecosystem
+capabilities available today.
 
-### 8. Shopify is the first vertical, not the whole company
+### 10. Shopify is the first vertical, not the whole company
 
-Vertical work should strengthen the reusable platform rather than trap the
-architecture inside one domain's assumptions.
+Vertical work should strengthen the reusable operator platform rather than trap
+the architecture inside one domain's assumptions.
 
 ## Development Implications
 
-- Start from user outcome, not tool novelty.
-- Choose the least autonomous pattern that achieves the outcome.
+- Start from the ideal merchant/operator workflow, not from architecture diagrams.
+- Use the broadest runtime-native and ecosystem capability that fits the job.
+- Evaluate official built-ins, plugins, skills, MCP servers, CLIs, and proven OSS before custom work.
 - Keep side effects behind policy and approval boundaries.
-- Write code so domain logic can survive runtime swaps.
-- Prefer official APIs and primary-source documentation on trust paths.
-- Treat evals and runtime observation as part of the product loop.
+- Add hardening in response to real authority and product pressure.
+- Treat dogfood, evals, and runtime observation as part of the product loop.

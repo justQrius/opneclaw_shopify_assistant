@@ -7,7 +7,10 @@ canonical doctrine and architecture set outrank those assumptions:
 [20](./20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md),
 [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md),
 [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md), and
-[27](./27-research-consolidation-and-canonical-map.md).
+[27](./27-research-consolidation-and-canonical-map.md). The newest product-
+development correction is [42](./42-vision-first-runtime-native-doctrine.md):
+vision and user experience come first, and there is no artificial cap on the
+operator product because of the current implementation or current packet shape.
 
 *Built on OpenClaw. The Shopify plugin was experiment one. This is the full picture.*
 

@@ -611,70 +611,67 @@ the owner explicitly redirected the mainline away from continuing this packet as
 the product-defining shape. The next active packet is `WP-039`, which treats
 `WP-038` as transitional groundwork rather than the long-term control model.
 
-### WP-039 — Capability Freedom Expansion
+### WP-039 — Runtime-Native Operator Surface Expansion
 
-**Status: approved and active in `CURRENT.md` on 2026-04-03.**
+**Status: queued for redraft after doctrine reset on 2026-04-03.**
 
-- Focus: widen the owner-facing capability substrate so Ownerbot can use broad
-  read/investigation families across store, workspace, public web, browser,
-  and future integrations more freely and naturally during normal conversation
-- Primary unlock: "Ownerbot can investigate broadly without feeling neutered,
-  regardless of how the merchant phrases the question"
+- Focus: start from the best merchant operator surface Hermes/OpenClaw can
+  already support natively, then map down to the minimum custom layers needed
+  for Shopify-owner workflows
+- Primary unlock: "Ownerbot finally feels like a broadly capable operator, not
+  a careful architecture demo"
 - Key milestones:
-  - M0: define the broader capability-freedom model and threat-model its
-    expanded read autonomy across capability families
-  - M1: introduce a general bounded investigation/controller layer that can
-    choose among broad capability families without fixed prompt-to-source
-    recipes
-  - M2: expand higher-level investigation across store + workspace + shallow
-    web + public browser while preserving explicit provenance
-  - M3: prove richer multi-step investigation and cross-source synthesis on
-    real Telegram prompts that vary widely in phrasing and scope
-  - M4: record Hermes/OpenClaw parity implications for the controller layer and
-    identify the first parity-closing slice
-  - M5: interaction scenario eval
-- Trust boundary: wider read autonomy only — no new write authority
-- Depends on: prerequisite research/runtime-tier work from `WP-038`, plus the
-  product-direction decisions recorded in `D019` through `D022`
+  - M0: define the target merchant workflows and operator feel first
+  - M1: evaluate runtime-native and official ecosystem options for those
+    workflows across Hermes and OpenClaw
+  - M2: implement the first runtime-native operator-surface slice with minimal
+    custom architecture
+  - M3: dogfood broad real owner workflows on the live surface
+  - M4: identify which reliability/security/privacy primitives are actually
+    needed because of the exposed workflows
+  - M5: record the first thin authority-plane additions justified by those
+    workflows
+- Trust boundary: broad read/investigate freedom by default; add thin custom
+  control only where real authority begins
+- Depends on: `D020`, `D021`, `D022`, `D023`, `D024`, plus the research bridge
+  in `37`, `39`, `40`, `41`, and `42`
 
-### WP-040 — First Approval-Gated Action Loop
+### WP-040 — Authority Primitives From Proven Need
 
 **Status: outline (not drafted, queued behind WP-039)**
 
-- Focus: introduce the first merchant-visible operator action loop — Ownerbot
-  prepares a bounded high-value action, presents it to the owner for approval,
-  and executes through the broker and Temporal upon confirmation
-- Primary unlock: "Ownerbot not only investigates, it prepares real business
-  actions and waits for my go"
+- Focus: add only the reliability/security/privacy/approval primitives that the
+  newly exposed operator workflows actually require
+- Primary unlock: "The product stays magical at the surface while the new
+  authority we expose is trustworthy enough"
 - Key milestones:
-  - M0: choose the first merchant workflow and define its approval/risk tier
-  - M1: action preparation and presentation pattern (Ownerbot drafts, owner
-    approves/rejects in Telegram)
-  - M2: first approval-gated Shopify action slice, likely one of:
-    refund draft/approval, restock draft/approval, customer reply draft/approval,
-    or bounded product update diff/approval
-  - M3: broker/Temporal integration for durable action execution and audit
-  - M4: live merchant workflow eval
-- Trust boundary: new write-path authority — requires explicit approval gate
-  and Temporal durability
-- Depends on: WP-039 completion, first write-path Shopify scope if needed
+  - M0: choose the first workflow that truly crosses into authority
+  - M1: define the narrowest approval/audit/recovery primitive needed
+  - M2: implement the first trusted action surface with minimal custom control
+  - M3: prove that the new primitive improves the workflow without collapsing
+    the operator feel
+  - M4: document which authority primitives should stay thin and which need to
+    grow into broader platform layers
+- Trust boundary: selective authority hardening only where the workflow creates
+  real side effects
+- Depends on: WP-039 live workflow proof
 
-### WP-041 — First Multi-System Merchant Operator Slice
+### WP-041 — Dual-Runtime Merchant Workflow Parity
 
 **Status: outline (not drafted, queued behind WP-040)**
 
-- Focus: expand the operator from Shopify-only context into the first
-  high-value cross-system workflow
-- Primary unlock: "Ownerbot can reason across more than one business system and
-  help me operate the business, not just the store"
-- Recommended first system pairing:
-  - Shopify + Stripe
+- Focus: prove the same merchant workflow cleanly on both Hermes and OpenClaw,
+  using runtime-native capability where possible and thin custom layers only
+  where they are actually necessary
+- Primary unlock: "The product vision is bigger than one runtime, and the repo
+  is finally proving that in live workflows"
 - Key milestones:
-  - M0: choose the first cross-system merchant workflow
-  - M1: adopt the best-fit official capability source first (built-in / plugin /
-    skill / MCP / CLI / custom)
-  - M2: implement the first cross-system read/investigate slice
-  - M3: add one bounded action or draft path if the workflow supports it
-  - M4: prove the end-to-end merchant workflow live
-- Trust boundary: cross-system read first, then bounded action only if justified
-- Depends on: WP-040 completion or explicit resequencing by the owner
+  - M0: choose one merchant workflow worth proving on both runtimes
+  - M1: classify what is runtime-native, what is official ecosystem, and what
+    remains custom
+  - M2: close the first real parity gap
+  - M3: record the capability matrix and parity lessons durably
+  - M4: decide whether the next expansion is a new workflow or broader
+    multi-system capability
+- Trust boundary: unchanged in principle; parity should not expand authority by itself
+- Depends on: WP-039 completion or explicit owner resequencing

@@ -8,7 +8,16 @@ Read the most relevant documents in `research/` and `docs/engineering/`.
 If there is tension, follow the precedence defined in
 `research/27-research-consolidation-and-canonical-map.md`.
 
-## Step 2: Frame the work packet
+## Step 2: Start from the ideal product surface
+
+Before architecture or implementation detail, define:
+
+- what the best version of the user/operator workflow looks like
+- what the assistant should feel like at the surface
+- what capabilities the runtimes and ecosystem could already provide
+- what authority or side effects make the slice risky
+
+## Step 3: Frame the work packet
 
 Before implementation, define:
 
@@ -29,7 +38,7 @@ Before implementation, define:
 
 Use `.handoff/CURRENT.md` and the template in `.handoff/templates/work-packet.md`.
 
-## Step 3: Build context deliberately
+## Step 4: Build context deliberately
 
 Gather:
 
@@ -37,15 +46,17 @@ Gather:
 - canonical project docs
 - external official docs where needed
 - repo or implementation references where needed
+- existing runtime-native and OSS options before custom work
 
 Do not over-research. Stop when the next correct step is clear.
 
-## Step 4: Design the thin slice
+## Step 5: Design the thin slice from the vision downward
 
 Use first principles and current best practice to define the smallest useful,
-deployable, testable increment.
+deployable, testable increment. Prefer the slice that teaches the most about
+the target product surface, not just the slice that is easiest to harden.
 
-## Step 5: Write tests and evals alongside the change
+## Step 6: Write tests and evals alongside the change
 
 Use:
 
@@ -54,7 +65,7 @@ Use:
 - integration or boundary checks for non-trivial workflow changes
 - smoke checks for deployment-sensitive paths
 
-## Step 6: Implement in small, reviewable steps
+## Step 7: Implement in small, reviewable steps
 
 Prefer changes that are:
 
@@ -62,7 +73,7 @@ Prefer changes that are:
 - easy to roll back
 - easy to verify
 
-## Step 7: Review aggressively
+## Step 8: Review aggressively
 
 Reviews should prioritize:
 
@@ -74,12 +85,12 @@ Reviews should prioritize:
 - missing tests and evals
 - production and deployment risk
 
-## Step 8: Deploy thin slices quickly
+## Step 9: Deploy thin slices quickly
 
 If the slice is production-useful and reversible, favor shipping it rather than
 waiting for adjacent nice-to-haves.
 
-## Step 9: Observe the result
+## Step 10: Observe the result
 
 Check:
 
@@ -89,7 +100,7 @@ Check:
 - eval changes
 - user-visible outcomes
 
-## Step 10: Fold learning back into the repo
+## Step 11: Fold learning back into the repo
 
 If the learning is durable, update:
 
@@ -103,6 +114,7 @@ If the learning is durable, update:
 
 When in doubt:
 
-- reduce scope
+- preserve the ambitious product direction
+- reduce implementation scope, not product imagination
 - keep the slice deployable
 - preserve production learning value
