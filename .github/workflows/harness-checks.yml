@@ -19,8 +19,14 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run packet audit
-        run: python scripts/audit_repo.py .
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
 
-      - name: Run packet scope check
-        run: python scripts/check_packet_scope.py .
+      - name: Install project dependencies
+        run: npm ci
+
+      - name: Run harness and project checks
+        run: python scripts/run_project_checks.py . --include-project

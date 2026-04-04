@@ -71,3 +71,50 @@ It checks:
   state
 - whether harness changes also touch durable logs
 - whether review-state work has the expected review-log touch
+
+## `check_agent_drift.py`
+
+Checks that the shared sections of `AGENTS.md` and `CLAUDE.md` stay aligned.
+
+Run from the repo root:
+
+```bash
+python scripts/check_agent_drift.py .
+```
+
+## `packet_transition.py`
+
+Applies a packet status transition and refreshes the `Updated` timestamp in
+`.handoff/CURRENT.md`.
+
+Run from the repo root:
+
+```bash
+python scripts/packet_transition.py review-requested .
+```
+
+## `validate_evidence.py`
+
+Validates that expected review/close-out evidence artifacts exist.
+
+Run from the repo root:
+
+```bash
+python scripts/validate_evidence.py .handoff/CURRENT.md
+```
+
+## `run_project_checks.py`
+
+Runs the repo's standard harness checks, plus optional project-stack checks.
+
+Harness only:
+
+```bash
+python scripts/run_project_checks.py .
+```
+
+Include project checks:
+
+```bash
+python scripts/run_project_checks.py . --include-project
+```

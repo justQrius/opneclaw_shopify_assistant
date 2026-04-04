@@ -15,6 +15,14 @@ scripts and CI checks so contributors and reviewers share the same baseline.
 - `scripts/check_packet_scope.py`
   Inspects the current git working tree for obvious packet, scope, and durable
   log hygiene violations.
+- `scripts/check_agent_drift.py`
+  Ensures `AGENTS.md` and `CLAUDE.md` remain aligned in their shared sections.
+- `scripts/packet_transition.py`
+  Applies packet-status changes consistently without hand-editing timestamps.
+- `scripts/validate_evidence.py`
+  Verifies that review-grade evidence artifacts exist before review/close-out.
+- `scripts/run_project_checks.py`
+  Runs the standard harness checks and optional stack-specific checks from one entrypoint.
 - `.github/workflows/harness-checks.yml`
   Runs the same repo-local checks in CI.
 
@@ -31,6 +39,7 @@ scripts and CI checks so contributors and reviewers share the same baseline.
 - treat script failures as blockers unless the owner explicitly accepts an
   exception
 - keep the checks small, legible, and easy to update as the harness evolves
+- prefer deterministic script entrypoints over repeated manual command bundles
 
 ## Review-Linkage Rule
 
