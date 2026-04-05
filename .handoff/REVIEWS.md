@@ -1484,3 +1484,55 @@ Use this file to record durable review outcomes for active and completed work.
   - Proceed to M2 (First Open-Ended Surface Upgrade)
   - Verify Hermes v2026.4.3 changelog for any deprecations or config changes
     affecting the proof host
+
+### R044 - WP-040 OpenClaw operator surface catch-up review (2026-04-05T19:25:00Z)
+
+- Packet: `WP-040`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - the packet correctly proves the `D020` dual-runtime doctrine on a real
+    owner-facing surface: OpenClaw is now a live owner runtime, not a
+    rollback-only environment
+  - the major runtime catch-up work was configuration and surface exposure, not
+    new architecture: latest-stable OpenClaw, OpenAI-compatible `glm-5:cloud`,
+    Telegram plugin allowlisting, token-file sync, and single-poller ownership
+  - runtime-native and official ecosystem sourcing is documented in
+    `.handoff/wp-040-capability-sourcing.md` and supports the packet hypothesis
+    that OpenClaw already has the needed native substrate
+  - real `M3` dogfood evidence was captured on the live owner surface and
+    recorded honestly: `What should I care about today?` is near the intended
+    operator path, while `Anything weird going on in the store right now?`,
+    `What admin stuff should I handle today?`, and the vague `Handle this`
+    prompt still expose product-surface gaps in routing feel, latency, repeated
+    `shopify.query` dependence, and missing admin/operator breadth
+  - the parity-gap map in `.handoff/wp-040-parity-gap-map.md` cleanly separates
+    closed config/adapter gaps, open plugin/adaptor surface gaps, missing
+    business/admin capability breadth, and runtime-native product differences
+  - non-blocking quality issues are correctly deferred in `.handoff/QUALITY.md`
+    (`Q003`, `Q004`) instead of hijacking the packet
+  - harness verification is now explicit in packet notes and passes:
+    `python scripts/audit_repo.py .` and `python scripts/check_packet_scope.py .`
+- Required follow-up:
+  - owner close-out approval to move `WP-040` to `done` and archive
+  - draft `WP-041` as broader business/admin operator capability expansion,
+    using the `WP-040` parity-gap map as the sequencing input
+
+### R045 - WP-040 close-out acceptance (2026-04-05T20:05:00Z)
+
+- Packet: `WP-040`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the `R044` review outcome and approved packet close-out
+  - OpenClaw is now accepted as a real owner-facing runtime rather than a
+    rollback-only environment
+  - the parity-gap map correctly shows that the next mainline gap is broader
+    business/admin capability breadth, not more OpenClaw bootstrap work
+  - deferred quality issues remain in `.handoff/QUALITY.md` and do not block
+    mainline product expansion
+- Required follow-up:
+  - draft and approve `WP-041` for broader business/admin operator capability
+    expansion

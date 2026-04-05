@@ -628,7 +628,7 @@ the product-defining shape. The next active packet is `WP-039`, which treats
 
 ### WP-040 — OpenClaw Operator Surface Catch-Up
 
-**Status: in progress in CURRENT.md on 2026-04-05T02:40:00Z.**
+**Status: completed and archived (`.handoff/archive/WP-040-done.md`) on 2026-04-05T20:05:00Z.**
 
 - Focus: catch OpenClaw up to the current merchant/operator surface baseline
   already proven on Hermes
@@ -643,9 +643,27 @@ the product-defining shape. The next active packet is `WP-039`, which treats
 - Trust boundary: no new broad unsafe authority by default
 - Depends on: `WP-039` Hermes-first proof outputs and `D020` through `D028`
 
-### WP-041 — Merchant-Specific Memory And Emergent Routines
+### WP-041 — Broader Business And Admin Operator Capability Expansion
 
-**Status: outline (not drafted, queued behind WP-040)**
+**Status: in-progress in CURRENT.md on 2026-04-05T20:40:00Z.**
+
+- Focus: broaden the merchant operator surface across the owner's real daily
+  business/admin life before routines or more local optimization
+- Primary unlock: "The product covers more of the owner's actual day instead of
+  staying mostly store-centric"
+- Key milestones:
+  - M0: choose the first admin/business capability families worth proving
+  - M1: audit runtime-native and official ecosystem options across both runtimes
+  - M2: expose the narrowest useful business/admin capability slice
+  - M3: dogfood the new admin/business prompts on both runtimes where feasible
+  - M4: record what capability expansion changed in operator feel
+- Trust boundary: broad read/investigate expansion first; no new broad unsafe
+  authority by default
+- Depends on: `WP-040` parity-gap findings and owner approval
+
+### WP-042 — Merchant-Specific Memory And Emergent Routines
+
+**Status: outline (not drafted, queued behind WP-041)**
 
 - Focus: turn repeated merchant behavior into personalization, reusable
   routines, and durable operator memory
@@ -659,11 +677,11 @@ the product-defining shape. The next active packet is `WP-039`, which treats
   - M4: document what state, inspectability, and editability routines require
 - Trust boundary: no new broad action authority; routines may prepare work and
   propose execution shapes, but durable action remains approval-gated
-- Depends on: `WP-040` parity catch-up or explicit owner resequencing
+- Depends on: `WP-041` live capability expansion or explicit owner resequencing
 
-### WP-042 — First Authority-Gated Operator Actions
+### WP-043 — First Authority-Gated Operator Actions
 
-**Status: outline (not drafted, queued behind WP-041)**
+**Status: outline (not drafted, queued behind WP-042)**
 
 - Focus: add the first merchant-visible bounded actions under thin approval and
   recovery primitives
@@ -679,14 +697,14 @@ the product-defining shape. The next active packet is `WP-039`, which treats
     into broader layers
 - Trust boundary: selective authority hardening only where the chosen actions
   create real side effects
-- Depends on: `WP-041` live routine proof or explicit owner resequencing
+- Depends on: `WP-042` live routine proof or explicit owner resequencing
 
-### WP-043 — Broader Dual-Runtime Merchant Workflow Parity
+### WP-044 — Broader Dual-Runtime Merchant Workflow Parity
 
-**Status: outline (not drafted, queued behind WP-042)**
+**Status: outline (not drafted, queued behind WP-043)**
 
 - Focus: prove a broader merchant workflow slice cleanly on both Hermes and
-  OpenClaw after both runtimes have current operator-surface credibility
+  OpenClaw after both runtimes have broader operator-surface credibility
 - Primary unlock: "Dual-runtime parity is durable and measured beyond one
   catch-up slice"
 - Key milestones:
@@ -698,4 +716,4 @@ the product-defining shape. The next active packet is `WP-039`, which treats
     multi-system coverage
 - Trust boundary: unchanged in principle; parity itself should not expand
   authority
-- Depends on: `WP-040` through `WP-042` completion or explicit owner resequencing
+- Depends on: `WP-041` through `WP-043` completion or explicit owner resequencing

@@ -86,6 +86,7 @@ Canonical reading note:
 - [46 — Daily Admin Load And Agentic Admin Opportunities](./46-daily-admin-load-and-agentic-admin-opportunities.md) — **Surface expansion: the operator must absorb admin burden around the store, not just store-state questions**
 - [47 — Runtime-Native Admin And Operator Use Cases From The OpenClaw Ecosystem](./47-runtime-native-admin-and-operator-use-cases-from-the-openclaw-ecosystem.md) — **Reference patterns: how agentic runtimes are already being used for inbox, brief, follow-up, prep, and cross-tool admin/operator jobs**
 - [48 — Mixed-Source Synthesis, Typed Evidence, And The Evolving Shopify Surface](./48-mixed-source-synthesis-typed-evidence-and-evolving-shopify-surface.md) — **Current blocker note: why `WP-039` needs typed evidence, bounded synthesis, and ongoing Shopify surface evolution instead of more SOUL rule accretion**
+- [49 — Admin Integration Substrate Strategy For WP-041](./49-admin-integration-substrate-strategy-for-wp-041.md) — combined Codex + Claude research on Google Workspace, Microsoft 365, MCP/gateway options, and why `WP-041` should go OpenClaw-first with `gws`
 
 ### External Research Inputs / Synthesis Aids
 

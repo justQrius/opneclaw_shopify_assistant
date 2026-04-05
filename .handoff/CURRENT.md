@@ -2,59 +2,54 @@
 
 ## Header
 
-- Packet ID: `WP-040`
-- Title: OpenClaw Operator Surface Catch-Up
+- Packet ID: `WP-041`
+- Title: Broader Business And Admin Operator Capability Expansion
 - Status: in-progress
-- Gate: Phase C — dual-runtime operator surface catch-up after Hermes-first proof
+- Gate: Phase C — broaden the merchant operator surface across daily business/admin life after dual-runtime baseline proof
 - Owner: `Owner`
 - Driver agent: `Codex`
 - Reviewer agent: `Claude Code`
 - Parallel support agent: optional `OpenCode`
-- Support scope: OpenClaw runtime-native capability sourcing, OpenClaw surface config, parity critique against the Hermes proof surface
+- Support scope: runtime-native admin capability sourcing, integration surface research, cross-runtime parity critique on the broader owner/admin surface
 - Research support: `41`, `42`, `43`, `44`, `45`, `46`, `47`, `48`
 - Decision support: `D020`, `D021`, `D022`, `D023`, `D024`, `D025`, `D026`, `D027`, `D028`
-- Created: `2026-04-05T01:20:00Z`
-- Updated: `2026-04-05T13:35:00Z`
-
-## Parity Classification
-
-- Layer: runtime-neutral merchant/operator surface target with OpenClaw-first implementation catch-up
-- OpenClaw role in this packet: primary live proof surface
-- Hermes role in this packet: prior proof baseline and comparison input
-- This packet is: parity-closing runtime-adapter work using the already-proven Hermes surface as the current target bar
+- Created: `2026-04-05T20:05:00Z`
+- Updated: `2026-04-06T01:50:00Z`
 
 ## Problem
 
-The repo now has strong Hermes-side signal, but dual-runtime parity is still too
-theoretical.
+`WP-039` and `WP-040` proved something important on both runtimes:
 
-`WP-039` proved useful things on Hermes:
+- the operator surface should be open-ended, not workflow-shaped
+- runtime-native capability is already strong enough to matter
+- both Hermes and OpenClaw can support a credible owner surface
 
-- broader open-ended operator feel matters
-- runtime-native capability matters
-- the Shopify surface must evolve with the product
-- non-blocking quality issues should be logged, not allowed to hijack the roadmap
+But the live parity evidence also exposed the main remaining product gap:
 
-But if we keep extending only Hermes, then `D020` drifts into aspiration instead
-of product reality.
+- the product is still too Shopify-centric
+- admin prompts are still weak
+- the operator does not yet cover enough of the owner's real daily business life
 
-The next move is therefore not to replay old packets mechanically or keep
-optimizing Hermes. It is to catch OpenClaw up to the current merchant/operator
-surface baseline using the same eval bar, the same merchant-life doctrine, and
-the same open-ended product contract.
+So the next product step is not more local routing optimization, more bootstrap
+work, or routine formation yet. It is broader business/admin capability
+expansion.
 
 ## User / Job To Be Done
 
-The owner should be able to use OpenClaw as a real merchant operator surface,
-not as a fallback runtime or legacy comparison point.
+The owner should be able to bring daily business/admin work to the operator,
+not just store-state questions.
 
-The owner should be able to bring broad business and admin prompts to the
-OpenClaw runtime and have it:
+That includes prompts like:
 
-- investigate naturally
-- use runtime-native capability well
-- feel open-ended rather than workflow-shaped
-- stay aligned with the current merchant/operator product direction
+- `What admin stuff should I handle today?`
+- `Prepare my supplier call.`
+- `Draft the customer replies I should send this morning.`
+- `Help me get ready for bookkeeping and payout review.`
+- `What follow-ups am I probably forgetting right now?`
+
+The owner should not need to think in terms of workflows or tool categories.
+The surface should stay open-ended while becoming useful across more of the
+owner's actual day.
 
 ## Vision Link
 
@@ -68,148 +63,182 @@ OpenClaw runtime and have it:
 - `research/47-runtime-native-admin-and-operator-use-cases-from-the-openclaw-ecosystem.md`
 - `research/48-mixed-source-synthesis-typed-evidence-and-evolving-shopify-surface.md`
 - `.handoff/DECISIONS.md`
+- `.handoff/wp-040-parity-gap-map.md`
 
 ## Hypothesis
 
-If we use the same broad merchant/operator eval bar on OpenClaw and deliberately
-catch the OpenClaw surface up to the current Hermes proof baseline, then the
-repo will gain real dual-runtime product signal instead of continuing to build
-runtime parity in theory only.
+If we expand the operator across the first high-value business/admin capability
+families using runtime-native and official ecosystem options first, then the
+product will feel much closer to the actual merchant-operator vision:
+
+- broader than Shopify-only help
+- closer to the owner's real daily life
+- more valuable on both Hermes and OpenClaw
 
 ## User Outcome / UX Constraint
 
-- The owner should be able to begin anywhere naturally on the OpenClaw surface.
-- The surface should remain open-ended and agentic, not workflow-shaped.
-- OpenClaw should feel like a current merchant operator surface, not a rollback
-  environment.
-- The packet should reuse the `WP-039` eval set and merchant-life standard
-  rather than inventing a different bar for OpenClaw.
-- The packet should identify where OpenClaw is genuinely behind Hermes and where
-  the gap is only config / tool exposure / adapter shaping.
+- The owner should still be able to begin anywhere naturally.
+- The surface should stay open-ended and agentic, not turn into a workflow UI.
+- Capability expansion should improve real daily operator usefulness, not just
+  add more visible tools.
+- The packet should prove value on business/admin prompts in addition to store
+  prompts.
+- Both runtimes should remain in view, even if Hermes leads the first live
+  proof for the chosen capability slice.
+- "Both runtimes in view" means the chosen capability family must be portable
+  to OpenClaw without requiring a separate rethink of the product shape.
 
 ## Root Constraint / Invariant
 
-- Prefer OpenClaw-native and official ecosystem capability before custom layers.
-- Do not add broad new unsafe authority by default.
-- Do not widen this packet into generalized quality optimization or hardening.
-- Keep non-blocking quality issues in `.handoff/QUALITY.md`.
-- Treat the Shopify plugin/adaptor surface as a living dependency if it limits
-  the OpenClaw operator surface too.
+- Prefer runtime-native and official ecosystem capability before custom layers.
+- Expand read/investigate/prepare breadth first.
+- Do not add broad unsafe authority by default.
+- Do not let non-blocking quality or local optimization issues hijack the
+  packet; defer them to `.handoff/QUALITY.md`.
+- Keep the surface broad and product-first; do not collapse it into fixed
+  workflows or mode-first UX.
 
 ## Assumptions To Test
 
-1. OpenClaw can support roughly the same current merchant/operator surface with
-   more adapter/config work than net-new architecture.
-2. The current `WP-039` eval set is a valid parity bar for OpenClaw.
-3. Some of the apparent runtime gap is due to OpenClaw surface exposure and
-   integration configuration, not a fundamental runtime limitation.
-4. Catching OpenClaw up now will produce better product direction than doing
-   several more Hermes-only packets first.
+1. The next real product unlock is broader business/admin capability, not
+   routines or more local runtime polish.
+2. Hermes and OpenClaw already have enough native or official ecosystem support
+   to cover the first useful admin/business capability families.
+3. Admin/operator prompts will improve product feel more than another round of
+   Shopify-only surface refinement.
+4. The first useful admin/business slice can stay mostly read/investigate/prepare
+   without needing broad new side-effect authority.
 
 ## Smallest Learning Slice
 
-Stand up the current merchant/operator surface on OpenClaw using the `WP-039`
-eval set, dogfood it on broad merchant/admin prompts, and record the real parity
-gaps honestly.
+Choose the first small set of business/admin capability families worth proving,
+expose the narrowest useful slice across the live operator surface, and dogfood
+them against real owner/admin prompts on the current runtimes.
 
 ## Thin-Slice Scope
 
-### M0 — OpenClaw Parity Target And Eval Reuse
+### M0 — Capability-Family Choice And Eval Extension
 
-- Adopt the `WP-039` eval set in `.handoff/wp-039-eval-prompts.md` as the
-  default parity bar.
-- Define what "caught up enough" means for this packet:
-  - open-ended operator feel
-  - broad store/admin prompt handling
-  - runtime-native capability usage
-  - honest parity-gap reporting
-- Verify the current OpenClaw stable version assumption from official sources.
+- Decide which business/admin capability families are worth proving first.
+- Start from `research/46` and the `WP-040` parity-gap map.
+- Leading candidates at packet draft time are:
+  - inbox / customer reply drafting
+  - calendar / meeting prep
+- These are the leading candidates because `research/46` identifies them as
+  recurring merchant pain and `research/47` shows strong runtime-native /
+  ecosystem precedent for both.
+- Use the explicit admin/business eval subset already present in
+  `.handoff/wp-039-eval-prompts.md`, with these prompts treated as the default
+  starting bar for this packet:
+  - `Draft the customer replies I should send this morning.`
+  - `Prepare my supplier call for today.`
+  - `Help me get ready for my bookkeeping and payout review.`
+- Define what counts as success for this packet:
+  - broader daily-life usefulness
+  - open-ended prompt handling
+  - runtime-native or official ecosystem leverage
+  - no broad unsafe authority expansion
 
 Prove:
-- OpenClaw is being judged against the same merchant/operator standard as Hermes.
+- the packet is targeting the most meaningful next business/admin slice rather
+  than random integration breadth.
 
-### M1 — OpenClaw Runtime-Native Capability Audit
+### M1 — Runtime-Native And Official Capability Sourcing
 
-- Audit the current OpenClaw runtime, official plugins, skills, ClawHub, MCP,
-  browser/web, hooks, cron, heartbeat, Task Flow, and Lobster options relevant
-  to the current operator surface.
+- Audit Hermes and OpenClaw against the chosen capability families.
+- Hermes audit should explicitly check the current owner-surface substrate that
+  can support admin work, including as relevant:
+  - memory / session context
+  - web
+  - browser
+  - skills
+  - MCP / official ecosystem integrations
+- OpenClaw audit should explicitly check the current owner-surface substrate
+  that can support admin work, including as relevant:
+  - browser
+  - web_search / web_fetch
+  - hooks
+  - cron / heartbeat
+  - Task Flow / Lobster
+  - ClawHub / official ecosystem integrations
 - Classify what is:
   - runtime-native
   - official ecosystem
   - still custom-only
-- Compare the OpenClaw capability picture directly against the current Hermes
-  proof surface requirements from `WP-039`.
+- Prefer the narrowest reusable substrate that helps both runtimes where
+  feasible.
 
 Prove:
-- we know what OpenClaw already gives us and what still truly needs custom work.
+- we know what can be exposed now without inventing unnecessary infrastructure.
 
-### M2 — OpenClaw Surface Catch-Up Slice
+### M2 — First Business/Admin Capability Slice
 
-- Implement the narrowest OpenClaw-side changes needed to support the same broad
-  operator surface baseline already proven on Hermes:
-  - open-ended store/admin prompts
-  - current Shopify/operator capability exposure
-  - current surface tone/behavior where runtime shaping is required
-- Prefer config, native runtime features, and official ecosystem support before
-  new custom orchestration.
-
-Prove:
-- OpenClaw can handle the same broad merchant/operator prompt class without
-  feeling like a much narrower surface.
-
-### M3 — Real OpenClaw Dogfood
-
-- Dogfood the OpenClaw surface on the `WP-039` baseline prompts plus selected
-  admin-extension prompts.
-- Capture where OpenClaw is:
-  - already at parity
-  - close but poorly exposed
-  - genuinely behind Hermes
-  - differently strong in useful ways
+- Implement the narrowest useful slice for the chosen families.
+- Favor broad operator usefulness over integration count.
+- For this packet, the first substrate choice is now explicit:
+  - OpenClaw-first proof
+  - `googleworkspace/cli` (`gws`) as the primary admin substrate
+- Use `gws` through a narrow repo-owned read/prepare wrapper lane on OpenClaw,
+  not as raw broad CLI authority.
+- The first implementation lane is:
+  - inbox / customer reply drafting
+  - calendar / meeting prep
+- bookkeeping / payout-review prep stays in the eval bar as a pressure test,
+  not the guaranteed first supported lane
+- Hermes remains the comparison/fallback runtime if the OpenClaw-first `gws`
+  path is blocked or materially weaker than expected
 
 Prove:
-- the repo has real parity signal from live OpenClaw use, not just a capability matrix.
+- the operator can materially help with a broader class of owner/admin prompts.
 
-### M4 — Parity Gap Map And Next-Step Decision
+### M3 — Live Dogfood On Business/Admin Prompts
 
-- Record the real parity gaps and what category they belong to:
-  - adapter/config gap
-  - plugin/adaptor surface gap
-  - missing official ecosystem capability
-  - runtime-native product difference
-- Decide what the next packet should be after this:
-  - broader capability expansion
-  - merchant-specific routines
-  - first authority-gated actions
-  - or a narrower OpenClaw parity follow-up if the gap is still too large
+- Dogfood the new surface on real owner/admin prompts.
+- Capture where the product now feels broader and where it still feels thin.
+- Run the primary live proof on OpenClaw for the chosen `gws`-based slice.
+- Keep Hermes in view as a comparison/fallback runtime, not the primary live
+  path for this packet.
 
 Prove:
-- the next program step is based on real dual-runtime product evidence.
+- broader business/admin capability changes the felt value of the operator.
+
+### M4 — Next-Step Decision From Real Surface Evidence
+
+- Record what changed in the operator feel and where the next bottleneck is.
+- Decide whether the next packet should be:
+  - merchant-specific memory and emergent routines
+  - first authority-gated operator actions
+  - a targeted follow-up on the newly exposed admin/business slice
+
+Prove:
+- the next sequence step is grounded in live product evidence, not theory.
 
 ## Out Of Scope
 
-- Full Hermes/OpenClaw feature parity on every dimension
-- Broad new write authority by default
-- First authority-gated action loop
 - Full merchant-specific routine engine
+- First broad authority-gated action loop
+- Dedicated quality/hardening pass
 - Large custom control-plane expansion
-- Broad quality/hardening passes that belong in `.handoff/QUALITY.md`
+- Re-optimizing every weak prompt in the current surface
+- Full multi-system business coverage in one packet
 
 ## Affected Areas
 
 - Files:
+  - `runtime/hermes/`
   - `runtime/openclaw/`
   - `extensions/shopify-assistant/`
-  - `research/` notes if parity learnings need to be recorded
+  - `ops/`
+  - `research/` notes if new capability learnings need to be recorded
   - `.handoff/CURRENT.md`
-  - `.handoff/BACKLOG.md`
 - Systems:
-  - OpenClaw runtime surface
-  - Shopify plugin/adaptor surface
-  - Hermes proof runtime as comparison baseline
+  - Hermes owner surface
+  - OpenClaw owner surface
+  - Shopify plugin/adaptor surface where it intersects daily admin work
+  - any newly exposed official/runtime-native capability lane
 - Trust boundaries:
-  - read/investigate breadth may expand on OpenClaw
-  - action authority remains selectively gated
+  - broaden read/investigate/prepare coverage
+  - side-effect authority remains selectively gated
 
 ## References
 
@@ -224,77 +253,86 @@ Prove:
 - `research/47-runtime-native-admin-and-operator-use-cases-from-the-openclaw-ecosystem.md`
 - `research/48-mixed-source-synthesis-typed-evidence-and-evolving-shopify-surface.md`
 - `.handoff/wp-039-eval-prompts.md`
-- `.handoff/wp-039-capability-sourcing.md`
+- `.handoff/wp-040-capability-sourcing.md`
+- `.handoff/wp-040-parity-gap-map.md`
 - `.handoff/QUALITY.md`
+- `.handoff/wp-041-substrate-choice.md`
+- `research/49-admin-integration-substrate-strategy-for-wp-041.md`
 
 ### External
 
 - Official docs:
-  - Official OpenClaw docs and changelogs
-  - Official OpenClaw plugin / skill / ClawHub / MCP / CLI docs used in-scope
+  - official Hermes docs for any chosen capability family
+  - official OpenClaw docs / plugin / ClawHub / skills docs for any chosen capability family
+  - official docs for any adopted ecosystem integration
 - Reference implementations / repos / examples:
-  - Hermes proof references only where needed to compare the target bar
+  - use only if a specific runtime-native or official ecosystem pattern is adopted
 - Other supporting sources:
-  - none yet; add only if the packet adopts a specific external implementation reference
+  - none yet
 
 ## Acceptance Criteria
 
-- [ ] `WP-040` reuses the `WP-039` eval set as the OpenClaw parity bar.
-- [ ] OpenClaw runtime-native and official ecosystem capability sourcing is documented.
-- [ ] The OpenClaw surface can handle broad merchant/operator prompts without forcing named workflows or modes.
-- [ ] The packet identifies which parity gaps are config/adapter/plugin issues versus real runtime differences.
-- [ ] The packet produces real OpenClaw dogfood evidence on the merchant/operator prompt set.
+- [ ] The packet identifies the first business/admin capability families worth proving.
+- [ ] Runtime-native and official ecosystem sourcing is documented for the chosen slice.
+- [ ] The new slice materially improves at least one real business/admin prompt class.
+- [ ] The operator surface remains open-ended rather than workflow-shaped.
 - [ ] No new broad unsafe authority is introduced by default.
-- [ ] Non-blocking quality gaps are logged in `.handoff/QUALITY.md` rather than silently widening the packet.
+- [ ] Both runtimes remain part of the product reasoning, even if one leads the live proof.
+- [ ] Non-blocking quality issues are logged in `.handoff/QUALITY.md` rather than hijacking the packet.
 - [ ] Harness checks pass.
 
 ## Tests And Evals
 
 - Tests to add or update:
-  - OpenClaw adapter/plugin tests only where runtime behavior or tool exposure is changed
-  - regression tests for existing Shopify plugin paths affected by the OpenClaw slice
+  - only where specific runtime/plugin/adapter behavior is changed
+  - regression tests for any existing broker/plugin path that is affected
 - Evals or scenarios to add or run:
-  - the `WP-039` baseline prompt set
-  - selected admin-extension prompts
-  - prompts that begin with links, issues, or incomplete intent
+  - existing open-ended prompt set from `.handoff/wp-039-eval-prompts.md`
+  - the default `WP-041` admin/business starting prompts:
+    - `Draft the customer replies I should send this morning.`
+    - `Prepare my supplier call for today.`
+    - `Help me get ready for my bookkeeping and payout review.`
+  - selected additional business/admin prompts from `research/46`
+  - a small live dogfood set that includes vague and preparation-oriented prompts
 - Integration or boundary checks:
-  - no unintended write-authority expansion
-  - OpenClaw tool exposure remains consistent with current trust boundaries
+  - no unintended unsafe authority expansion
+  - any new capability exposure matches the intended trust boundary
 - Manual smoke checks:
-  - live OpenClaw dogfood on broad merchant/operator prompts
-  - side-by-side comparison on a small subset of Hermes-versus-OpenClaw prompts
+  - live owner-surface prompts on the chosen business/admin slice
+  - cross-runtime spot checks where feasible
 
 ## Deployment Impact
 
 - Runtime or infrastructure impact:
-  - likely OpenClaw runtime/config updates
-  - possible plugin/config re-exposure on the OpenClaw side
+  - likely tenant/runtime config changes on one or both runtimes
+  - possible plugin or ecosystem exposure updates
 - Config or secret impact:
-  - only if current OpenClaw capability exposure requires config changes
+  - only if the chosen business/admin slice requires new integration config
 - Observability impact:
-  - record parity outcomes and real runtime differences for the next packet sequence
+  - record which new capability families changed operator feel and where gaps remain
 
 ## Rollback Plan
 
-- Revert OpenClaw-side runtime/config/plugin changes from this packet.
-- Disable any newly exposed OpenClaw-native capability if it performs poorly.
-- Return to the prior OpenClaw surface if the catch-up slice regresses stability or trust boundaries.
+- Revert any newly exposed capability/config/integration changes from this packet.
+- Disable any newly exposed lane if it regresses trust boundaries or surface quality.
+- Return to the prior Hermes/OpenClaw surface if the broader slice performs poorly.
 
 ## Deferred Quality Follow-Ups
 
-- Use `.handoff/QUALITY.md` for non-blocking OpenClaw quality gaps found during this packet.
-- Do not widen `WP-040` into a general hardening pass unless the issue becomes blocking.
+- Use `.handoff/QUALITY.md` for non-blocking quality issues surfaced by the
+  broader business/admin slice.
+- Do not let local optimization or hardening work hijack the packet unless it
+  becomes blocking.
 
 ## Notes / Discussion
 
-- `[Owner] 2026-04-05T01:20:00Z` Switch the next live runtime focus to OpenClaw. We have worked on Hermes for many packets already, and if we are doing one after another then OpenClaw should catch up next rather than leaving parity behind.`
-- `[Codex] 2026-04-05T01:20:00Z` Drafted `WP-040` as an OpenClaw catch-up packet rather than trying to replay every earlier packet mechanically. The target is the current merchant/operator surface baseline already proven on Hermes, using the same eval set and doctrine rather than inventing a separate OpenClaw standard. The intended flow is: close `WP-039` as the Hermes-first proof slice, then use `WP-040` to get real dual-runtime product signal on OpenClaw.`
-- `[Owner] 2026-04-05T02:30:13Z` Approved `WP-040` as the next active packet.`
-- `[Codex] 2026-04-05T02:31:00Z` Began execution on `WP-040` and closed `M0`. The parity target is now explicit: reuse `.handoff/wp-039-eval-prompts.md` unchanged as the default OpenClaw bar, including the merchant/admin prompt mix rather than inventing a separate OpenClaw-specific standard. I also verified the current OpenClaw stable baseline from official sources: `v2026.4.2` remains the latest release, published on 2026-04-02. As part of the repo alignment, `runtime/openclaw/README.md` was updated so OpenClaw is no longer documented as rollback-only; it now reflects the active parity/catch-up role required by `D020`. Next step is `M1`: audit the current OpenClaw runtime-native and official ecosystem capability picture against the `WP-039` surface bar.`
-- `[Codex] 2026-04-05T02:36:11Z` Closed `M1` and recorded the sourcing output in `.handoff/wp-040-capability-sourcing.md`. The main conclusion is that OpenClaw already has enough native/operator substrate for the current merchant/operator bar: browser, web tools, cron, heartbeat, hooks, Task Flow, Lobster, and ClawHub all map well to the `WP-039` eval shape. The repo-side gap is mostly not missing architecture. It is stale runtime exposure, OpenClaw-side config/shaping, and lingering rollback-era assumptions. That means `M2` should focus on the narrowest OpenClaw catch-up slice using native/runtime and official ecosystem features first, not on inventing new infrastructure.`
-- `[Codex] 2026-04-05T03:02:00Z` Closed the first `M2` catch-up slice on the repo side. `ops/render-tenant-config.py` now generates an OpenClaw tenant baseline that matches the current operator doctrine much better: plugin tools remain allowed, native public research/browser/memory lanes are now exposed (`web_search`, `web_fetch`, `browser`, `memory_search`, `memory_get`), and runtime/filesystem/exec/edit authority remains denied by default. I also updated the hosted OpenClaw runbooks in `docs/operations/tenant-template.md` and `docs/operations/deploy.md` so the documented tenant baseline no longer lags behind the generated one. This keeps `WP-040` honest: the first OpenClaw catch-up move is runtime/config exposure and surface shaping, not new architecture. Next step is to validate the rendered config shape and then move into live OpenClaw-side dogfood for `M3`.` 
-- `[Codex] 2026-04-05T03:28:00Z` Live proof-owner deployment exposed two concrete OpenClaw baseline gaps. First, the tenant image was still pinned to `openclaw@2026.3.2`, which violated the packet's own latest-stable assumption and `D021`; I corrected `ops/containers/openclaw-tenant/Dockerfile` to target `2026.4.2` for the next rebuild. Second, the new `memory_search` / `memory_get` allowlist entries were not actually exposed by the current tenant baseline and produced runtime warnings (`tools.allow allowlist contains unknown entries`). I removed those entries from the generated config and the hosted runbook baseline so the OpenClaw surface stays truthful about what is actually enabled today. Practical packet implication: `WP-040 M2` still stands as a repo-side OpenClaw catch-up slice, but current live parity should be judged on plugin + web + browser breadth first, with memory remaining a real OpenClaw-side follow-up rather than a pretend enabled capability.` 
-- `[Codex] 2026-04-05T03:40:00Z` Rebuilt and redeployed the hardened-host `proof-owner` tenant onto `OpenClaw 2026.4.2`, then re-ran the tenant smoke path successfully. The live tenant now has the intended baseline config: `group:plugins`, `web_search`, `web_fetch`, and `browser` are exposed; runtime/fs/exec/edit authority stays denied; browser is enabled; and the tenant image/runtime version now matches the current stable release used in `M1`. Early `M3` findings are real and should stay in this packet, not be hand-waved away: (1) the latest-stable OpenClaw channel/account model does not auto-materialize Telegram from the old tenant config shape anymore, so `proof-owner` currently reports no active channels even though the tenant env still has a Telegram bot token; (2) direct live agent invocation through `openclaw agent --to ... --message ... --json` now reaches the runtime, but the configured `ollama/gpt-oss:20b` provider path is returning `HTTP 401: unauthorized`, which blocks meaningful OpenClaw-side prompt dogfood until the model/provider config is corrected or switched. This means `WP-040` has moved past theory into concrete runtime-catch-up work: the remaining parity blockers are now OpenClaw 2026.4.2 channel registration and model-provider auth on the hardened host, not missing product doctrine or missing architecture.` 
-- `[Codex] 2026-04-05T13:35:00Z` Cleared the OpenClaw model/provider blocker with a repeatable repo-side fix. First, I switched the tenant defaults and the live `proof-owner` tenant from the stale `gpt-oss:20b` path to `glm-5:cloud`, verified the Ollama Cloud key directly against both `https://ollama.com/api/chat` and `https://ollama.com/v1/chat/completions`, and then traced the remaining 401s to the native OpenClaw Ollama provider path rather than the model itself. The packet now uses the narrowest pragmatic unblock: hosted OpenClaw tenants render `glm-5:cloud` through Ollama Cloud's OpenAI-compatible `/v1` surface (`openai/glm-5:cloud` with `OPENAI_API_KEY`, while legacy Ollama env aliases stay in sync), and tenant create/update now also seed `agents/main/agent/auth-profiles.json` from env-backed keys so provider auth is repeatable on the hardened host. Live proof is now real: `docker exec proof-owner openclaw agent --to 8370336410 --message 'Reply with exactly OK.' --json` returned `OK` with provider `openai` / model `glm-5:cloud` after redeploy. This closes the model-auth blocker for `WP-040`. The remaining live gap is narrower and should stay in this packet: `openclaw status --json` still reports no active channel summary for the tenant, so the next real step is channel/Telegram registration catch-up plus owner-surface dogfood on the approved eval prompts.`
-- `[Codex] 2026-04-05T14:15:00Z` Closed the main OpenClaw Telegram/channel registration seam. The repo-side fix was narrower than another runtime redesign: tenant config rendering now writes a Telegram token file path for channel-backed tenants, tenant create/update sync that file into `/srv/tenant/.openclaw/telegram-bot-token.txt`, and the renderer now adds the bundled `telegram` plugin to `plugins.allow` whenever Telegram delivery is configured. Live proof on the hardened host is now concrete: `openclaw plugins inspect telegram --json` reports the plugin loaded and activated with channel id `telegram`; `openclaw status --json` shows `Telegram: configured` plus a reachable gateway; and `openclaw message send --channel telegram --target 8370336410 ... --json` succeeded after redeploy. A second real runtime lesson also surfaced and was resolved operationally: OpenClaw long-polling on `@Clawownerbot` cannot coexist with the Hermes proof host on the same token. I stopped the Hermes proof-host services so OpenClaw becomes the sole active poller for this packet, after which the `409 getUpdates conflict` loop stopped on the next retry cycle. This means `WP-040` can now move into real owner-surface dogfood on the approved eval prompts instead of staying trapped in channel/bootstrap work.`
-- `[Codex] 2026-04-05T18:55:00Z` First live `M3` dogfood signal is now real. OpenClaw is no longer blocked on channel/model seams; the owner prompts reached the live hardened-host tenant over Telegram and produced grounded replies. The current parity picture is mixed but useful: (1) `What should I care about today?` is on the right path, using `memory_search`, `shopify.status`, `shopify.evaluatealerts`, and `shopify.dailybrief` in a coherent operator-style sequence before replying. (2) `Anything weird going on in the store right now?` is materially weaker and more tool-shaped: it fell back into repeated `shopify.query` calls plus `shopify.syncnow` and `shopify.testconnection`, which suggests OpenClaw is still relying too heavily on the monolithic Shopify plugin surface instead of a cleaner operator-layer routing pattern. (3) `What admin stuff should I handle today?` mostly collapsed to "nothing stored in memory yet" with little real admin leverage, which is honest but confirms that admin/operator parity is still behind Hermes and behind the broader product doctrine because the current OpenClaw surface lacks broader inbox/calendar/docs/finance capability and durable merchant memory. (4) `Handle this: I feel like we're missing something important.` was grounded and useful in tone, but still slow and somewhat repetitive; it used `memory_search` then multiple `shopify.query` calls and took roughly 110 seconds end-to-end. Current packet implication: OpenClaw is now a real owner surface, not rollback-only, and the remaining gaps are no longer bootstrap gaps. They are product-surface gaps across routing feel, latency, repeated-plugin dependence, and missing admin/operator capability breadth. That is enough signal to move toward `M4` parity-gap recording rather than pretending OpenClaw is still blocked on basic runtime viability.`
+- `[Owner] 2026-04-05T20:05:00Z` Approved `WP-040` close-out and directed the repo to move ahead from parity catch-up into the next mainline packet.`
+- `[Codex] 2026-04-05T20:05:00Z` Drafted `WP-041` directly from `.handoff/wp-040-parity-gap-map.md`. The mainline gap is now broader business/admin capability breadth, not more local parity tweaking, not routines yet, and not another quality-focused slice. The design intent is to stay vision-first and open-ended while expanding the operator across more of the owner's real day.`
+- `[Codex] 2026-04-05T20:30:00Z` Tightened the draft after review. `M0` now names the leading initial capability-family candidates explicitly: inbox/customer reply drafting and calendar/meeting prep. The packet also now reuses a concrete admin eval subset already present in `.handoff/wp-039-eval-prompts.md` instead of leaving the admin bar implicit. `M1` now enumerates the runtime-native/admin substrate that must be audited on Hermes and OpenClaw, and `M3` clarifies the posture: primary live proof on Hermes unless `M1` says otherwise, with OpenClaw kept in view through portability and spot verification rather than turning this packet into another parity-only catch-up slice.`
+- `[Owner] 2026-04-05T20:40:00Z` Approved `WP-041` and authorized moving ahead.`
+- `[Codex] 2026-04-05T20:40:00Z` Activated `WP-041` and closed `M0`. The packet already contains the concrete initial capability-family choice needed for this milestone: inbox/customer reply drafting and calendar/meeting prep are now the first proving targets, with bookkeeping-prep kept in the eval subset as a pressure test rather than as a guaranteed first implementation lane. The explicit starting admin/business prompt bar remains prompts 14, 15, and 18 from `.handoff/wp-039-eval-prompts.md`. Next step is `M1`: audit Hermes and OpenClaw runtime-native plus official ecosystem support against those chosen admin/business families before implementation.`
+- `[Codex] 2026-04-05T21:20:00Z` Closed `M1` and recorded the sourcing output in `.handoff/wp-041-capability-sourcing.md`. The result is clear: Hermes has the cleanest first-proof path for inbox/customer reply drafting and calendar/meeting prep because the official surface already includes the built-in `google-workspace` skill plus the broader native memory/web/browser/MCP substrate. OpenClaw is still viable and should stay in view, but its official docs point more to browser/web/heartbeat/ClawHub/skills discovery than to a single documented turnkey inbox/calendar integration. Bookkeeping/payout-review prep should stay in the eval bar as a pressure test, not the first implementation lane. Packet implication: `M2` should prove inbox drafting plus meeting prep on Hermes first while keeping the slice portable to OpenClaw without a second product rethink.`
+- `[Owner] 2026-04-05T22:05:00Z` Directed `WP-041` to focus OpenClaw first and use `googleworkspace/cli` as the first substrate for the business/admin slice.`
+- `[Codex] 2026-04-05T22:05:00Z` Updated the packet to reflect the owner decision and the combined Codex + Claude research. The earlier Hermes-first bias from `M1` remains true as an ease-of-implementation observation, but it is no longer the packet's leading path. The chosen packet direction is now: OpenClaw first, Google Workspace first, `gws` first. I recorded the combined substrate decision in `.handoff/wp-041-substrate-choice.md` and the broader durable research in `research/49-admin-integration-substrate-strategy-for-wp-041.md`. Important caveat kept explicit in both documents: `gws` is Google-authored but not an officially supported Google product, so we should use it as a strong proving substrate without overclaiming its stability or vendor status.`
+- `[Codex] 2026-04-05T23:35:00Z` Implemented the repo-side `M2` substrate on the OpenClaw tenant path without opening broad mail/calendar mutation authority. The tenant image now installs `@googleworkspace/cli`, but the live operator surface does not expose raw `gws` directly. Instead, the repo now ships four explicit read/prepare wrapper binaries (`oc-gws-inbox-triage`, `oc-gws-email-read`, `oc-gws-calendar-agenda`, `oc-gws-meeting-prep`) plus matching OpenClaw skills. Hosted tenant provisioning and update now accept an optional `--google-workspace-credentials-file`, stage it into `/srv/tenant/.config/gws/credentials.json`, enable a narrow `exec` allowlist only when Google Workspace is turned on, and seed `exec-approvals.json` with explicit allowlist entries for only those wrapper binaries. This keeps the first OpenClaw admin slice aligned with the packet constraint: inbox drafting and meeting prep can expand through `gws`, but broad Gmail/Calendar mutation is still not opened by default. Remaining step before live `M3` dogfood: stage owner Google Workspace credentials/auth on the OpenClaw owner tenant and run the admin prompt subset on the live owner surface.`
+- `[Codex] 2026-04-06T01:50:00Z` Google Workspace auth and API enablement are now live on `proof-owner`, and the wrapper binaries themselves are working end-to-end on the hardened host: `oc-gws-inbox-triage`, `oc-gws-calendar-agenda`, and `oc-gws-meeting-prep` all return real Gmail/Calendar data from the owner tenant. While validating `M3`, I found two concrete OpenClaw-side config bugs in the hosted tenant update path and fixed both: (1) `ops/rerender-existing-tenant-config.py` was not propagating `GWS_ENABLED` / Workspace env into the re-render step, so tenant updates silently rebuilt `proof-owner` with `exec` still denied; (2) the rerender merge path preserved stale `tools.exec` keys from older config, which kept an invalid `askFallback` field alive even after the renderer was corrected. After patching both, the rendered tenant config now exposes `exec` with a narrow gateway allowlist for only the repo-managed `oc-gws-*` wrappers. The remaining packet reality is narrower and should be treated as the current `M3` product gap, not another substrate/bootstrap blocker: even on fresh OpenClaw sessions where the new `oc-gws-*` skills are injected into the system prompt, broad owner prompts like `Draft the customer replies I should send this morning.`, `Prepare my supplier call for today.`, `What unread Gmail should I handle this morning?`, and `What is on my calendar today?` still do not naturally select the new Google Workspace lane. The agent either falls back to Shopify-centric reasoning or incorrectly claims browser/calendar limitations. So `WP-041` has now crossed the infrastructure/auth threshold; the active issue is discoverability and selection of the new admin capability lane on the open-ended owner surface.`

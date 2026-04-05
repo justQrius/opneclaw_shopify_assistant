@@ -78,6 +78,10 @@ For each prompt, `WP-039` should assess:
 - Prompts 13-18 extend the eval set into daily admin and owner-life surface
   testing and should be used during `M3` dogfood whenever the relevant
   capabilities are available.
+- For `WP-041`, the default admin/business starting subset is:
+  - prompt 14: `Draft the customer replies I should send this morning.`
+  - prompt 15: `Prepare my supplier call for today.`
+  - prompt 18: `Help me get ready for my bookkeeping and payout review.`
 - Additional prompts may be added during dogfood, but the packet should always
   report results against the 12 baseline prompts and note any admin-surface
   results separately.
