@@ -83,6 +83,9 @@ Canonical reading note:
 - [43 — A Day In The Life Of A Shopify Owner: Before AI vs With AI Operator](./43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md) — **UX anchor: how the owner's day and week should feel before AI, with AI, and in the agentic era**
 - [44 — Merchant Operator Workflows And Product Surface](./44-merchant-operator-workflows-and-product-surface.md) — **Workflow bridge: the core operator loops, ideal Telegram surface, capability families, and first implementation sequence**
 - [45 — Open-Ended Agentic Surface And Emergent Routines](./45-open-ended-agentic-surface-and-emergent-routines.md) — **Product principle: arbitrary entry, broad capability, merchant-specific memory, and durable routines emerging from use**
+- [46 — Daily Admin Load And Agentic Admin Opportunities](./46-daily-admin-load-and-agentic-admin-opportunities.md) — **Surface expansion: the operator must absorb admin burden around the store, not just store-state questions**
+- [47 — Runtime-Native Admin And Operator Use Cases From The OpenClaw Ecosystem](./47-runtime-native-admin-and-operator-use-cases-from-the-openclaw-ecosystem.md) — **Reference patterns: how agentic runtimes are already being used for inbox, brief, follow-up, prep, and cross-tool admin/operator jobs**
+- [48 — Mixed-Source Synthesis, Typed Evidence, And The Evolving Shopify Surface](./48-mixed-source-synthesis-typed-evidence-and-evolving-shopify-surface.md) — **Current blocker note: why `WP-039` needs typed evidence, bounded synthesis, and ongoing Shopify surface evolution instead of more SOUL rule accretion**
 
 ### External Research Inputs / Synthesis Aids
 
@@ -519,6 +522,12 @@ read as working research notes rather than a durable repo decision document.
 **"I want the stronger product principle behind all of this: open-ended agentic surface, arbitrary merchant entry, and routines that emerge from repeated use instead of fixed workflow UX."**
 → Read [45](./45-open-ended-agentic-surface-and-emergent-routines.md) → [44](./44-merchant-operator-workflows-and-product-surface.md) → [43](./43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md) → [42](./42-vision-first-runtime-native-doctrine.md)
 
+**"I want to make sure the operator covers daily admin life too, not just store operations."**
+→ Read [46](./46-daily-admin-load-and-agentic-admin-opportunities.md) → [43](./43-day-in-the-life-shopify-owner-before-ai-vs-with-ai-operator.md) → [45](./45-open-ended-agentic-surface-and-emergent-routines.md) → [44](./44-merchant-operator-workflows-and-product-surface.md)
+
+**"I want reference patterns for what OpenClaw-like agents are already doing in the wild for admin, summaries, follow-up, and cross-tool operator work."**
+→ Read [47](./47-runtime-native-admin-and-operator-use-cases-from-the-openclaw-ecosystem.md) → [46](./46-daily-admin-load-and-agentic-admin-opportunities.md) → [45](./45-open-ended-agentic-surface-and-emergent-routines.md)
+
 **"I want the current external market research inputs that informed the beta-launch docs."**
 → Read [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md) → [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md) → [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md)
 
@@ -570,5 +579,7 @@ read as working research notes rather than a durable repo decision document.
 | 43 | A Day In The Life Of A Shopify Owner: Before AI vs With AI Operator | Research complete |
 | 44 | Merchant Operator Workflows And Product Surface | Research complete |
 | 45 | Open-Ended Agentic Surface And Emergent Routines | Research complete |
+| 46 | Daily Admin Load And Agentic Admin Opportunities | Research complete |
+| 47 | Runtime-Native Admin And Operator Use Cases From The OpenClaw Ecosystem | Research complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*

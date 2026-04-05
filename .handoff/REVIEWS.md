@@ -1410,3 +1410,77 @@ Use this file to record durable review outcomes for active and completed work.
     and broader research capability, which is already queued as `WP-038`
 - Required follow-up:
   - none
+
+### R042 - WP-039 packet approval review (2026-04-04T10:28:00Z)
+
+- Packet: `WP-039`
+- Reviewer: `Claude Code`
+- Review type: packet approval review (pre-implementation)
+- Outcome: `approve`
+- Key findings:
+  - **Correct problem framing.** The packet correctly identifies that the gap is
+    surface feel (open-ended, runtime-native, operator behavior), not capability
+    count or architecture missingness. Research 45 makes this case clearly:
+    "open-ended at the surface, personalized through use, durable through routine."
+  - **Aligned with D020-D024.** Parity classification is explicit (Hermes-first
+    implementation with parity preparation for WP-042), runtime-native sourcing
+    is first priority, and vision-first framing is preserved throughout.
+  - **Concrete eval set.** M0 requires a stored 12-prompt eval set with explicit
+    distribution across operational, support, product, competitor, strategic, and
+    vague prompts. This makes "less tool-shaped" testable rather than aspirational.
+  - **Version assumptions stated.** M1 records Hermes v0.6.0/v2026.3.30 and
+    OpenClaw v2026.4.2 as assumptions to verify against official changelogs.
+    This prevents designing around stale runtime snapshots (per D021).
+  - **Appropriate scope constraint.** Broad write authority is explicitly out of
+    scope. The read/investigate plane is the right first expansion before
+    authority-gated action loops (WP-041) or routine formation (WP-040).
+  - **Test expectations clear.** Routing behavior tests for broad prompts and
+    regression tests for existing brokered tool paths are explicitly required.
+  - **Rollback strengthened.** Rollback now includes "restore prior Hermes
+    SOUL/persona/runtime config if the new operator behavior regresses."
+- Observations:
+  - The packet correctly positions itself as surface-first, not architecture-first.
+  - M1's requirement to verify version assumptions against official changelogs is
+    important — it prevents the repo from designing around stale runtime snapshots.
+  - The parity classification ("Hermes-first implementation with explicit parity
+    preparation for WP-042") is the right framing: defer full parity without
+    ignoring it.
+- Required follow-up:
+  - Codex may begin M0 (Surface Contract And Eval Set) as driver
+  - Next checkpoint is M0 completion, which produces `.handoff/wp-039-eval-prompts.md`
+
+### R043 - WP-039 M1 capability sourcing review (2026-04-04T19:55:00Z)
+
+- Packet: `WP-039`
+- Reviewer: `Claude Code`
+- Review type: milestone review (M1)
+- Outcome: `approve`
+- Key findings:
+  - **Version verification correct.** Hermes assumption was stale (v0.6.0/v2026.3.30
+    → v2026.4.3, released 2026-04-03). OpenClaw assumption still holds (v2026.4.2).
+    The sourcing note correctly updates the Hermes version from official GitHub
+    releases.
+  - **Sourcing matrix well-structured.** Surface-oriented matrix correctly classifies:
+    runtime-native in both (web, browser, scheduled briefs), official ecosystem
+    (Skills Hub, ClawHub), OpenClaw stronger (Task Flow, Lobster), and still
+    custom (merchant-specific routines, authority policy, Shopify semantics).
+  - **M1 verdict supports packet hypothesis.** The conclusion — "WP-039 does not
+    need another custom capability layer to feel broader" — directly supports
+    D022/D024 and the packet's core assumption that the gap is capability
+    exposure, not capability absence.
+  - **Sources are official and correctly cited.** All sources are official
+    (GitHub releases, Hermes docs, OpenClaw docs). No anecdotal sources used
+    for capability claims. Matches D021/D022 requirements.
+  - **M2 direction is clear.** The sourcing note correctly recommends leaning
+    on native web, browser, skills, memory, session_search, cronjob, and MCP
+    before adding new custom helpers.
+- Observations:
+  - Hermes v2026.4.3 changelog should be scanned for breaking changes during M2
+    deployment — the sourcing note identifies the new version but doesn't
+    summarize what changed.
+  - The sourcing matrix could link to specific docs sections for M2
+    implementation convenience — minor enhancement, not blocking.
+- Required follow-up:
+  - Proceed to M2 (First Open-Ended Surface Upgrade)
+  - Verify Hermes v2026.4.3 changelog for any deprecations or config changes
+    affecting the proof host

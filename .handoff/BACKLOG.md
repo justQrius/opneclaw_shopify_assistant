@@ -611,67 +611,84 @@ the owner explicitly redirected the mainline away from continuing this packet as
 the product-defining shape. The next active packet is `WP-039`, which treats
 `WP-038` as transitional groundwork rather than the long-term control model.
 
-### WP-039 — Runtime-Native Operator Surface Expansion
+### WP-039 — Open-Ended Runtime-Native Operator Surface
 
-**Status: queued for redraft after doctrine reset on 2026-04-03.**
+**Status: approved (R042), in progress.**
 
-- Focus: start from the best merchant operator surface Hermes/OpenClaw can
-  already support natively, then map down to the minimum custom layers needed
-  for Shopify-owner workflows
-- Primary unlock: "Ownerbot finally feels like a broadly capable operator, not
-  a careful architecture demo"
+- Focus: make the merchant-facing surface feel broadly agentic and open-ended,
+  not like a workflow wizard or architecture demo
+- Primary unlock: "The owner can start anywhere, and the operator responds like
+  a real business partner using broad native runtime capability"
 - Key milestones:
-  - M0: define the target merchant workflows and operator feel first
-  - M1: evaluate runtime-native and official ecosystem options for those
-    workflows across Hermes and OpenClaw
-  - M2: implement the first runtime-native operator-surface slice with minimal
-    custom architecture
-  - M3: dogfood broad real owner workflows on the live surface
-  - M4: identify which reliability/security/privacy primitives are actually
-    needed because of the exposed workflows
-  - M5: record the first thin authority-plane additions justified by those
-    workflows
-- Trust boundary: broad read/investigate freedom by default; add thin custom
-  control only where real authority begins
-- Depends on: `D020`, `D021`, `D022`, `D023`, `D024`, plus the research bridge
-  in `37`, `39`, `40`, `41`, and `42`
+  - M0: define the open-ended UX contract from `43`, `44`, and `45`
+  - M1: identify the best runtime-native and official ecosystem capabilities
+    Hermes/OpenClaw already provide for that surface
+  - M2: implement the first broad operator-surface slice with minimal custom
+    logic and no narrow workflow gating
+  - M3: dogfood arbitrary merchant prompts and prove the surface feels less
+    tool-shaped
+  - M4: document the first places where the product still feels constrained and
+    whether the fix is capability, memory, or authority related
+- Trust boundary: broad read/investigate freedom by default; no new authority
+  unless the owner explicitly resequences
+- Depends on: `D020`, `D021`, `D022`, `D023`, `D024`, plus `41`, `42`, `43`,
+  `44`, and `45`
+- Review: `R042` (approval), recorded in `.handoff/REVIEWS.md`
 
-### WP-040 — Authority Primitives From Proven Need
+### WP-040 — Merchant-Specific Memory And Emergent Routines
 
 **Status: outline (not drafted, queued behind WP-039)**
 
-- Focus: add only the reliability/security/privacy/approval primitives that the
-  newly exposed operator workflows actually require
-- Primary unlock: "The product stays magical at the surface while the new
-  authority we expose is trustworthy enough"
+- Focus: turn repeated merchant behavior into personalization, reusable
+  routines, and durable operator memory
+- Primary unlock: "The product stops feeling generic and starts feeling like
+  this merchant's operator"
 - Key milestones:
-  - M0: choose the first workflow that truly crosses into authority
-  - M1: define the narrowest approval/audit/recovery primitive needed
-  - M2: implement the first trusted action surface with minimal custom control
-  - M3: prove that the new primitive improves the workflow without collapsing
-    the operator feel
-  - M4: document which authority primitives should stay thin and which need to
-    grow into broader platform layers
-- Trust boundary: selective authority hardening only where the workflow creates
-  real side effects
-- Depends on: WP-039 live workflow proof
+  - M0: define the first routine lifecycle worth proving
+  - M1: capture merchant-specific preferences, thresholds, and routine signals
+  - M2: implement routine suggestion and confirmation
+  - M3: prove one durable merchant-specific routine end to end
+  - M4: document what state, inspectability, and editability routines require
+- Trust boundary: no new broad action authority; routines may prepare work and
+  propose execution shapes, but durable action remains approval-gated
+- Depends on: WP-039 live operator-surface proof
 
-### WP-041 — Dual-Runtime Merchant Workflow Parity
+### WP-041 — First Authority-Gated Operator Actions
 
 **Status: outline (not drafted, queued behind WP-040)**
 
-- Focus: prove the same merchant workflow cleanly on both Hermes and OpenClaw,
-  using runtime-native capability where possible and thin custom layers only
-  where they are actually necessary
-- Primary unlock: "The product vision is bigger than one runtime, and the repo
-  is finally proving that in live workflows"
+- Focus: add the first merchant-visible bounded actions under thin approval and
+  recovery primitives
+- Primary unlock: "The operator not only investigates and prepares, but also
+  safely gets work done"
 - Key milestones:
-  - M0: choose one merchant workflow worth proving on both runtimes
-  - M1: classify what is runtime-native, what is official ecosystem, and what
-    remains custom
+  - M0: choose the first small set of high-value reversible actions
+  - M1: define the narrowest approval/audit/recovery primitive needed
+  - M2: implement the first trusted action surface with minimal custom control
+  - M3: prove the action loop improves the merchant workflow without hurting
+    the open-ended operator feel
+  - M4: record what authority primitives should stay thin and what should grow
+    into broader layers
+- Trust boundary: selective authority hardening only where the chosen actions
+  create real side effects
+- Depends on: WP-040 live routine proof or explicit owner resequencing
+
+### WP-042 — Dual-Runtime Merchant Workflow Parity
+
+**Status: outline (not drafted, queued behind WP-041)**
+
+- Focus: prove the same merchant operator slice cleanly on both Hermes and
+  OpenClaw, using runtime-native capability first and thin custom layers only
+  where truly required
+- Primary unlock: "The product is bigger than one runtime, and parity is being
+  proven against real merchant value"
+- Key milestones:
+  - M0: choose one merchant operator slice worth proving on both runtimes
+  - M1: classify what is runtime-native, official ecosystem, and custom
   - M2: close the first real parity gap
   - M3: record the capability matrix and parity lessons durably
-  - M4: decide whether the next expansion is a new workflow or broader
-    multi-system capability
-- Trust boundary: unchanged in principle; parity should not expand authority by itself
-- Depends on: WP-039 completion or explicit owner resequencing
+  - M4: decide whether the next expansion is a new merchant slice or broader
+    multi-system coverage
+- Trust boundary: unchanged in principle; parity itself should not expand
+  authority
+- Depends on: WP-039 through WP-041 completion or explicit owner resequencing
