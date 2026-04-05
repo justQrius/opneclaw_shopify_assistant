@@ -81,8 +81,8 @@ systemctl restart hermes-gateway
 systemctl status hermes-gateway --no-pager --lines=30
 
 su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable shopify >/dev/null"
-su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable --platform telegram clarify research shopify tts >/dev/null"
-su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools disable --platform telegram browser code_execution cronjob delegation file homeassistant image_gen memory moa session_search skills terminal todo vision web >/dev/null"
+su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable --platform telegram clarify memory research session_search shopify tts web >/dev/null"
+su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools disable --platform telegram browser code_execution cronjob delegation file homeassistant image_gen moa skills terminal todo vision >/dev/null"
 su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable --platform telegram shopify >/dev/null"
 su - hermes -c "HOME=/home/hermes HERMES_HOME=/home/hermes/.hermes /home/hermes/.local/bin/hermes tools enable --platform telegram research >/dev/null"
 

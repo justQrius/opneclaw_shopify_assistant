@@ -66,6 +66,47 @@ const inventoryOk = {
   mode: "watch" as const,
 };
 
+const emptyComparisonReady = {
+  catalogProductCount: 0,
+  singleVendorCatalog: true,
+  knownDimensions: {
+    vendors: { status: "fetched" as const, values: [] },
+    productTypes: { status: "fetched" as const, values: [] },
+    categories: { status: "fetched" as const, values: [] },
+    tags: { status: "fetched" as const, values: [] },
+    handles: { status: "fetched" as const, values: [] },
+    seoTitles: { status: "fetched" as const, values: [] },
+    seoDescriptions: { status: "fetched" as const, values: [] },
+    onlineStoreUrls: { status: "fetched" as const, values: [] },
+    publishedAt: { status: "fetched" as const, values: [] },
+  },
+  priceLadder: [],
+  unknowns: [
+    "Detailed product features and specs are not exposed by this store read.",
+    "Target buyer segment is not exposed by this store read.",
+    "Customer reviews are not exposed by this store read.",
+    "Competitive positioning is not exposed by this store read.",
+  ],
+};
+
+const productComparisonReady = {
+  catalogProductCount: 1,
+  singleVendorCatalog: true,
+  knownDimensions: {
+    vendors: { status: "fetched" as const, values: ["Snowdevil"] },
+    productTypes: { status: "fetched" as const, values: ["Apparel"] },
+    categories: { status: "fetched" as const, values: ["Apparel & Accessories > Clothing"] },
+    tags: { status: "fetched" as const, values: ["hoodie", "green"] },
+    handles: { status: "fetched" as const, values: ["green-hoodie"] },
+    seoTitles: { status: "fetched" as const, values: ["Green Hoodie | Snowdevil"] },
+    seoDescriptions: { status: "fetched" as const, values: ["Lightweight green hoodie for everyday wear."] },
+    onlineStoreUrls: { status: "fetched" as const, values: ["https://test.myshopify.com/products/green-hoodie"] },
+    publishedAt: { status: "fetched" as const, values: ["2026-04-01T00:00:00.000Z"] },
+  },
+  priceLadder: [{ title: "Green Hoodie", priceText: "$45.00", relativePosition: "only" as const }],
+  unknowns: emptyComparisonReady.unknowns,
+};
+
 describe("domain Shopify HTTP server", () => {
   const closers: Array<() => Promise<void>> = [];
 
@@ -340,11 +381,19 @@ describe("domain Shopify HTTP server", () => {
             status: "ACTIVE",
             productType: "Apparel",
             vendor: "Snowdevil",
+            handle: "green-hoodie",
+            category: "Apparel & Accessories > Clothing",
+            tags: ["hoodie", "green"],
+            seoTitle: "Green Hoodie | Snowdevil",
+            seoDescription: "Lightweight green hoodie for everyday wear.",
+            onlineStoreUrl: "https://test.myshopify.com/products/green-hoodie",
+            publishedAt: "2026-04-01T00:00:00.000Z",
             variantCount: 2,
             priceText: "$45.00",
             updatedAt: "2026-04-01T00:00:00.000Z",
           },
         ],
+        comparisonReady: productComparisonReady,
         hasMore: false,
         asOf: "2026-04-01T00:00:00.000Z",
       }),
@@ -376,11 +425,19 @@ describe("domain Shopify HTTP server", () => {
           status: "ACTIVE",
           productType: "Apparel",
           vendor: "Snowdevil",
+          handle: "green-hoodie",
+          category: "Apparel & Accessories > Clothing",
+          tags: ["hoodie", "green"],
+          seoTitle: "Green Hoodie | Snowdevil",
+          seoDescription: "Lightweight green hoodie for everyday wear.",
+          onlineStoreUrl: "https://test.myshopify.com/products/green-hoodie",
+          publishedAt: "2026-04-01T00:00:00.000Z",
           variantCount: 2,
           priceText: "$45.00",
           updatedAt: "2026-04-01T00:00:00.000Z",
         },
       ],
+      comparisonReady: productComparisonReady,
       hasMore: false,
       asOf: "2026-04-01T00:00:00.000Z",
     });

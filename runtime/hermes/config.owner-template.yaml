@@ -21,6 +21,9 @@ security:
 platform_toolsets:
   telegram:
     - "clarify"
+    - "memory"
     - "research"
+    - "session_search"
     - "shopify"
     - "tts"
+    - "web"

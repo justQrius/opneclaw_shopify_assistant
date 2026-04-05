@@ -152,6 +152,12 @@ type ProductsQueryResponse = {
       status?: string;
       productType?: string | null;
       vendor?: string | null;
+      handle?: string;
+      category?: { fullName?: string | null; name?: string | null } | null;
+      tags?: string[] | null;
+      seo?: { title?: string | null; description?: string | null } | null;
+      onlineStoreUrl?: string | null;
+      publishedAt?: string | null;
       updatedAt?: string;
       variantsCount?: { count?: number | null } | null;
       priceRangeV2?: {
@@ -212,6 +218,18 @@ query ShopifyAssistant_Products($first: Int!, $query: String) {
       status
       productType
       vendor
+      handle
+      category {
+        fullName
+        name
+      }
+      tags
+      seo {
+        title
+        description
+      }
+      onlineStoreUrl
+      publishedAt
       updatedAt
       variantsCount { count }
       priceRangeV2 {
@@ -412,10 +430,166 @@ function formatProductPrice(priceRange: ProductsQueryResponse["products"] extend
   return "Price unavailable";
 }
 
+function formatProductPriceSortAmount(
+  priceRange: ProductsQueryResponse["products"] extends { nodes?: infer T } ? T : never[number],
+): number | null {
+  const minAmount = Number.parseFloat(priceRange?.priceRangeV2?.minVariantPrice?.amount ?? "");
+  const maxAmount = Number.parseFloat(priceRange?.priceRangeV2?.maxVariantPrice?.amount ?? "");
+  if (Number.isFinite(minAmount)) {
+    return minAmount;
+  }
+  if (Number.isFinite(maxAmount)) {
+    return maxAmount;
+  }
+  return null;
+}
+
+function normalizeCompactText(value: string | null | undefined, maxLength = 160): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const compact = value.replace(/\s+/g, " ").trim();
+  if (!compact) {
+    return undefined;
+  }
+  if (compact.length <= maxLength) {
+    return compact;
+  }
+  return `${compact.slice(0, maxLength - 3).trimEnd()}...`;
+}
+
+function uniqueStrings(values: Array<string | null | undefined>): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    if (typeof value !== "string") {
+      continue;
+    }
+    const trimmed = value.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+function formatEvidenceValues(
+  status: "fetched" | "not_fetched" | "unavailable",
+  values: string[],
+  emptyLabel: string,
+): string {
+  if (status === "not_fetched") {
+    return "not fetched in this read";
+  }
+  if (status === "unavailable") {
+    return "unavailable in this surface";
+  }
+  if (values.length === 0) {
+    return emptyLabel;
+  }
+  const shown = values.slice(0, 3);
+  const suffix = values.length > shown.length ? ` (+${values.length - shown.length} more)` : "";
+  return `${shown.join("; ")}${suffix}`;
+}
+
+function buildComparisonReady(
+  products: ShopifyProductsResponse["products"],
+  priceSortAmounts: Array<number | null>,
+): ShopifyProductsResponse["comparisonReady"] {
+  const vendors = uniqueStrings(products.map((product) => product.vendor));
+  const productTypes = uniqueStrings(products.map((product) => product.productType));
+  const categories = uniqueStrings(products.map((product) => product.category));
+  const tags = uniqueStrings(products.flatMap((product) => product.tags ?? []));
+  const handles = uniqueStrings(products.map((product) => product.handle));
+  const seoTitles = uniqueStrings(products.map((product) => product.seoTitle));
+  const seoDescriptions = uniqueStrings(products.map((product) => product.seoDescription));
+  const onlineStoreUrls = uniqueStrings(products.map((product) => product.onlineStoreUrl));
+  const publishedAt = uniqueStrings(products.map((product) => product.publishedAt));
+
+  const ladderCandidates = products
+    .map((product, index) => ({
+      title: product.title,
+      priceText: product.priceText,
+      sortAmount: priceSortAmounts[index],
+    }))
+    .filter((entry): entry is { title: string; priceText: string; sortAmount: number } => Number.isFinite(entry.sortAmount));
+
+  ladderCandidates.sort((left, right) => left.sortAmount - right.sortAmount);
+  const priceLadder = ladderCandidates.map((entry, index) => ({
+    title: entry.title,
+    priceText: entry.priceText,
+    relativePosition:
+      ladderCandidates.length === 1 ? "only" : index === 0 ? "lowest" : index === ladderCandidates.length - 1 ? "highest" : "middle",
+  }));
+
+  return {
+    catalogProductCount: products.length,
+    singleVendorCatalog: vendors.length <= 1,
+    knownDimensions: {
+      vendors: { status: "fetched", values: vendors },
+      productTypes: { status: "fetched", values: productTypes },
+      categories: { status: "fetched", values: categories },
+      tags: { status: "fetched", values: tags },
+      handles: { status: "fetched", values: handles },
+      seoTitles: { status: "fetched", values: seoTitles },
+      seoDescriptions: { status: "fetched", values: seoDescriptions },
+      onlineStoreUrls: { status: "fetched", values: onlineStoreUrls },
+      publishedAt: { status: "fetched", values: publishedAt },
+    },
+    priceLadder,
+    unknowns: [
+      "Detailed product features and specs are not exposed by this store read.",
+      "Target buyer segment is not exposed by this store read.",
+      "Customer reviews are not exposed by this store read.",
+      "Competitive positioning is not exposed by this store read.",
+    ],
+  };
+}
+
+function formatComparisonReadyText(response: ShopifyProductsResponse): string[] {
+  const comparison = response.comparisonReady;
+  const lines = [
+    "Comparison-ready store evidence:",
+    `- Catalog in current read: ${comparison.catalogProductCount} product${comparison.catalogProductCount === 1 ? "" : "s"}${response.hasMore ? " (more products exist beyond this slice)" : ""}`,
+    `- Single-vendor catalog in current read: ${comparison.singleVendorCatalog ? "yes" : "no"}`,
+  ];
+
+  if (comparison.priceLadder.length > 0) {
+    lines.push(
+      `- Price ladder: ${comparison.priceLadder
+        .map((entry) => `${entry.title} (${entry.priceText}, ${entry.relativePosition})`)
+        .join("; ")}`,
+    );
+  } else {
+    lines.push("- Price ladder: unavailable from current pricing fields");
+  }
+
+  lines.push(
+    `- Vendors (${comparison.knownDimensions.vendors.status}): ${formatEvidenceValues(comparison.knownDimensions.vendors.status, comparison.knownDimensions.vendors.values, "none on these products")}`,
+    `- Product types (${comparison.knownDimensions.productTypes.status}): ${formatEvidenceValues(comparison.knownDimensions.productTypes.status, comparison.knownDimensions.productTypes.values, "none on these products")}`,
+    `- Categories (${comparison.knownDimensions.categories.status}): ${formatEvidenceValues(comparison.knownDimensions.categories.status, comparison.knownDimensions.categories.values, "none on these products")}`,
+    `- Tags (${comparison.knownDimensions.tags.status}): ${formatEvidenceValues(comparison.knownDimensions.tags.status, comparison.knownDimensions.tags.values, "none on these products")}`,
+    `- Handles (${comparison.knownDimensions.handles.status}): ${formatEvidenceValues(comparison.knownDimensions.handles.status, comparison.knownDimensions.handles.values, "none on these products")}`,
+    `- SEO titles (${comparison.knownDimensions.seoTitles.status}): ${formatEvidenceValues(comparison.knownDimensions.seoTitles.status, comparison.knownDimensions.seoTitles.values, "none on these products")}`,
+    `- SEO descriptions (${comparison.knownDimensions.seoDescriptions.status}): ${formatEvidenceValues(comparison.knownDimensions.seoDescriptions.status, comparison.knownDimensions.seoDescriptions.values, "none on these products")}`,
+    `- Online store URLs (${comparison.knownDimensions.onlineStoreUrls.status}): ${formatEvidenceValues(comparison.knownDimensions.onlineStoreUrls.status, comparison.knownDimensions.onlineStoreUrls.values, "none on these products")}`,
+    `- Published-at dates (${comparison.knownDimensions.publishedAt.status}): ${formatEvidenceValues(comparison.knownDimensions.publishedAt.status, comparison.knownDimensions.publishedAt.values, "none on these products")}`,
+    `- Explicit unknowns: ${comparison.unknowns.join("; ")}`,
+  );
+
+  return lines;
+}
+
 function formatProductsText(response: ShopifyProductsResponse): string {
   const header = `Products as of ${response.asOf}`;
   if (response.products.length === 0) {
-    return `${header}\n\nNo products found.`;
+    return `${header}\n\nNo products found.\n\n${formatComparisonReadyText(response).join("\n")}`;
   }
 
   const lines = response.products.map((product, index) => {
@@ -433,7 +607,7 @@ function formatProductsText(response: ShopifyProductsResponse): string {
     lines.push("More products are available. Narrow the query to refine the list.");
   }
 
-  return [header, "", ...lines].join("\n");
+  return [header, "", ...lines, "", ...formatComparisonReadyText(response)].join("\n");
 }
 
 function sumMetric(entries: Array<{ revenueAmount: number; orders: number }>, field: "revenueAmount" | "orders"): number {
@@ -754,25 +928,46 @@ export async function executeProductsRequest(
       throw new ShopifyClientError(`GraphQL errors: ${response.errors.map((entry) => entry.message).join(", ")}`);
     }
 
-    const products = (response.data?.products?.nodes ?? []).map((node) => ({
-      title: typeof node.title === "string" && node.title.trim() ? node.title.trim() : "(untitled product)",
-      status: typeof node.status === "string" ? node.status : "UNKNOWN",
-      ...(typeof node.productType === "string" && node.productType.trim()
-        ? { productType: node.productType.trim() }
-        : {}),
-      ...(typeof node.vendor === "string" && node.vendor.trim() ? { vendor: node.vendor.trim() } : {}),
-      variantCount:
-        typeof node.variantsCount?.count === "number" && Number.isFinite(node.variantsCount.count)
-          ? Math.max(0, Math.floor(node.variantsCount.count))
-          : 0,
-      priceText: formatProductPrice(node),
-      updatedAt: typeof node.updatedAt === "string" && node.updatedAt.trim() ? node.updatedAt : new Date().toISOString(),
+    const productEntries = (response.data?.products?.nodes ?? []).map((node) => ({
+      product: {
+        title: typeof node.title === "string" && node.title.trim() ? node.title.trim() : "(untitled product)",
+        status: typeof node.status === "string" ? node.status : "UNKNOWN",
+        ...(typeof node.productType === "string" && node.productType.trim()
+          ? { productType: node.productType.trim() }
+          : {}),
+        ...(typeof node.vendor === "string" && node.vendor.trim() ? { vendor: node.vendor.trim() } : {}),
+        ...(typeof node.handle === "string" && node.handle.trim() ? { handle: node.handle.trim() } : {}),
+        ...(normalizeCompactText(node.category?.fullName ?? node.category?.name) ? { category: normalizeCompactText(node.category?.fullName ?? node.category?.name)! } : {}),
+        ...(Array.isArray(node.tags) && node.tags.length > 0 ? { tags: uniqueStrings(node.tags) } : {}),
+        ...(normalizeCompactText(node.seo?.title, 90) ? { seoTitle: normalizeCompactText(node.seo?.title, 90)! } : {}),
+        ...(normalizeCompactText(node.seo?.description, 160)
+          ? { seoDescription: normalizeCompactText(node.seo?.description, 160)! }
+          : {}),
+        ...(typeof node.onlineStoreUrl === "string" && node.onlineStoreUrl.trim()
+          ? { onlineStoreUrl: node.onlineStoreUrl.trim() }
+          : {}),
+        ...(typeof node.publishedAt === "string" && node.publishedAt.trim() ? { publishedAt: node.publishedAt.trim() } : {}),
+        variantCount:
+          typeof node.variantsCount?.count === "number" && Number.isFinite(node.variantsCount.count)
+            ? Math.max(0, Math.floor(node.variantsCount.count))
+            : 0,
+        priceText: formatProductPrice(node),
+        updatedAt:
+          typeof node.updatedAt === "string" && node.updatedAt.trim() ? node.updatedAt : new Date().toISOString(),
+      },
+      priceSortAmount: formatProductPriceSortAmount(node),
     }));
+    const products = productEntries.map((entry) => entry.product);
+    const comparisonReady = buildComparisonReady(
+      products,
+      productEntries.map((entry) => entry.priceSortAmount),
+    );
 
     const parsedResponse = parseShopifyProductsResponse({
       ok: true,
       text: "",
       products,
+      comparisonReady,
       hasMore: response.data?.products?.pageInfo?.hasNextPage === true,
       asOf: new Date().toISOString(),
     });
@@ -1507,6 +1702,7 @@ export async function executeSearchRequest(
           ok: true,
           text: "",
           products: [],
+          comparisonReady: buildComparisonReady([], []),
           hasMore: false,
           asOf: new Date().toISOString(),
         }),
