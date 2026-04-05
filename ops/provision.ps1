@@ -17,7 +17,7 @@ param(
     [string]$WebhookSecretFile,
     [string]$WebhookPublicUrl,
     [string]$OllamaApiKeyFile,
-    [string]$OllamaModelId = "gpt-oss:20b",
+    [string]$OllamaModelId = "glm-5:cloud",
     [string]$OllamaBaseUrl = "https://ollama.com",
     [switch]$DeleteData,
     [switch]$Yes,
@@ -61,6 +61,44 @@ function Quote-RemoteArg([string]$Value) {
         return "''"
     }
     return "'" + ($Value -replace "'", "'""'""'") + "'"
+}
+
+function Update-RemoteTenantEnvValue {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$EnvFile,
+        [Parameter(Mandatory = $true)]
+        [string]$Key,
+        [Parameter(Mandatory = $true)]
+        [string]$Value
+    )
+
+    $quotedEnvFile = Quote-RemoteArg $EnvFile
+    $quotedKey = Quote-RemoteArg $Key
+    $quotedValue = Quote-RemoteArg $Value
+    $script = @"
+python3 - <<'PY'
+from pathlib import Path
+
+env_file = Path($quotedEnvFile)
+key = $quotedKey
+value = $quotedValue
+
+lines = env_file.read_text(encoding="utf-8").splitlines()
+updated = False
+result = []
+for line in lines:
+    if line.startswith(f"{key}="):
+        result.append(f"{key}={value}")
+        updated = True
+    else:
+        result.append(line)
+if not updated:
+    result.append(f"{key}={value}")
+env_file.write_text("\n".join(result) + "\n", encoding="utf-8")
+PY
+"@
+    Invoke-Ssh $script
 }
 
 function Invoke-Ssh {
@@ -319,6 +357,29 @@ switch ($Action) {
     }
     "update" {
         Sync-RepoWorkingTree
+        $remoteEnvFile = "/srv/openclaw-tenants/$Tenant/.env"
+        $existingOllamaCloudKey = Invoke-SshCapture "python3 - <<'PY'
+from pathlib import Path
+env_file = Path('$remoteEnvFile')
+values = {}
+for raw in env_file.read_text(encoding='utf-8').splitlines():
+    if '=' not in raw:
+        continue
+    key, value = raw.split('=', 1)
+    values[key] = value
+print(values.get('OLLAMA_API_KEY') or values.get('OLLAMA_CLOUD_API_KEY') or '')
+PY"
+        if ($existingOllamaCloudKey) {
+            Update-RemoteTenantEnvValue -EnvFile $remoteEnvFile -Key "OPENAI_API_KEY" -Value $existingOllamaCloudKey
+            Update-RemoteTenantEnvValue -EnvFile $remoteEnvFile -Key "OLLAMA_API_KEY" -Value $existingOllamaCloudKey
+            Update-RemoteTenantEnvValue -EnvFile $remoteEnvFile -Key "OLLAMA_CLOUD_API_KEY" -Value $existingOllamaCloudKey
+        }
+        if ($OllamaModelId) {
+            Update-RemoteTenantEnvValue -EnvFile $remoteEnvFile -Key "OLLAMA_MODEL_ID" -Value $OllamaModelId
+        }
+        if ($OllamaBaseUrl) {
+            Update-RemoteTenantEnvValue -EnvFile $remoteEnvFile -Key "OLLAMA_BASE_URL" -Value $OllamaBaseUrl
+        }
         Invoke-HostScript -ScriptName "tenant-update.sh" -Arguments @("--tenant", $Tenant)
     }
     "smoke" {

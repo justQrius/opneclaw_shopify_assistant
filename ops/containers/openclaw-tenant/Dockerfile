@@ -1,6 +1,6 @@
 FROM node:22-bookworm-slim
 
-ARG OPENCLAW_VERSION=2026.3.2
+ARG OPENCLAW_VERSION=2026.4.2
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends bash ca-certificates git procps tini \

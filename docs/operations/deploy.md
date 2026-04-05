@@ -66,7 +66,11 @@ Ensure `~/.openclaw/openclaw.json` contains:
 
 - the plugin path pointing at `extensions/shopify-assistant`
 - valid `shopify-assistant` config
-- `tools.allow` including `"group:plugins"`
+- `tools.allow` including `"group:plugins"` and any current
+  runtime-native public research/browser lanes the active operator surface
+  requires
+- a deny list that still blocks shell/filesystem/runtime-authority paths by
+  default
 
 Plugin-specific configuration and manual setup details remain in
 `extensions/shopify-assistant/SKILL.md`.

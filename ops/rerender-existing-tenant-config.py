@@ -50,8 +50,9 @@ def main() -> None:
     plugin_config = data["plugins"]["entries"]["shopify-assistant"]["config"]
     delivery = plugin_config.get("delivery") or {}
     webhook_config = plugin_config.get("webhooks") or {}
-    ollama_provider = (((data.get("models") or {}).get("providers") or {}).get("ollama")) or {}
-    ollama_models = ollama_provider.get("models") or []
+    provider_block = ((data.get("models") or {}).get("providers") or {})
+    llm_provider = (provider_block.get("openai") or provider_block.get("ollama")) or {}
+    llm_models = llm_provider.get("models") or []
     refresh = plugin_config.get("refresh") or {}
     brief = plugin_config.get("brief") or {}
     alerts = plugin_config.get("alerts") or {}
@@ -71,18 +72,24 @@ def main() -> None:
 
     # Preserve Ollama-backed tenants even when an older config shape omitted the
     # provider block, as long as the tenant env still has the shared key.
-    has_ollama_key = bool(raw_env.get("OLLAMA_CLOUD_API_KEY", "").strip())
+    has_ollama_key = bool(
+        raw_env.get("OPENAI_API_KEY", "").strip()
+        or raw_env.get("OLLAMA_API_KEY", "").strip()
+        or raw_env.get("OLLAMA_CLOUD_API_KEY", "").strip()
+    )
     render_env["OLLAMA_API_KEY_ENABLED"] = (
-        "1" if ollama_provider.get("apiKey") or has_ollama_key else "0"
+        "1" if llm_provider.get("apiKey") or has_ollama_key else "0"
     )
     render_env["OLLAMA_MODEL_ID"] = (
-        ollama_models[0].get("id")
-        if ollama_models and ollama_models[0].get("id")
-        else raw_env.get("OLLAMA_MODEL_ID", "gpt-oss:20b")
+        raw_env.get("OLLAMA_MODEL_ID")
+        or (
+            llm_models[0].get("id")
+            if llm_models and llm_models[0].get("id")
+            else "glm-5:cloud"
+        )
     )
-    render_env["OLLAMA_BASE_URL"] = ollama_provider.get(
-        "baseUrl", raw_env.get("OLLAMA_BASE_URL", "https://ollama.com")
-    )
+    provider_base_url = raw_env.get("OLLAMA_BASE_URL") or llm_provider.get("baseUrl", "https://ollama.com")
+    render_env["OLLAMA_BASE_URL"] = provider_base_url[:-3] if provider_base_url.endswith("/v1") else provider_base_url
     render_env["REFRESH_EVERY_HOURS"] = str(refresh.get("everyHours", ""))
     render_env["BRIEF_AT_LOCAL_TIME"] = str(brief.get("atLocalTime", ""))
     if "enabled" in alerts:

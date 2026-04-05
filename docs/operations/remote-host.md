@@ -36,7 +36,8 @@ during `WP-013`.
 - Telegram bot after standby normalization: `@Clawownerbot`
 - Telegram DM allowlist: `8370336410`
 - Model provider: Ollama Cloud via `https://ollama.com`
-- Primary model: `ollama/gpt-oss:20b`
+- Active auth env path for OpenClaw tenants: `OPENAI_API_KEY` (with Ollama-compatible env aliases kept in sync)
+- Primary model: `openai/glm-5:cloud`
 
 ## Primary Hardened Host (`WP-016` -> `WP-021`)
 

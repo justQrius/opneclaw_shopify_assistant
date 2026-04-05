@@ -116,7 +116,9 @@ Minimum shape:
 OPENCLAW_GATEWAY_TOKEN=<tenant-unique-random-token>
 OPENCLAW_GATEWAY_PORT=<tenant-loopback-port>
 SHOPIFY_ADMIN_TOKEN=<tenant-shopify-admin-token>
-OLLAMA_CLOUD_API_KEY=<tenant-llm-key>
+OPENAI_API_KEY=<tenant-llm-key>
+OLLAMA_API_KEY=<same-tenant-llm-key>
+OLLAMA_CLOUD_API_KEY=<same-tenant-llm-key>
 ```
 
 Optional values when the tenant has its own channel or webhook setup:
@@ -125,6 +127,14 @@ Optional values when the tenant has its own channel or webhook setup:
 SHOPIFY_WEBHOOK_SECRET=<tenant-shopify-client-secret>
 TELEGRAM_BOT_TOKEN=<tenant-bot-token>
 ```
+
+Current OpenClaw cloud-model note:
+
+- for Ollama Cloud-backed tenants, seed both `OLLAMA_API_KEY` and
+  `OLLAMA_CLOUD_API_KEY` in the tenant env for compatibility
+- current OpenClaw `2026.4.2` hosted tenants use Ollama Cloud through the
+  OpenAI-compatible `/v1` path for live runs; the repo tenant scripts also sync
+  tenant auth profiles from env-backed keys into `agents/main/agent/auth-profiles.json`
 
 ### `openclaw.json`
 
@@ -137,14 +147,34 @@ Required per-tenant differences:
 - plugin webhook config if enabled
 - any channel allowlist or model/provider settings
 
-Recommended tenant-specific security baseline:
+Recommended tenant-specific operator baseline:
 
 ```json
 {
   "tools": {
-    "allow": ["group:plugins"],
-    "deny": ["exec", "spawn", "shell", "fs_write", "fs_delete", "fs_move"]
+    "allow": [
+      "group:plugins",
+      "web_search",
+      "web_fetch",
+      "browser"
+    ],
+    "deny": [
+      "group:runtime",
+      "group:fs",
+      "gateway",
+      "nodes",
+      "cron",
+      "canvas",
+      "exec",
+      "bash",
+      "process",
+      "read",
+      "write",
+      "edit",
+      "apply_patch"
+    ]
   },
+  "browser": { "enabled": true },
   "plugins": {
     "allow": ["shopify-assistant"]
   },
@@ -289,13 +319,14 @@ Validation basis: `research/09` Section 9.
 - per-tenant user `systemd` unit
 - test tenant and owner tenant both passed smoke checks independently
 - stopping/removing the test tenant did not affect the owner tenant
-- test tenant config explicitly set:
+- current tenant baseline config explicitly sets:
   - `plugins.allow = ["shopify-assistant"]`
-  - `tools.allow = ["group:plugins"]`
-  - `tools.deny = ["exec", "spawn", "shell", "fs_write", "fs_delete", "fs_move"]`
-- from inside the tenant **gateway/tool boundary**, the test tenant had no
-  exposed `fs.*`, `exec`, or `shell` path that could reach owner secrets or
-  owner state paths
+  - `tools.allow = ["group:plugins", "web_search", "web_fetch", "browser"]`
+  - `tools.deny` blocks runtime/fs/exec/edit authority by default
+  - `browser.enabled = true`
+- from inside the tenant **gateway/tool boundary**, the intended operator
+  surface now includes public web research and browser use, but still excludes
+  filesystem mutation, shell/exec, and runtime-control paths
 
 ### Remaining gaps on the current host
 

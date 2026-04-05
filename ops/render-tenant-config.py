@@ -15,13 +15,40 @@ def optional_env(name: str) -> str | None:
     return value or None
 
 
+def resolve_openai_compat_base_url() -> str:
+    base_url = os.environ["OLLAMA_BASE_URL"].rstrip("/")
+    return base_url if base_url.endswith("/v1") else f"{base_url}/v1"
+
+
 def main() -> None:
     host_port = require_env("TENANT_HOST_PORT")
+    operator_tools_allow = [
+        "group:plugins",
+        "web_search",
+        "web_fetch",
+        "browser",
+    ]
+    operator_tools_deny = [
+        "group:runtime",
+        "group:fs",
+        "gateway",
+        "nodes",
+        "cron",
+        "canvas",
+        "exec",
+        "bash",
+        "process",
+        "read",
+        "write",
+        "edit",
+        "apply_patch",
+    ]
     config = {
         "tools": {
-            "allow": ["group:plugins"],
-            "deny": ["exec", "spawn", "shell", "fs_write", "fs_delete", "fs_move"],
+            "allow": operator_tools_allow,
+            "deny": operator_tools_deny,
         },
+        "browser": {"enabled": True},
         "gateway": {
             "mode": "local",
             "bind": "lan",
@@ -72,13 +99,12 @@ def main() -> None:
     if os.environ["OLLAMA_API_KEY_ENABLED"] == "1":
         config["models"] = {
             "providers": {
-                "ollama": {
-                    "baseUrl": os.environ["OLLAMA_BASE_URL"],
-                    "api": "ollama",
+                "openai": {
+                    "baseUrl": resolve_openai_compat_base_url(),
                     "apiKey": {
                         "source": "env",
                         "provider": "default",
-                        "id": "OLLAMA_CLOUD_API_KEY",
+                        "id": "OPENAI_API_KEY",
                     },
                     "models": [
                         {
@@ -97,7 +123,7 @@ def main() -> None:
         config["agents"] = {
             "defaults": {
                 "compaction": {"mode": "safeguard"},
-                "model": {"primary": f"ollama/{os.environ['OLLAMA_MODEL_ID']}"},
+                "model": {"primary": f"openai/{os.environ['OLLAMA_MODEL_ID']}"},
             }
         }
 

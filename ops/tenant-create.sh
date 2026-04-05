@@ -23,7 +23,7 @@ telegram_token_file=""
 webhook_secret_file=""
 webhook_public_url=""
 ollama_api_key_file=""
-ollama_model_id="gpt-oss:20b"
+ollama_model_id="glm-5:cloud"
 ollama_base_url="https://ollama.com"
 
 usage() {
@@ -131,6 +131,8 @@ mkdir -p "$tenant_home_path/.openclaw" "$tenant_home_path/tmp"
     printf 'SHOPIFY_WEBHOOK_SECRET=%s\n' "$webhook_secret"
   fi
   if [[ -n "$ollama_api_key" ]]; then
+    printf 'OPENAI_API_KEY=%s\n' "$ollama_api_key"
+    printf 'OLLAMA_API_KEY=%s\n' "$ollama_api_key"
     printf 'OLLAMA_CLOUD_API_KEY=%s\n' "$ollama_api_key"
   fi
   if [[ -n "${ONBOARDING_LIFECYCLE_URL:-}" ]]; then
@@ -155,6 +157,7 @@ OLLAMA_MODEL_ID="$ollama_model_id" \
 OLLAMA_BASE_URL="$ollama_base_url" \
 python3 "$SCRIPT_DIR/render-tenant-config.py" | write_text_lf "$config_file"
 python3 "$SCRIPT_DIR/seed-tenant-workspace.py" --tenant-home "$tenant_home_path" --store-domain "$store_domain"
+python3 "$SCRIPT_DIR/sync-tenant-auth-profiles.py" --tenant-home "$tenant_home_path" --env-file "$env_file"
 
 chown -R 1000:1000 "$tenant_home_path"
 ensure_shared_image
