@@ -126,6 +126,33 @@ write_text_lf() {
   python3 -c 'from pathlib import Path; import sys; dest = Path(sys.argv[1]); data = sys.stdin.read().replace("\r\n", "\n").replace("\r", "\n"); dest.write_text(data, encoding="utf-8", newline="\n")' "$path"
 }
 
+upsert_env_value() {
+  local env_file="$1"
+  local key="$2"
+  local value="$3"
+  python3 - "$env_file" "$key" "$value" <<'PY'
+from pathlib import Path
+import sys
+
+env_file = Path(sys.argv[1])
+key = sys.argv[2]
+value = sys.argv[3]
+
+lines = env_file.read_text(encoding="utf-8").splitlines() if env_file.exists() else []
+updated = False
+result = []
+for line in lines:
+    if line.startswith(f"{key}="):
+        result.append(f"{key}={value}")
+        updated = True
+    else:
+        result.append(line)
+if not updated:
+    result.append(f"{key}={value}")
+env_file.write_text("\n".join(result) + "\n", encoding="utf-8", newline="\n")
+PY
+}
+
 port_is_reserved() {
   local port="$1"
   if ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq "(^|:)$port$"; then

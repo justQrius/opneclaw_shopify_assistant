@@ -6,6 +6,12 @@
 !ops/containers/
 !ops/containers/openclaw-tenant/
 !ops/containers/openclaw-tenant/**
+!runtime/
+!runtime/openclaw/
+!runtime/openclaw/bin/
+!runtime/openclaw/bin/**
+!runtime/openclaw/skills/
+!runtime/openclaw/skills/**
 !scripts/
 !scripts/**
 !package.json

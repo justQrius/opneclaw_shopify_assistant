@@ -20,6 +20,7 @@ webhook_public_url=""
 ollama_api_key_file=""
 ollama_model_id=""
 ollama_base_url=""
+google_workspace_credentials_file=""
 
 request_dir=""
 metadata_path=""
@@ -52,6 +53,7 @@ Optional overrides:
   --ollama-api-key-file <path>
   --ollama-model-id <id>
   --ollama-base-url <url>
+  --google-workspace-credentials-file <path>
 EOF
 }
 
@@ -69,6 +71,7 @@ while [[ $# -gt 0 ]]; do
     --ollama-api-key-file) ollama_api_key_file="${2:-}"; shift 2 ;;
     --ollama-model-id) ollama_model_id="${2:-}"; shift 2 ;;
     --ollama-base-url) ollama_base_url="${2:-}"; shift 2 ;;
+    --google-workspace-credentials-file) google_workspace_credentials_file="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -399,6 +402,7 @@ if [[ -n "$webhook_public_url" ]]; then command_args+=(--webhook-public-url "$we
 if [[ -n "$ollama_api_key_file" ]]; then command_args+=(--ollama-api-key-file "$ollama_api_key_file"); fi
 if [[ -n "$ollama_model_id" ]]; then command_args+=(--ollama-model-id "$ollama_model_id"); fi
 if [[ -n "$ollama_base_url" ]]; then command_args+=(--ollama-base-url "$ollama_base_url"); fi
+if [[ -n "$google_workspace_credentials_file" ]]; then command_args+=(--google-workspace-credentials-file "$google_workspace_credentials_file"); fi
 
 work_dir="$(mktemp -d /tmp/approve-onboarding-XXXXXXXX)"
 trap 'rm -rf "$work_dir"' EXIT

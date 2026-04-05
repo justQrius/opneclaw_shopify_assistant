@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+calendar=""
+days=""
+timezone=""
+range_flags=()
+
+usage() {
+  cat <<'EOF'
+Usage: oc-gws-calendar-agenda [--today|--tomorrow|--week|--days <n>] [--calendar <id>] [--timezone <iana>]
+
+Read-only agenda view for operator prep.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --today|--tomorrow|--week)
+      range_flags+=("$1")
+      shift
+      ;;
+    --days)
+      days="${2:-}"
+      shift 2
+      ;;
+    --calendar)
+      calendar="${2:-}"
+      shift 2
+      ;;
+    --timezone)
+      timezone="${2:-}"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'ERROR: unknown argument: %s\n' "$1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ ${#range_flags[@]} -gt 1 ]]; then
+  printf 'ERROR: choose at most one of --today, --tomorrow, or --week\n' >&2
+  exit 1
+fi
+if [[ -n "$days" && ${#range_flags[@]} -gt 0 ]]; then
+  printf 'ERROR: --days cannot be combined with --today, --tomorrow, or --week\n' >&2
+  exit 1
+fi
+if [[ -n "$days" && ! "$days" =~ ^[0-9]+$ ]]; then
+  printf 'ERROR: --days must be numeric\n' >&2
+  exit 1
+fi
+
+cmd=(gws calendar +agenda --format json)
+if [[ ${#range_flags[@]} -eq 1 ]]; then
+  cmd+=("${range_flags[0]}")
+fi
+if [[ -n "$days" ]]; then
+  cmd+=(--days "$days")
+fi
+if [[ -n "$calendar" ]]; then
+  cmd+=(--calendar "$calendar")
+fi
+if [[ -n "$timezone" ]]; then
+  cmd+=(--timezone "$timezone")
+fi
+
+exec "${cmd[@]}"

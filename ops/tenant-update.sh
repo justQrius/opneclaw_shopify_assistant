@@ -11,21 +11,26 @@ require_command curl
 require_command python3
 
 tenant=""
+google_workspace_credentials_file=""
 
 usage() {
   cat <<'EOF'
 Usage:
-  ops/tenant-update.sh --tenant <id>
+  ops/tenant-update.sh --tenant <id> [options]
 
 Rebuilds the shared tenant image once, then recreates only the named tenant
 container against the existing mounted home, env file, Docker network, and
 published host port.
+
+Options:
+  --google-workspace-credentials-file <path>
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --tenant) tenant="${2:-}"; shift 2 ;;
+    --google-workspace-credentials-file) google_workspace_credentials_file="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -42,6 +47,12 @@ store_domain="$(read_env_value "$env_file" "SHOPIFY_ASSISTANT_STORE_DOMAIN" || t
 [[ -d "$(tenant_home "$tenant")" ]] || die "tenant home missing: $(tenant_home "$tenant")"
 docker network inspect "$(tenant_network "$tenant")" >/dev/null 2>&1 || die "tenant network missing: $(tenant_network "$tenant")"
 
+if [[ -n "$google_workspace_credentials_file" ]]; then
+  upsert_env_value "$env_file" "GWS_ENABLED" "1"
+  upsert_env_value "$env_file" "GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE" "/srv/tenant/.config/gws/credentials.json"
+  upsert_env_value "$env_file" "GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND" "file"
+fi
+
 python3 "$SCRIPT_DIR/rerender-existing-tenant-config.py" \
   --env-file "$env_file" \
   --config-file "$config_file" \
@@ -49,6 +60,14 @@ python3 "$SCRIPT_DIR/rerender-existing-tenant-config.py" \
   --render-script "$SCRIPT_DIR/render-tenant-config.py" | write_text_lf "$config_file"
 if [[ -n "$store_domain" ]]; then
   python3 "$SCRIPT_DIR/seed-tenant-workspace.py" --tenant-home "$(tenant_home "$tenant")" --store-domain "$store_domain"
+fi
+gws_enabled="$(read_env_value "$env_file" "GWS_ENABLED" || true)"
+if [[ "$gws_enabled" == "1" ]]; then
+  gws_sync_args=(--tenant-home "$(tenant_home "$tenant")")
+  if [[ -n "$google_workspace_credentials_file" ]]; then
+    gws_sync_args+=(--credentials-file "$google_workspace_credentials_file")
+  fi
+  python3 "$SCRIPT_DIR/sync-tenant-openclaw-gws.py" "${gws_sync_args[@]}"
 fi
 python3 "$SCRIPT_DIR/sync-tenant-auth-profiles.py" --tenant-home "$(tenant_home "$tenant")" --env-file "$env_file"
 python3 "$SCRIPT_DIR/sync-tenant-channel-secrets.py" --tenant-home "$(tenant_home "$tenant")" --env-file "$env_file"

@@ -74,6 +74,13 @@ def main() -> None:
     )
     render_env["WEBHOOK_PUBLIC_URL"] = plugin_config.get("webhookPublicUrl", "")
     render_env["WEBHOOK_ENABLED"] = "1" if webhook_config.get("enabled") else "0"
+    render_env["GWS_ENABLED"] = raw_env.get("GWS_ENABLED", "")
+    render_env["GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE"] = raw_env.get(
+        "GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE", ""
+    )
+    render_env["GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND"] = raw_env.get(
+        "GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND", ""
+    )
 
     # Preserve Ollama-backed tenants even when an older config shape omitted the
     # provider block, as long as the tenant env still has the shared key.
@@ -111,6 +118,9 @@ def main() -> None:
         text=True,
     )
     rendered_config = json.loads(rendered.stdout)
+    tools = data.get("tools")
+    if isinstance(tools, dict):
+        tools.pop("exec", None)
     merged_config = deep_merge(data, rendered_config)
     sys.stdout.write(json.dumps(merged_config, indent=2))
     sys.stdout.write("\n")

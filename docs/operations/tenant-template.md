@@ -700,6 +700,22 @@ Optional flags accepted by `tenant-create.sh`:
 - `--ollama-api-key-file <path>`
 - `--ollama-model-id <id>`
 - `--ollama-base-url <url>`
+- `--google-workspace-credentials-file <path>`
+
+If `--google-workspace-credentials-file` is provided, the hosted tenant also:
+
+- stages the credentials file at `/srv/tenant/.config/gws/credentials.json`
+- enables a narrow `exec` allowlist for the repo-managed OpenClaw Google
+  Workspace wrapper commands
+- seeds the matching OpenClaw skills for:
+  - inbox triage
+  - message read
+  - calendar agenda
+  - meeting prep
+
+This is intentionally narrower than exposing raw `gws` directly. The bridge
+surface stays read/prepare-oriented for `WP-041` instead of opening broad
+mail/calendar mutation authority by default.
 
 Guardrails validated in `WP-017`:
 
@@ -810,6 +826,7 @@ Optional `create` flags pass straight through to `tenant-create.sh`:
 - `-OllamaApiKeyFile`
 - `-OllamaModelId`
 - `-OllamaBaseUrl`
+- `-GoogleWorkspaceCredentialsFile`
 - `-SshTarget`
 - `-SshKeyPath`
 

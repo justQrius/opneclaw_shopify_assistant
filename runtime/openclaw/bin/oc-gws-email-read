@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+message_id=""
+include_headers=0
+
+usage() {
+  cat <<'EOF'
+Usage: oc-gws-email-read --id <gmail-message-id> [--headers]
+
+Read-only Gmail message fetch for grounded reply drafting.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --id)
+      message_id="${2:-}"
+      shift 2
+      ;;
+    --headers)
+      include_headers=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'ERROR: unknown argument: %s\n' "$1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+[[ -n "$message_id" ]] || { printf 'ERROR: --id is required\n' >&2; exit 1; }
+
+cmd=(gws gmail +read --id "$message_id" --format json)
+if [[ "$include_headers" == "1" ]]; then
+  cmd+=(--headers)
+fi
+
+exec "${cmd[@]}"

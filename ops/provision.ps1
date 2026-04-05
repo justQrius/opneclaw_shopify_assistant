@@ -19,6 +19,7 @@ param(
     [string]$OllamaApiKeyFile,
     [string]$OllamaModelId = "glm-5:cloud",
     [string]$OllamaBaseUrl = "https://ollama.com",
+    [string]$GoogleWorkspaceCredentialsFile,
     [switch]$DeleteData,
     [switch]$Yes,
     [string]$SshTarget = "root@143.110.219.117",
@@ -264,6 +265,10 @@ function Assert-ActionParameters {
     if ($WebhookSecretFile -and -not $WebhookPublicUrl) {
         Fail "-WebhookPublicUrl is required when -WebhookSecretFile is provided"
     }
+
+    if ($GoogleWorkspaceCredentialsFile) {
+        Assert-FileExists -PathValue $GoogleWorkspaceCredentialsFile -Label "-GoogleWorkspaceCredentialsFile"
+    }
 }
 
 Assert-CommandExists ssh
@@ -313,6 +318,10 @@ switch ($Action) {
                 if ($OllamaModelId) { $commandArgs += @("--ollama-model-id", $OllamaModelId) }
                 if ($OllamaBaseUrl) { $commandArgs += @("--ollama-base-url", $OllamaBaseUrl) }
             }
+            if ($GoogleWorkspaceCredentialsFile) {
+                $gwsRemote = Stage-SecretFile -LocalPath $GoogleWorkspaceCredentialsFile -RemoteFileName "google-workspace-credentials.json"
+                $commandArgs += @("--google-workspace-credentials-file", $gwsRemote)
+            }
 
             Invoke-HostScript -ScriptName "tenant-create.sh" -Arguments $commandArgs
         }
@@ -348,6 +357,10 @@ switch ($Action) {
                 if ($OllamaModelId) { $commandArgs += @("--ollama-model-id", $OllamaModelId) }
                 if ($OllamaBaseUrl) { $commandArgs += @("--ollama-base-url", $OllamaBaseUrl) }
             }
+            if ($GoogleWorkspaceCredentialsFile) {
+                $gwsRemote = Stage-SecretFile -LocalPath $GoogleWorkspaceCredentialsFile -RemoteFileName "google-workspace-credentials.json"
+                $commandArgs += @("--google-workspace-credentials-file", $gwsRemote)
+            }
 
             Invoke-HostScript -ScriptName "approve-onboarding.sh" -Arguments $commandArgs
         }
@@ -380,7 +393,18 @@ PY"
         if ($OllamaBaseUrl) {
             Update-RemoteTenantEnvValue -EnvFile $remoteEnvFile -Key "OLLAMA_BASE_URL" -Value $OllamaBaseUrl
         }
-        Invoke-HostScript -ScriptName "tenant-update.sh" -Arguments @("--tenant", $Tenant)
+        $updateArgs = @("--tenant", $Tenant)
+        try {
+            if ($GoogleWorkspaceCredentialsFile) {
+                $script:remoteTempDir = New-RemoteTempDir
+                $gwsRemote = Stage-SecretFile -LocalPath $GoogleWorkspaceCredentialsFile -RemoteFileName "google-workspace-credentials.json"
+                $updateArgs += @("--google-workspace-credentials-file", $gwsRemote)
+            }
+            Invoke-HostScript -ScriptName "tenant-update.sh" -Arguments $updateArgs
+        }
+        finally {
+            Remove-RemoteTempDir
+        }
     }
     "smoke" {
         Invoke-HostScript -ScriptName "tenant-smoke.sh" -Arguments @("--tenant", $Tenant)

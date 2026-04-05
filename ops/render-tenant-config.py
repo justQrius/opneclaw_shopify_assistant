@@ -22,6 +22,7 @@ def resolve_openai_compat_base_url() -> str:
 
 def main() -> None:
     host_port = require_env("TENANT_HOST_PORT")
+    gws_enabled = os.environ.get("GWS_ENABLED") == "1"
     operator_tools_allow = [
         "group:plugins",
         "web_search",
@@ -35,7 +36,6 @@ def main() -> None:
         "nodes",
         "cron",
         "canvas",
-        "exec",
         "bash",
         "process",
         "read",
@@ -43,6 +43,10 @@ def main() -> None:
         "edit",
         "apply_patch",
     ]
+    if not gws_enabled:
+        operator_tools_deny.append("exec")
+    else:
+        operator_tools_allow.append("exec")
     config = {
         "tools": {
             "allow": operator_tools_allow,
@@ -80,6 +84,13 @@ def main() -> None:
             },
         },
     }
+    if gws_enabled:
+        config["tools"]["exec"] = {
+            "host": "gateway",
+            "security": "allowlist",
+            "ask": "on-miss",
+            "strictInlineEval": True,
+        }
 
     delivery_channel = os.environ["DELIVERY_CHANNEL"]
     if delivery_channel:
