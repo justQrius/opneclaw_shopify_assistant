@@ -36,6 +36,7 @@ docs/operations/                  # Bridge-stack deployment and rollback runbook
 ├── CURRENT.md                    # Active work packet (one at a time)
 ├── BACKLOG.md                    # Prioritized work queue
 ├── DECISIONS.md                  # Append-only decision log
+├── QUALITY.md                    # Deferred quality and hardening log
 ├── REVIEWS.md                    # Durable review outcomes
 ├── RELEASES.md                   # Deployable change log
 ├── templates/                    # Shared templates (work packets, etc.)
@@ -78,6 +79,8 @@ Current doctrine shift:
 - Hermes/OpenClaw and their ecosystem should be used as strong native product surfaces
 - architecture and control primitives should be added by proven need, not built ahead of product pressure
 - merchant workflows and operator feel outrank tool-category planning
+- broad product capability should come before non-blocking optimization and hardening passes
+- non-blocking quality issues should be logged in `.handoff/QUALITY.md`, not allowed to hijack the active packet by default
 
 Execution rules:
 
@@ -86,6 +89,7 @@ Execution rules:
 - record durable reviews in `.handoff/REVIEWS.md`
 - record meaningful deployable changes in `.handoff/RELEASES.md`
 - record durable architectural choices in `.handoff/DECISIONS.md`
+- record deferred quality and hardening work in `.handoff/QUALITY.md`
 - run `python scripts/audit_repo.py .` and `python scripts/check_packet_scope.py .`
   for harness-sensitive changes
 
@@ -302,6 +306,7 @@ If any party has objections, they are resolved before work starts.
 ├── CURRENT.md      # The one active work packet (only one at a time)
 ├── BACKLOG.md      # Prioritized queue of upcoming work packets
 ├── DECISIONS.md    # Append-only architectural decision log
+├── QUALITY.md      # Deferred quality and hardening log
 ├── REVIEWS.md      # Durable review outcomes
 ├── RELEASES.md     # Deployable change log
 ├── templates/      # Shared templates (work packets, etc.)

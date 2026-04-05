@@ -98,6 +98,11 @@ What is intentionally deferred?
 
 How do we back this out if needed?
 
+## Deferred Quality Follow-Ups
+
+If the slice uncovers real but non-blocking quality issues, list them here
+briefly and record the durable versions in `.handoff/QUALITY.md`.
+
 ## Notes / Discussion
 
 - `[Claude] 2026-03-06T00:00:00Z ...`

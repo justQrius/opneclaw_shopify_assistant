@@ -104,12 +104,19 @@ probably too early.
 Prefer smaller diffs, explicit assumptions, and clear rollback logic over large
 "complete" rewrites.
 
-### 12. Record durable decisions
+### 12. Do not let non-blocking optimization hijack capability work
+
+When the product surface is still underbuilt, do not allow one narrow quality
+problem, optimization target, or hardening tangent to take over the roadmap by
+default. Keep building toward the fully capable product unless the issue is now
+blocking truth, trust, safety, or deployability.
+
+### 13. Record durable decisions
 
 If a choice should govern future work, record it in `.handoff/DECISIONS.md`
 instead of letting it live only in a conversation.
 
-### 13. If a step is risky, make the risk visible
+### 14. If a step is risky, make the risk visible
 
 Document:
 
@@ -119,6 +126,46 @@ Document:
 - rollback plan
 
 Silence is not safety.
+
+### 15. Do not solve recurring surface failures with endless prompt accretion
+
+SOUL/persona rules should stay principle-based.
+
+If the same broad failure keeps recurring across natural prompts, stop adding
+one-off instructions and escalate to a deeper fix:
+
+- better tool or runtime selection
+- richer or more truthful tool outputs
+- bounded synthesis/orchestration
+- typed evidence shaping
+- research into stronger substrate patterns
+
+The goal is general operator behavior, not handcrafted success on a few prompts.
+
+### 16. Treat plugin and adapter limitations as product-surface limitations
+
+Custom domain adapters such as the Shopify plugin are part of the product, not
+just infrastructure.
+
+When the agent feels constrained, explicitly ask:
+
+- is the runtime the limiter?
+- is the plugin/adaptor surface too thin?
+- are the returned facts too weakly shaped for good synthesis?
+
+Fixing the adapter surface is often better than compensating with more prompt
+prose.
+
+### 17. Keep a separate durable log for deferred quality work
+
+When a packet uncovers a real but non-blocking issue in security, privacy,
+reliability, groundedness, observability, deploy/ops, performance, or polish:
+
+- keep current blockers in `.handoff/CURRENT.md`
+- record deferred quality work in `.handoff/QUALITY.md`
+- do not silently drop the issue
+- do not automatically widen the current packet unless the issue has become
+  blocking
 
 ## Default Tooling Order
 

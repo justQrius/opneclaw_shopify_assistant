@@ -720,3 +720,148 @@ use that runtime-native capability aggressively and add thin custom trust logic
 only where the exposed workflow truly requires it.
 
 **Participants:** Codex, Owner
+
+### D025 — Repeated surface failures should trigger structural fixes or research, not endless SOUL rule accretion (2026-04-04)
+
+**Decision:** The repo should not keep patching broad product-surface failures
+by appending ever more prompt-specific clauses to `SOUL.md`. Persona/SOUL rules
+remain useful for high-level behavior, tone, and a small number of critical
+invariants, but repeated failures on natural prompts are now treated as a sign
+that a deeper solution is needed.
+
+Program rules added by this decision:
+
+1. **Keep SOUL principle-based.** Prefer broad behavioral principles and a
+   small number of hard trust/authority constraints over one-off prompt rules.
+
+2. **Escalate repeated failures structurally.** If the same failure pattern
+   keeps appearing across natural prompts, the next step should be research or
+   implementation into a stronger substrate such as:
+   - better runtime/tool selection
+   - typed evidence shaping
+   - bounded synthesis layers
+   - controller/orchestration changes
+   - richer domain/tool output
+   - eval-driven policy outside prompt prose
+
+3. **Do not optimize one prompt at a time.** The target is general operator
+   behavior across broad merchant requests, not handcrafted success on a small
+   list of prompts.
+
+4. **Research is part of the fix path.** When the right structural answer is
+   unclear, the repo should explicitly route the problem into research and
+   review before adding more prompt-local rules.
+
+**Rationale:** `WP-039` showed the limit of fixing live operator-surface issues
+through increasingly specific SOUL clauses. The owner explicitly wants a more
+intelligent solution than prompt-by-prompt optimization, and the repo should
+make that a durable working rule.
+
+**Participants:** Codex, Owner
+
+### D026 — Domain plugins and adapters are living product-surface dependencies and must evolve continuously (2026-04-04)
+
+**Decision:** The Shopify plugin, and future domain adapters like Stripe,
+support, ads, or finance integrations, are not fixed infrastructure. They are
+part of the product surface and must be reviewed, expanded, and corrected as
+the agent surface evolves.
+
+Program rules added by this decision:
+
+1. **Treat plugin capability gaps as product gaps.** If the agent cannot do
+   something because the plugin/adaptor surface is too thin, that is a product
+   limitation, not just an implementation detail.
+
+2. **Audit adapters during packet work.** Every packet that touches the owner
+   surface should ask whether current plugin outputs or available tool families
+   are constraining the agent unnecessarily.
+
+3. **Update adapters alongside doctrine and runtime changes.** As Hermes,
+   OpenClaw, and official ecosystem options improve, the repo should revisit
+   whether the custom Shopify surface still exposes the right facts, structure,
+   and action seams.
+
+4. **Prefer richer, more truthful tool outputs over compensating in prompt
+   prose.** If a comparison, briefing, or diagnosis keeps failing because the
+   plugin returns data that is too thin or too awkwardly shaped, fix the tool
+   surface before adding more model instructions.
+
+**Rationale:** The owner explicitly called out that the Shopify plugin itself
+may be limiting what the agent can do. That is correct: the adapter surface is
+part of the product. Treating it as a living dependency keeps the runtime,
+plugin, and operator surface moving together.
+
+**Participants:** Codex, Owner
+
+### D027 — Broad product capability comes before non-blocking hardening and optimization passes (2026-04-05)
+
+**Decision:** The repo should not let non-blocking quality issues, optimization
+work, or early hardening passes take over the main product sequence before the
+operator surface is broadly capable. Build the strongest credible end product
+surface first, then return for deeper quality passes unless a specific issue is
+already blocking trust, safety, correctness, or deployability.
+
+Program rules added by this decision:
+
+1. **Capability breadth first.** When choosing between expanding the operator
+   surface and polishing a non-blocking quality issue, prefer the broader
+   product capability unless the quality issue already breaks a live workflow
+   or trust boundary.
+
+2. **Do not let local optimization become the roadmap.** A repeated weakness on
+   one prompt, one eval, or one surface path should not automatically become
+   the next major packet if the broader product is still underbuilt.
+
+3. **Hardening follows capability maturity.** Security, reliability, privacy,
+   observability, performance, and synthesis quality still matter, but the
+   deeper passes should usually happen after the product surface is much more
+   complete or when an issue becomes truly blocking.
+
+4. **Blocking exceptions remain real.** If a quality issue causes unsafe
+   authority, secret exposure, tenant/privacy risk, materially false outputs in
+   a critical workflow, or repeated deploy/runtime instability, it can still
+   interrupt the capability sequence.
+
+**Rationale:** The owner explicitly redirected the repo away from slipping back
+into optimization-first behavior. The project was starting to spend too much
+time polishing one comparison path when the broader merchant operator product is
+still far from complete. This decision keeps the repo aligned with D023 and
+D024: preserve the ambitious end product, keep building surface breadth, and do
+the major hardening passes later unless a real blocker emerges.
+
+**Participants:** Codex, Owner
+
+### D028 — Non-blocking quality issues live in a separate durable quality log (2026-04-05)
+
+**Decision:** The repo should keep a separate durable quality log in
+`.handoff/QUALITY.md` for known non-blocking issues and later hardening work.
+This file is the place for deferred security, reliability, privacy,
+groundedness, deploy/ops, observability, performance, and polish issues that
+should remain visible without hijacking the active product packet.
+
+Program rules added by this decision:
+
+1. **Log non-blocking quality issues durably.** When a packet uncovers a real
+   quality weakness that should be addressed later, record it in
+   `.handoff/QUALITY.md` instead of silently dropping it or expanding the packet
+   by default.
+
+2. **Keep blockers in the active packet.** If a quality issue is currently
+   blocking the packet's truth, safety, deployability, or trust boundary, it
+   stays in `.handoff/CURRENT.md` until resolved or explicitly deferred by the
+   owner.
+
+3. **Quality categories should stay explicit.** At minimum, track issues under:
+   security/privacy, reliability/durability, groundedness/synthesis,
+   observability/evals, deploy/ops, and performance/polish.
+
+4. **Deferred does not mean forgotten.** Later program planning should review
+   `.handoff/QUALITY.md` and decide which items have become mature enough,
+   urgent enough, or broadly useful enough to promote into an active packet.
+
+**Rationale:** The repo needs a clean way to preserve important quality findings
+without letting every packet turn into a hardening sprawl. A separate durable
+quality log keeps those issues visible, reviewable, and ready for later work
+while protecting the mainline product sequence.
+
+**Participants:** Codex, Owner

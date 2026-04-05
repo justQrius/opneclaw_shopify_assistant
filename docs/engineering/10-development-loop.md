@@ -85,12 +85,22 @@ Reviews should prioritize:
 - missing tests and evals
 - production and deployment risk
 
-## Step 9: Deploy thin slices quickly
+## Step 9: Separate blockers from later-quality work
+
+Before widening a packet, decide which issues are:
+
+- true blockers for the current slice
+- later-quality work that should stay visible but deferred
+
+Keep blockers in `.handoff/CURRENT.md`.
+Log deferred quality work in `.handoff/QUALITY.md`.
+
+## Step 10: Deploy thin slices quickly
 
 If the slice is production-useful and reversible, favor shipping it rather than
 waiting for adjacent nice-to-haves.
 
-## Step 10: Observe the result
+## Step 11: Observe the result
 
 Check:
 
@@ -100,7 +110,7 @@ Check:
 - eval changes
 - user-visible outcomes
 
-## Step 11: Fold learning back into the repo
+## Step 12: Fold learning back into the repo
 
 If the learning is durable, update:
 
@@ -109,6 +119,7 @@ If the learning is durable, update:
 - `.handoff/DECISIONS.md`
 - `.handoff/RELEASES.md`
 - `.handoff/CURRENT.md` notes with disproven assumptions or repeated friction
+- `.handoff/QUALITY.md` for non-blocking quality issues to revisit later
 
 ## Size Rule
 

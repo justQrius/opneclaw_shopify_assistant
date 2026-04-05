@@ -44,30 +44,44 @@ the repo should pre-build every possible control layer.
 Prefer ambitious but reversible slices that get the product closer to the
 vision quickly and can be dogfooded on real workflows.
 
-### 6. Agentic at the product surface, constrained at the authority boundary
+### 6. Product breadth comes before non-blocking optimization passes
+
+Do not let local quality tuning, narrow optimization, or early hardening become
+the main roadmap while the operator surface is still underbuilt. Expand the
+credible end product first, then return for major quality passes unless an
+issue is already blocking trust, safety, correctness, or deployability.
+
+### 7. Agentic at the product surface, constrained at the authority boundary
 
 The system should feel broad, alive, and capable. High-trust authority paths
 must still remain explicit, reviewable, and governable.
 
-### 7. Reliability is added where authority and product maturity require it
+### 8. Reliability is added where authority and product maturity require it
 
 Retries, idempotency, auditability, observability, deletion, and recovery are
 essential when the workflow or authority demands them. Do not use them as a
 reason to pre-limit harmless product surface by default.
 
-### 8. Privacy and security remain default requirements
+### 9. Privacy and security remain default requirements
 
 Do not trade private-by-default behavior for convenience unless the tradeoff is
 explicit, reviewed, and justified. Constrain secrets, authenticated sessions,
 writes, money movement, customer contact, and other side effects first.
 
-### 9. The platform must outlive the current stack, but not at the cost of the surface
+### 10. Known quality issues should stay visible without taking over active packets
+
+When a packet finds a real but non-blocking quality weakness, record it in the
+durable quality log instead of silently forgetting it or expanding the packet
+by default. Keep the broad product build moving unless the issue has become a
+true blocker.
+
+### 11. The platform must outlive the current stack, but not at the cost of the surface
 
 Models, runtimes, protocols, and agent-native tooling are replaceable edges.
 But portability must not become an excuse to underuse the runtime and ecosystem
 capabilities available today.
 
-### 10. Shopify is the first vertical, not the whole company
+### 12. Shopify is the first vertical, not the whole company
 
 Vertical work should strengthen the reusable operator platform rather than trap
 the architecture inside one domain's assumptions.
@@ -79,4 +93,5 @@ the architecture inside one domain's assumptions.
 - Evaluate official built-ins, plugins, skills, MCP servers, CLIs, and proven OSS before custom work.
 - Keep side effects behind policy and approval boundaries.
 - Add hardening in response to real authority and product pressure.
+- Log non-blocking quality issues in `.handoff/QUALITY.md` rather than letting them silently sprawl the current packet.
 - Treat dogfood, evals, and runtime observation as part of the product loop.
