@@ -94,6 +94,33 @@ Statuses:
   - The likely future fix is a staged release sync / swap model rather than
     in-place destructive replacement.
 
+### Q003 — Native OpenClaw Ollama-provider path still 401s against Ollama Cloud
+
+- Area: runtime/provider compatibility
+- Status: open
+- Discovered in: `WP-040` (`M2` / `M3`) on `2026-04-05`
+- Summary:
+  - On the hardened OpenClaw host, direct authenticated calls to
+    `https://ollama.com/api/chat` and `https://ollama.com/v1/chat/completions`
+    with the active `glm-5:cloud` key returned `200`.
+  - The native OpenClaw Ollama-provider path still returned `HTTP 401:
+    unauthorized` for embedded agent runs, even after the tenant env,
+    provider config, and auth-profile store were aligned.
+  - `WP-040` was unblocked by routing the same model through Ollama Cloud's
+    OpenAI-compatible `/v1` interface (`openai/glm-5:cloud`) instead.
+- Why deferred:
+  - The product/runtime catch-up packet needs real operator-surface dogfood
+    more than it needs a deeper provider-internals fix right now.
+  - A working official-provider workaround now exists in the same runtime.
+- Trigger to promote into an active packet:
+  - OpenClaw native Ollama support becomes important for a later packet
+  - or the OpenAI-compatible workaround regresses or becomes limiting
+- Notes:
+  - This is now a genuine non-blocking quality/runtime issue, not the active
+    packet's main blocker.
+  - The current workaround should remain documented so future sessions do not
+    waste time re-discovering the same seam.
+
 ## Review Habit
 
 When planning new packets, check this file and ask:

@@ -613,31 +613,39 @@ the product-defining shape. The next active packet is `WP-039`, which treats
 
 ### WP-039 — Open-Ended Runtime-Native Operator Surface
 
-**Status: approved (R042), in progress.**
+**Status: Hermes-first proof completed; close-out / review follow-up pending.**
 
-- Focus: make the merchant-facing surface feel broadly agentic and open-ended,
-  not like a workflow wizard or architecture demo
-- Primary unlock: "The owner can start anywhere, and the operator responds like
-  a real business partner using broad native runtime capability"
+- Focus: prove the broad merchant/operator surface on Hermes first
+- Main outcomes already produced:
+  - open-ended eval set and merchant/admin prompt bar
+  - runtime-native capability sourcing
+  - Hermes owner-surface widening
+  - richer Shopify comparison-ready evidence
+  - deferred non-blocking quality issues moved to `.handoff/QUALITY.md`
+- Remaining status note:
+  - Hermes-side proof is good enough to stop blocking the roadmap
+  - remaining non-blocking quality issues should not keep hijacking the mainline
+
+### WP-040 — OpenClaw Operator Surface Catch-Up
+
+**Status: in progress in CURRENT.md on 2026-04-05T02:40:00Z.**
+
+- Focus: catch OpenClaw up to the current merchant/operator surface baseline
+  already proven on Hermes
+- Primary unlock: "Dual-runtime parity becomes real product evidence instead of
+  a future aspiration"
 - Key milestones:
-  - M0: define the open-ended UX contract from `43`, `44`, and `45`
-  - M1: identify the best runtime-native and official ecosystem capabilities
-    Hermes/OpenClaw already provide for that surface
-  - M2: implement the first broad operator-surface slice with minimal custom
-    logic and no narrow workflow gating
-  - M3: dogfood arbitrary merchant prompts and prove the surface feels less
-    tool-shaped
-  - M4: document the first places where the product still feels constrained and
-    whether the fix is capability, memory, or authority related
-- Trust boundary: broad read/investigate freedom by default; no new authority
-  unless the owner explicitly resequences
-- Depends on: `D020`, `D021`, `D022`, `D023`, `D024`, plus `41`, `42`, `43`,
-  `44`, and `45`
-- Review: `R042` (approval), recorded in `.handoff/REVIEWS.md`
+  - M0: adopt the `WP-039` eval set as the OpenClaw parity bar
+  - M1: audit OpenClaw runtime-native and official ecosystem capabilities
+  - M2: implement the narrowest OpenClaw catch-up slice
+  - M3: dogfood OpenClaw on broad merchant/admin prompts
+  - M4: record the real parity-gap map and next-step decision
+- Trust boundary: no new broad unsafe authority by default
+- Depends on: `WP-039` Hermes-first proof outputs and `D020` through `D028`
 
-### WP-040 — Merchant-Specific Memory And Emergent Routines
+### WP-041 — Merchant-Specific Memory And Emergent Routines
 
-**Status: outline (not drafted, queued behind WP-039)**
+**Status: outline (not drafted, queued behind WP-040)**
 
 - Focus: turn repeated merchant behavior into personalization, reusable
   routines, and durable operator memory
@@ -651,11 +659,11 @@ the product-defining shape. The next active packet is `WP-039`, which treats
   - M4: document what state, inspectability, and editability routines require
 - Trust boundary: no new broad action authority; routines may prepare work and
   propose execution shapes, but durable action remains approval-gated
-- Depends on: WP-039 live operator-surface proof
+- Depends on: `WP-040` parity catch-up or explicit owner resequencing
 
-### WP-041 — First Authority-Gated Operator Actions
+### WP-042 — First Authority-Gated Operator Actions
 
-**Status: outline (not drafted, queued behind WP-040)**
+**Status: outline (not drafted, queued behind WP-041)**
 
 - Focus: add the first merchant-visible bounded actions under thin approval and
   recovery primitives
@@ -671,24 +679,23 @@ the product-defining shape. The next active packet is `WP-039`, which treats
     into broader layers
 - Trust boundary: selective authority hardening only where the chosen actions
   create real side effects
-- Depends on: WP-040 live routine proof or explicit owner resequencing
+- Depends on: `WP-041` live routine proof or explicit owner resequencing
 
-### WP-042 — Dual-Runtime Merchant Workflow Parity
+### WP-043 — Broader Dual-Runtime Merchant Workflow Parity
 
-**Status: outline (not drafted, queued behind WP-041)**
+**Status: outline (not drafted, queued behind WP-042)**
 
-- Focus: prove the same merchant operator slice cleanly on both Hermes and
-  OpenClaw, using runtime-native capability first and thin custom layers only
-  where truly required
-- Primary unlock: "The product is bigger than one runtime, and parity is being
-  proven against real merchant value"
+- Focus: prove a broader merchant workflow slice cleanly on both Hermes and
+  OpenClaw after both runtimes have current operator-surface credibility
+- Primary unlock: "Dual-runtime parity is durable and measured beyond one
+  catch-up slice"
 - Key milestones:
-  - M0: choose one merchant operator slice worth proving on both runtimes
+  - M0: choose one broader merchant workflow worth proving on both runtimes
   - M1: classify what is runtime-native, official ecosystem, and custom
-  - M2: close the first real parity gap
+  - M2: close the next material parity gap
   - M3: record the capability matrix and parity lessons durably
   - M4: decide whether the next expansion is a new merchant slice or broader
     multi-system coverage
 - Trust boundary: unchanged in principle; parity itself should not expand
   authority
-- Depends on: WP-039 through WP-041 completion or explicit owner resequencing
+- Depends on: `WP-040` through `WP-042` completion or explicit owner resequencing

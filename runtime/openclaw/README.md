@@ -1,15 +1,16 @@
 # OpenClaw Runtime
 
-This path is the frozen OpenClaw reference and rollback adapter surface.
+This path is the OpenClaw runtime adapter surface.
 
 Scope:
 
-- preserve the working OpenClaw baseline
-- hold rollback-only runtime wiring
-- accept only critical fixes needed to preserve rollback viability
+- preserve and improve the OpenClaw-side merchant/operator product surface
+- support dual-runtime parity work against the shared broker/domain/workflow layers
+- keep rollback viability intact while OpenClaw catch-up and parity work proceeds
+- isolate OpenClaw-specific runtime shaping, config, and adapter behavior from runtime-neutral core logic
 
 Non-scope:
 
-- new composite-runtime feature work
-- new product-surface experiments
 - duplicated business logic copied from Hermes or shared services
+- OpenClaw-specific forks of runtime-neutral product logic
+- using OpenClaw as a reason to widen authority boundaries outside the shared trust model
