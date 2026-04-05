@@ -129,6 +129,9 @@ def main() -> None:
 
     telegram = os.environ.get("DELIVERY_TO")
     if delivery_channel == "telegram" and telegram:
+        if "telegram" not in config["plugins"]["allow"]:
+            config["plugins"]["allow"].append("telegram")
+        telegram_token_file = optional_env("TELEGRAM_TOKEN_FILE")
         config["channels"] = {
             "telegram": {
                 "enabled": True,
@@ -138,6 +141,8 @@ def main() -> None:
                 "streaming": "off",
             }
         }
+        if telegram_token_file:
+            config["channels"]["telegram"]["tokenFile"] = telegram_token_file
 
     refresh_every_hours = optional_env("REFRESH_EVERY_HOURS")
     if refresh_every_hours:

@@ -121,6 +121,35 @@ Statuses:
   - The current workaround should remain documented so future sessions do not
     waste time re-discovering the same seam.
 
+### Q004 — OpenClaw full-process restart exits the single-process tenant container on live config mutation
+
+- Area: deploy / ops reliability
+- Status: open
+- Discovered in: `WP-040` (`M2` / `M3`) on `2026-04-05`
+- Summary:
+  - Mutating live OpenClaw config through CLI flows that trigger a full process
+    restart can leave the tenant container exited even though the spawned
+    restart child may be healthy in a normal host install.
+  - In the hardened-host single-process container shape, this showed up as
+    `proof-owner` exiting after config changes until the container was manually
+    restarted or recreated through `ops/tenant-update.sh`.
+- Why deferred:
+  - The repo now has a working operational path: render config on disk and
+    recreate the container through the tenant scripts instead of relying on
+    in-container self-restart.
+  - The active packet priority remains operator-surface catch-up and live
+    dogfood, not container lifecycle hardening.
+- Trigger to promote into an active packet:
+  - operator workflows start depending on safe live config mutation
+  - or repeated tenant-management work makes the current recreate-only path too
+    brittle
+- Notes:
+  - Treat live `openclaw channels add` / similar config-mutating CLI commands as
+    investigative tools only in the current hosted shape.
+  - The likely future fix is either a supervised entrypoint/restart model or a
+    stricter “render then recreate” control path that never expects in-container
+    self-restart to preserve container liveness.
+
 ## Review Habit
 
 When planning new packets, check this file and ask:

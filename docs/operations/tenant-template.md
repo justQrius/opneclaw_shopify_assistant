@@ -321,6 +321,8 @@ Validation basis: `research/09` Section 9.
 - stopping/removing the test tenant did not affect the owner tenant
 - current tenant baseline config explicitly sets:
   - `plugins.allow = ["shopify-assistant"]`
+  - add `telegram` to `plugins.allow` whenever the tenant is configured to use
+    the bundled Telegram channel on current OpenClaw releases
   - `tools.allow = ["group:plugins", "web_search", "web_fetch", "browser"]`
   - `tools.deny` blocks runtime/fs/exec/edit authority by default
   - `browser.enabled = true`

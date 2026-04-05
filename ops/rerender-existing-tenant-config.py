@@ -67,6 +67,11 @@ def main() -> None:
     render_env["TIMEZONE_VALUE"] = plugin_config["timezone"]
     render_env["DELIVERY_CHANNEL"] = delivery.get("channel", "")
     render_env["DELIVERY_TO"] = delivery.get("to", "")
+    render_env["TELEGRAM_TOKEN_FILE"] = (
+        "/srv/tenant/.openclaw/telegram-bot-token.txt"
+        if delivery.get("channel") == "telegram" and raw_env.get("TELEGRAM_BOT_TOKEN", "").strip()
+        else ""
+    )
     render_env["WEBHOOK_PUBLIC_URL"] = plugin_config.get("webhookPublicUrl", "")
     render_env["WEBHOOK_ENABLED"] = "1" if webhook_config.get("enabled") else "0"
 

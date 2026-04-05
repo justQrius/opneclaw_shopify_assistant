@@ -51,6 +51,7 @@ if [[ -n "$store_domain" ]]; then
   python3 "$SCRIPT_DIR/seed-tenant-workspace.py" --tenant-home "$(tenant_home "$tenant")" --store-domain "$store_domain"
 fi
 python3 "$SCRIPT_DIR/sync-tenant-auth-profiles.py" --tenant-home "$(tenant_home "$tenant")" --env-file "$env_file"
+python3 "$SCRIPT_DIR/sync-tenant-channel-secrets.py" --tenant-home "$(tenant_home "$tenant")" --env-file "$env_file"
 chown -R 1000:1000 "$(tenant_home "$tenant")"
 
 build_shared_image

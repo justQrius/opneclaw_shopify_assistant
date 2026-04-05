@@ -155,9 +155,11 @@ WEBHOOK_ENABLED="$([[ -n "$webhook_secret" ]] && printf '1' || printf '0')" \
 OLLAMA_API_KEY_ENABLED="$([[ -n "$ollama_api_key" ]] && printf '1' || printf '0')" \
 OLLAMA_MODEL_ID="$ollama_model_id" \
 OLLAMA_BASE_URL="$ollama_base_url" \
+TELEGRAM_TOKEN_FILE="$([[ -n "$telegram_bot_token" ]] && printf '/srv/tenant/.openclaw/telegram-bot-token.txt' || printf '')" \
 python3 "$SCRIPT_DIR/render-tenant-config.py" | write_text_lf "$config_file"
 python3 "$SCRIPT_DIR/seed-tenant-workspace.py" --tenant-home "$tenant_home_path" --store-domain "$store_domain"
 python3 "$SCRIPT_DIR/sync-tenant-auth-profiles.py" --tenant-home "$tenant_home_path" --env-file "$env_file"
+python3 "$SCRIPT_DIR/sync-tenant-channel-secrets.py" --tenant-home "$tenant_home_path" --env-file "$env_file"
 
 chown -R 1000:1000 "$tenant_home_path"
 ensure_shared_image

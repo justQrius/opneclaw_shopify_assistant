@@ -368,6 +368,15 @@ bash ops/tenant-smoke.sh --tenant cleveruseful-beta
 curl -i https://143.110.219.117.sslip.io/webhooks/shopify
 ```
 
+If `proof-owner` is configured for Telegram delivery on current OpenClaw
+releases, make sure the rendered tenant config allows the bundled `telegram`
+plugin in addition to `shopify-assistant`; channel config alone is not enough to
+load the poller.
+
+If the owner bot token is shared with another active runtime, only one runtime
+should be polling it at a time. Stop the competing poller before judging the
+hardened-host tenant unhealthy from `409 getUpdates conflict` errors.
+
 ### After adding or removing a tenant
 
 - if the tenant owns public webhook ingress, update the repo-managed
