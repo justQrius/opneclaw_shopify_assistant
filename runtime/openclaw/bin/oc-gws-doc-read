@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+function fail(message) {
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+}
+
+function parseArgs(argv) {
+  const state = { id: "", chars: 3000 };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--id") {
+      state.id = argv[i + 1] ?? "";
+      i += 1;
+      continue;
+    }
+    if (arg === "--chars") {
+      state.chars = Number.parseInt(argv[i + 1] ?? "3000", 10);
+      i += 1;
+      continue;
+    }
+    if (arg === "-h" || arg === "--help") {
+      process.stdout.write("Usage: oc-gws-doc-read --id <file-id> [--chars <n>]\n");
+      process.exit(0);
+    }
+    fail(`ERROR: unknown argument: ${arg}`);
+  }
+  if (!state.id) {
+    fail("ERROR: --id is required");
+  }
+  if (!Number.isFinite(state.chars) || state.chars < 500) {
+    fail("ERROR: --chars must be at least 500");
+  }
+  return state;
+}
+
+function runJson(args) {
+  const proc = spawnSync("gws", args, { encoding: "utf8" });
+  if (proc.status !== 0) {
+    process.stderr.write(proc.stderr || proc.stdout || "gws command failed\n");
+    process.exit(proc.status ?? 1);
+  }
+  try {
+    return JSON.parse(proc.stdout || "{}");
+  } catch {
+    fail("ERROR: could not parse gws JSON output");
+  }
+}
+
+const args = parseArgs(process.argv.slice(2));
+const metadata = runJson([
+  "drive",
+  "files",
+  "get",
+  "--format",
+  "json",
+  "--params",
+  JSON.stringify({
+    fileId: args.id,
+    fields: "id,name,mimeType,modifiedTime,webViewLink",
+  }),
+]);
+
+if (metadata.mimeType !== "application/vnd.google-apps.document") {
+  fail("ERROR: oc-gws-doc-read only supports Google Docs in this slice");
+}
+
+const tempDir = mkdtempSync(join(tmpdir(), "oc-gws-doc-read-"));
+const outputPath = join(tempDir, "document.txt");
+let preview = "";
+try {
+  const exportProc = spawnSync(
+    "gws",
+    [
+      "drive",
+      "files",
+      "export",
+      "--output",
+      "document.txt",
+      "--params",
+      JSON.stringify({
+        fileId: args.id,
+        mimeType: "text/plain",
+      }),
+    ],
+    { encoding: "utf8", cwd: tempDir },
+  );
+  if (exportProc.status !== 0) {
+    process.stderr.write(exportProc.stderr || exportProc.stdout || "gws doc export failed\n");
+    process.exit(exportProc.status ?? 1);
+  }
+
+  preview = readFileSync(outputPath, "utf8").trim();
+  if (preview.length > args.chars) {
+    preview = `${preview.slice(0, args.chars)}\n...[truncated]`;
+  }
+} finally {
+  rmSync(tempDir, { recursive: true, force: true });
+}
+
+process.stdout.write(
+  `${JSON.stringify({
+    id: metadata.id,
+    name: metadata.name,
+    mimeType: metadata.mimeType,
+    modifiedTime: metadata.modifiedTime,
+    webViewLink: metadata.webViewLink,
+    previewText: preview,
+  })}\n`,
+);

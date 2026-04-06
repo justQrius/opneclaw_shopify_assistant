@@ -4,16 +4,16 @@ import { promisify } from "node:util";
 
 import { toSafeErrorMessage } from "./utils.js";
 
-type ToolContext = {
+export type ToolContext = {
   pluginConfig?: unknown;
 };
 
-type ExecResult = {
+export type ExecResult = {
   stdout: string;
   stderr: string;
 };
 
-type ExecRunner = (
+export type ExecRunner = (
   file: string,
   args: string[],
   options: {
@@ -24,7 +24,7 @@ type ExecRunner = (
   }
 ) => Promise<ExecResult>;
 
-type WorkspaceToolSuccessDetails = {
+export type WorkspaceToolSuccessDetails = {
   ok: true;
   operation: string;
   wrapperPath: string;
@@ -32,7 +32,7 @@ type WorkspaceToolSuccessDetails = {
   data: unknown;
 };
 
-type WorkspaceToolFailureDetails = {
+export type WorkspaceToolFailureDetails = {
   ok: false;
   operation: string;
   wrapperPath?: string;
@@ -41,7 +41,7 @@ type WorkspaceToolFailureDetails = {
 };
 
 const execFile = promisify(execFileCb);
-const DEFAULT_GWS_BIN_DIR = "/opt/openclaw_assistant_business/runtime/openclaw/bin";
+export const DEFAULT_GWS_BIN_DIR = "/opt/openclaw_assistant_business/runtime/openclaw/bin";
 const COMMAND_TIMEOUT_MS = 30_000;
 const COMMAND_MAX_BUFFER = 10 * 1024 * 1024;
 const CONTENT_JSON_PREVIEW_LIMIT = 12_000;
@@ -59,7 +59,7 @@ function defaultRunner(
   return execFile(file, args, options);
 }
 
-function resolveWorkspaceWrapperPath(commandName: string, env: NodeJS.ProcessEnv): string {
+export function resolveWorkspaceWrapperPath(commandName: string, env: NodeJS.ProcessEnv): string {
   const root =
     typeof env.OPENCLAW_GWS_BIN_DIR === "string" && env.OPENCLAW_GWS_BIN_DIR.trim()
       ? env.OPENCLAW_GWS_BIN_DIR.trim()
@@ -67,7 +67,7 @@ function resolveWorkspaceWrapperPath(commandName: string, env: NodeJS.ProcessEnv
   return path.join(root, commandName);
 }
 
-function validateWorkspaceAvailability(env: NodeJS.ProcessEnv): string | null {
+export function validateWorkspaceAvailability(env: NodeJS.ProcessEnv): string | null {
   const credentialsFile = env.GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE?.trim();
   if (!credentialsFile) {
     return "Google Workspace is not configured for this tenant yet.";
@@ -75,7 +75,7 @@ function validateWorkspaceAvailability(env: NodeJS.ProcessEnv): string | null {
   return null;
 }
 
-function parseWorkspaceJson(stdout: string): unknown {
+export function parseWorkspaceJson(stdout: string): unknown {
   const trimmed = stdout.trim();
   if (!trimmed) return {};
   try {
@@ -85,7 +85,7 @@ function parseWorkspaceJson(stdout: string): unknown {
   }
 }
 
-function renderWorkspaceData(title: string, data: unknown): string {
+export function renderWorkspaceData(title: string, data: unknown): string {
   const body =
     typeof data === "string"
       ? data
@@ -97,7 +97,7 @@ function renderWorkspaceData(title: string, data: unknown): string {
   return `${title}\n\n${preview}`;
 }
 
-async function runWorkspaceTool(params: {
+export async function runWorkspaceTool(params: {
   operation: string;
   title: string;
   commandName: string;

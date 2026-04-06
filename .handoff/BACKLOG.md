@@ -680,7 +680,7 @@ the product-defining shape. The next active packet is `WP-039`, which treats
 
 ### WP-043 — Documents, Spreadsheets, And Review-Packet Prep Capability Expansion
 
-**Status: outline (not drafted, queued behind WP-042)**
+**Status: completed and archived (`.handoff/archive/WP-043-done.md`) on 2026-04-06T06:05:00Z.**
 
 - Focus: broaden the operator across shared documents, spreadsheets, and
   review-packet preparation after Gmail/Calendar and finance-prep proved the
@@ -700,10 +700,15 @@ the product-defining shape. The next active packet is `WP-039`, which treats
 - Trust boundary: broaden read/investigate/prepare breadth first; no broad file
   mutation or unsafe authority by default
 - Depends on: `WP-042` live evidence or explicit owner resequencing
+- Current outcome:
+  - OpenClaw now has a real first-class review-packet lane backed by Google
+    Workspace artifact search, document reads, sheet reads, and packet prep
+  - the remaining thinness is relevance/quality across generic workspace
+    content, not missing document/spreadsheet substrate
 
 ### WP-044 — Merchant-Specific Memory And Emergent Routines
 
-**Status: outline (not drafted, queued behind WP-043)**
+**Status: draft in CURRENT.md on 2026-04-06T06:05:00Z.**
 
 - Focus: turn repeated merchant behavior into personalization, reusable
   routines, and durable operator memory

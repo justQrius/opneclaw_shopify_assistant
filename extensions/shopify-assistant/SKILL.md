@@ -474,6 +474,14 @@ You can also call these tools directly:
   Shopify order-financial signals, refund activity, and recent sales snapshots
 - `operator.financeFollowups` - Identify finance-related follow-ups from recent
   payment-status exceptions and refund activity
+- `operator.reviewArtifactSearch` - Search Google Workspace for likely review
+  artifacts related to bookkeeping, supplier prep, or weekly review work
+- `operator.reviewDocumentRead` - Read a specific Google Doc so review-packet
+  prep can stay grounded in the actual notes/checklist
+- `operator.reviewSheetRead` - Read a specific Google Sheet range for payout,
+  bookkeeping, or supplier spreadsheet context
+- `operator.reviewPacketPrep` - Assemble a read-only review packet by combining
+  Google Workspace artifacts with the finance-prep lane
 
 ## Privacy Statement
 

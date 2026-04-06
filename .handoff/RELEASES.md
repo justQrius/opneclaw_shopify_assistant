@@ -15,6 +15,50 @@ Use this file to record meaningful deployable changes.
 
 ## Entries
 
+### REL-014 - WP-043 review-packet prep lane (2026-04-06T04:18:00Z)
+
+- Version or identifier: `WP-043`
+- Scope:
+  - added first-class review-prep tools to the active plugin surface:
+    `operator.reviewArtifactSearch`, `operator.reviewDocumentRead`,
+    `operator.reviewSheetRead`, and `operator.reviewPacketPrep`
+  - extended the proven OpenClaw Google Workspace lane with thin read-only
+    Drive / Docs / Sheets wrappers instead of adopting a broader MCP or gateway
+    substrate
+  - shaped the first review-packet slice around bookkeeper-review prep by
+    composing Google Workspace artifact search with the existing finance-prep
+    lane
+  - kept the slice inside the read/investigate/prepare boundary and preserved
+    explicit unknowns for PDFs, non-Google files, payouts, fees, disputes, and
+    external ledger state
+- Risk:
+  - moderate, because the owner-facing OpenClaw surface widened again and now
+    depends on Google Drive / Docs / Sheets API access in addition to the
+    existing Gmail / Calendar auth path
+  - bounded by the continued lack of mutation authority and by the fact that
+    the new lane is still preparation-only rather than a file-management UI
+- Deploy notes:
+  - `proof-owner` was redeployed with the widened Google Workspace scopes and
+    refreshed tenant-local GWS token cache
+  - direct live proof succeeded for:
+    - `operator.reviewArtifactSearch`
+    - `operator.reviewDocumentRead`
+    - `operator.reviewPacketPrep`
+  - the current owner Google Drive content is real but generic, so the live
+    review packet is grounded yet not merchant-specific until more relevant
+    docs/sheets exist in the connected workspace
+- Rollback notes:
+  - remove the review-prep tool registrations and wrappers, then redeploy the
+    tenant to return to the prior Gmail/Calendar + finance-prep surface
+  - no new mutation scopes or external gateways were introduced, so rollback is
+    tool-surface-only
+- Follow-up:
+  - `M3` live dogfood confirmed the lane is discoverable from broad owner
+    prompts and materially improves review-packet preparation
+  - the remaining gap is relevance and answer quality across generic workspace
+    content, which points toward merchant-specific memory/routines rather than
+    another docs/sheets substrate packet
+
 ### REL-013 - WP-042 first finance-prep lane (2026-04-06T02:38:29Z)
 
 - Version or identifier: `WP-042`

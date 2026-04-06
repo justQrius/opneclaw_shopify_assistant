@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+
+import { spawnSync } from "node:child_process";
+
+const FOCUS_TERMS = {
+  bookkeeping: ["bookkeeping", "payout", "finance", "refund", "reconciliation"],
+  supplier: ["supplier", "vendor", "invoice", "purchase", "costing"],
+  review: ["review", "weekly", "summary", "kpi", "planning"],
+};
+
+const MIME_FILTERS = [
+  "application/vnd.google-apps.document",
+  "application/vnd.google-apps.spreadsheet",
+  "application/pdf",
+];
+
+function fail(message) {
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+}
+
+function escapeTerm(value) {
+  return String(value).replace(/'/g, "\\'");
+}
+
+function classifyKind(mimeType) {
+  if (mimeType === "application/vnd.google-apps.document") return "document";
+  if (mimeType === "application/vnd.google-apps.spreadsheet") return "spreadsheet";
+  if (mimeType === "application/pdf") return "pdf";
+  return "file";
+}
+
+function parseArgs(argv) {
+  const state = { max: 8, query: "", focus: "" };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--query") {
+      state.query = argv[i + 1] ?? "";
+      i += 1;
+      continue;
+    }
+    if (arg === "--focus") {
+      state.focus = argv[i + 1] ?? "";
+      i += 1;
+      continue;
+    }
+    if (arg === "--max") {
+      state.max = Number.parseInt(argv[i + 1] ?? "8", 10);
+      i += 1;
+      continue;
+    }
+    if (arg === "-h" || arg === "--help") {
+      process.stdout.write(
+        "Usage: oc-gws-drive-search [--query <text>] [--focus bookkeeping|supplier|review] [--max <n>]\n",
+      );
+      process.exit(0);
+    }
+    fail(`ERROR: unknown argument: ${arg}`);
+  }
+  if (!state.query && !state.focus) {
+    fail("ERROR: provide --query or --focus");
+  }
+  if (!Number.isFinite(state.max) || state.max < 1) {
+    fail("ERROR: --max must be a positive integer");
+  }
+  return state;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const terms = args.query ? [args.query.trim()] : FOCUS_TERMS[args.focus] ?? [];
+const mimeFilter = MIME_FILTERS.map((mime) => `mimeType='${mime}'`).join(" or ");
+const searchFilter = terms
+  .map((term) => {
+    const escaped = escapeTerm(term);
+    return `name contains '${escaped}' or fullText contains '${escaped}'`;
+  })
+  .join(" or ");
+const query = `trashed=false and (${mimeFilter}) and (${searchFilter})`;
+const params = {
+  pageSize: Math.min(Math.max(args.max, 1), 12),
+  orderBy: "modifiedTime desc",
+  q: query,
+  fields: "files(id,name,mimeType,modifiedTime,webViewLink)",
+};
+
+const proc = spawnSync(
+  "gws",
+  ["drive", "files", "list", "--format", "json", "--params", JSON.stringify(params)],
+  { encoding: "utf8" },
+);
+if (proc.status !== 0) {
+  process.stderr.write(proc.stderr || proc.stdout || "gws drive search failed\n");
+  process.exit(proc.status ?? 1);
+}
+
+let payload = {};
+try {
+  payload = JSON.parse(proc.stdout || "{}");
+} catch {
+  fail("ERROR: could not parse gws drive search output");
+}
+
+const files = Array.isArray(payload.files) ? payload.files : [];
+const items = files
+  .filter((entry) => entry && typeof entry === "object")
+  .map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    mimeType: entry.mimeType,
+    kind: classifyKind(entry.mimeType),
+    modifiedTime: entry.modifiedTime,
+    webViewLink: entry.webViewLink,
+  }));
+
+process.stdout.write(
+  `${JSON.stringify({ focus: args.focus || null, query: args.query || null, items })}\n`,
+);

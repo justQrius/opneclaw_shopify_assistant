@@ -176,6 +176,30 @@ Statuses:
     bookkeeper-review prompt needs richer document/spreadsheet context, which
     belongs in a capability-expansion packet rather than a pure quality pass.
 
+### Q006 — Review-packet prep answers can stay too generic or verbose after the correct lane is found
+
+- Area: routing / answer-shaping quality
+- Status: open
+- Discovered in: `WP-043` (`M3`) on `2026-04-06`
+- Summary:
+  - The live OpenClaw owner surface now reaches the right review-packet lane
+    for broad prompts about bookkeeper and supplier preparation.
+  - After reaching the right lane, some answers are still more verbose,
+    repetitive, or generic than they should be, especially when the connected
+    workspace content is real but not strongly merchant-specific.
+- Why deferred:
+  - `WP-043` succeeded on the main product question: the operator now has a
+    real document/spreadsheet-backed preparation lane.
+  - The next mainline leverage is merchant-specific relevance and routines, not
+    another round of local formatting or latency tuning inside this packet.
+- Trigger to promote into an active packet:
+  - the same generic/verbose pattern materially harms multiple capability
+    families after the product surface is broader
+  - or a later routines/relevance packet makes this cheap to address together
+- Notes:
+  - Treat this as a quality/relevance issue, not a missing-substrate issue.
+  - `WP-043` already proved the docs/sheets lane itself is real.
+
 ## Review Habit
 
 When planning new packets, check this file and ask:

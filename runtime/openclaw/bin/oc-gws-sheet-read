@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+
+import { spawnSync } from "node:child_process";
+
+function fail(message) {
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+}
+
+function parseArgs(argv) {
+  const state = { id: "", range: "", rows: 12 };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--id") {
+      state.id = argv[i + 1] ?? "";
+      i += 1;
+      continue;
+    }
+    if (arg === "--range") {
+      state.range = argv[i + 1] ?? "";
+      i += 1;
+      continue;
+    }
+    if (arg === "--rows") {
+      state.rows = Number.parseInt(argv[i + 1] ?? "12", 10);
+      i += 1;
+      continue;
+    }
+    if (arg === "-h" || arg === "--help") {
+      process.stdout.write("Usage: oc-gws-sheet-read --id <file-id> [--range <a1>] [--rows <n>]\n");
+      process.exit(0);
+    }
+    fail(`ERROR: unknown argument: ${arg}`);
+  }
+  if (!state.id) {
+    fail("ERROR: --id is required");
+  }
+  if (!Number.isFinite(state.rows) || state.rows < 1 || state.rows > 25) {
+    fail("ERROR: --rows must be between 1 and 25");
+  }
+  return state;
+}
+
+function runJson(args) {
+  const proc = spawnSync("gws", args, { encoding: "utf8" });
+  if (proc.status !== 0) {
+    process.stderr.write(proc.stderr || proc.stdout || "gws command failed\n");
+    process.exit(proc.status ?? 1);
+  }
+  try {
+    return JSON.parse(proc.stdout || "{}");
+  } catch {
+    fail("ERROR: could not parse gws JSON output");
+  }
+}
+
+const args = parseArgs(process.argv.slice(2));
+const metadata = runJson([
+  "drive",
+  "files",
+  "get",
+  "--format",
+  "json",
+  "--params",
+  JSON.stringify({
+    fileId: args.id,
+    fields: "id,name,mimeType,modifiedTime,webViewLink",
+  }),
+]);
+
+if (metadata.mimeType !== "application/vnd.google-apps.spreadsheet") {
+  fail("ERROR: oc-gws-sheet-read only supports Google Sheets in this slice");
+}
+
+let range = args.range;
+if (!range) {
+  const spreadsheet = runJson([
+    "sheets",
+    "spreadsheets",
+    "get",
+    "--format",
+    "json",
+    "--params",
+    JSON.stringify({ spreadsheetId: args.id }),
+  ]);
+  const firstSheet = Array.isArray(spreadsheet.sheets) ? spreadsheet.sheets[0] : null;
+  const title = firstSheet && firstSheet.properties ? firstSheet.properties.title : "";
+  if (!title || typeof title !== "string") {
+    fail("ERROR: spreadsheet metadata did not expose a sheet title");
+  }
+  range = `${title}!A1:H${args.rows}`;
+}
+
+const readResult = runJson([
+  "sheets",
+  "+read",
+  "--format",
+  "json",
+  "--spreadsheet",
+  args.id,
+  "--range",
+  range,
+]);
+
+const rows = Array.isArray(readResult) ? readResult : Array.isArray(readResult.values) ? readResult.values : [];
+
+process.stdout.write(
+  `${JSON.stringify({
+    id: metadata.id,
+    name: metadata.name,
+    mimeType: metadata.mimeType,
+    modifiedTime: metadata.modifiedTime,
+    webViewLink: metadata.webViewLink,
+    range,
+    rows,
+  })}\n`,
+);

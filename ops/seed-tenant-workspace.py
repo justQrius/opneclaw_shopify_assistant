@@ -97,6 +97,10 @@ This tenant is provisioned for the Shopify store `{store_domain}`.
   - bookkeeping and payout-review prep
   - finance-related follow-up identification
   - bookkeeper-review context assembly
+- If the review-packet lane is provisioned, use it for:
+  - bookkeeper-review packet prep
+  - supplier-review packet prep
+  - document and spreadsheet context assembly before a real review conversation
 - Prefer the repo-managed Google Workspace wrappers over browser when both are
   available for the same Gmail or Calendar task.
 - Keep this lane read-only unless the owner explicitly asks for a broader

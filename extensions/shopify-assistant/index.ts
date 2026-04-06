@@ -6,6 +6,12 @@ import {
   meetingPrepTool,
 } from "./src/admin-tools.js";
 import { financeFollowupsTool, financePrepTool } from "./src/finance-tools.js";
+import {
+  reviewArtifactSearchTool,
+  reviewDocumentReadTool,
+  reviewPacketPrepTool,
+  reviewSheetReadTool,
+} from "./src/review-tools.js";
 import { evaluateAlertsTool } from "./src/alerts.js";
 import { dailyBriefTool } from "./src/brief.js";
 import { installCronTool, type InstallCronArgs } from "./src/cron.js";
@@ -1291,6 +1297,56 @@ const plugin = {
       parameters: financeFollowupsTool.parameters,
       async execute(_toolCallId: string, args: unknown) {
         return financeFollowupsTool.execute(args as Parameters<typeof financeFollowupsTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: reviewArtifactSearchTool.name,
+      label: reviewArtifactSearchTool.label,
+      description: reviewArtifactSearchTool.description,
+      parameters: reviewArtifactSearchTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return reviewArtifactSearchTool.execute(
+          args as Parameters<typeof reviewArtifactSearchTool.execute>[0],
+          {
+            pluginConfig: api.pluginConfig,
+          },
+        );
+      },
+    });
+    api.registerTool({
+      name: reviewDocumentReadTool.name,
+      label: reviewDocumentReadTool.label,
+      description: reviewDocumentReadTool.description,
+      parameters: reviewDocumentReadTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return reviewDocumentReadTool.execute(
+          args as Parameters<typeof reviewDocumentReadTool.execute>[0],
+          {
+            pluginConfig: api.pluginConfig,
+          },
+        );
+      },
+    });
+    api.registerTool({
+      name: reviewSheetReadTool.name,
+      label: reviewSheetReadTool.label,
+      description: reviewSheetReadTool.description,
+      parameters: reviewSheetReadTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return reviewSheetReadTool.execute(args as Parameters<typeof reviewSheetReadTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: reviewPacketPrepTool.name,
+      label: reviewPacketPrepTool.label,
+      description: reviewPacketPrepTool.description,
+      parameters: reviewPacketPrepTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return reviewPacketPrepTool.execute(args as Parameters<typeof reviewPacketPrepTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
       },

@@ -1625,3 +1625,47 @@ Use this file to record durable review outcomes for active and completed work.
 - Required follow-up:
   - draft the next packet when the owner is ready to move into broader
     documents/spreadsheets/review-packet capability expansion
+
+### R050 - WP-043 documents/spreadsheets/review-packet capability review (2026-04-06T04:45:00Z)
+
+- Packet: `WP-043`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - the packet follows the intended doctrine shape: extend the already-proven
+    OpenClaw Google Workspace lane with thin read-only Drive / Docs / Sheets
+    wrappers instead of widening into MCP servers, gateways, or broad custom
+    document infrastructure
+  - `operator.reviewArtifactSearch`, `operator.reviewDocumentRead`,
+    `operator.reviewSheetRead`, and `operator.reviewPacketPrep` are first-class
+    plugin tools on the OpenClaw owner surface and keep the packet inside the
+    read/investigate/prepare boundary
+  - live `M3` evidence shows broad review-prep prompts now reach the right lane
+    and materially improve bookkeeper-review, payout-review, and supplier-review
+    preparation compared with the pre-`WP-043` surface
+  - the remaining thinness is correctly classified as a non-blocking quality
+    and relevance issue: answers can still be verbose or generic when the
+    connected workspace content is real but not strongly merchant-specific
+  - the targeted plugin test suite was rerun after the packet write-up and
+    passes: `65 passed` across `index.test.ts`, `admin-tools.test.ts`,
+    `finance-tools.test.ts`, and `review-tools.test.ts`
+- Required follow-up:
+  - owner close-out approval to move `WP-043` to `done` and archive
+
+### R051 - WP-043 close-out acceptance (2026-04-06T06:05:00Z)
+
+- Packet: `WP-043`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the `R050` review outcome and approved packet close-out
+  - OpenClaw now has a real first-class review-packet preparation lane backed
+    by Google Workspace artifact search, document reads, sheet reads, and
+    packet prep on the live owner surface
+  - the next mainline product gap is merchant-specific relevance and emergent
+    routines across the broader operator surface, not another documents/sheets
+    substrate packet
+- Required follow-up:
+  - draft `WP-044` around merchant-specific memory and emergent routines
