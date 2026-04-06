@@ -15,6 +15,45 @@ Use this file to record meaningful deployable changes.
 
 ## Entries
 
+### REL-013 - WP-042 first finance-prep lane (2026-04-06T02:38:29Z)
+
+- Version or identifier: `WP-042`
+- Scope:
+  - added first-class finance-prep tools to the active plugin surface:
+    `operator.financePrep` and `operator.financeFollowups`
+  - shaped the first bookkeeping/payout-review lane around official Shopify
+    order-financial data instead of introducing a new external accounting
+    integration first
+  - kept the slice inside the read/investigate/prepare boundary and made the
+    current unknowns explicit: payouts, processor fees, disputes, and external
+    accounting-ledger state remain out of the current surface
+  - updated seeded tenant workspace guidance so future tenants prefer the
+    finance-prep lane when it is available
+- Risk:
+  - low to moderate, because the owner-facing OpenClaw tool surface widened
+    again, but only with read-only finance-prep capability
+  - bounded by the continued lack of any write authority and by the explicit
+    unknown/limitation framing in the report output
+- Deploy notes:
+  - `proof-owner` was redeployed with `ops/provision.ps1 -Action update -Tenant proof-owner`
+  - direct gateway tool proof succeeded for:
+    - `operator.financePrep`
+    - `operator.financeFollowups`
+  - first live output on the owner tenant showed an honest but thin finance
+    packet because no payment-status exceptions or refund activity surfaced in
+    the sampled orders and the tenant lacked recent KPI snapshot data
+- Rollback notes:
+  - remove the finance tool registrations from the plugin and redeploy the
+    tenant to return to the prior Gmail/Calendar-only admin surface
+  - no credentials or new external finance systems were introduced, so rollback
+    is tool-surface-only
+- Follow-up:
+  - run `WP-042 M3` dogfood on broad finance prompts to verify that the owner
+    surface actually chooses the new finance lane
+  - if the slice still feels too thin after prompt-level proof, decide whether
+    the next escalation is Shopify Payments payout/dispute visibility or a
+    later external finance integration
+
 ### REL-012 - WP-041 OpenClaw Google Workspace admin lane (2026-04-05T23:03:22Z)
 
 - Version or identifier: `WP-041`

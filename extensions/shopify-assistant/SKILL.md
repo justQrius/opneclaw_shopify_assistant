@@ -470,6 +470,10 @@ You can also call these tools directly:
   review and meeting prep
 - `operator.meetingPrep` - Read-only meeting/supplier-call prep through the
   Google Workspace lane
+- `operator.financePrep` - Prepare bookkeeping and payout-review context from
+  Shopify order-financial signals, refund activity, and recent sales snapshots
+- `operator.financeFollowups` - Identify finance-related follow-ups from recent
+  payment-status exceptions and refund activity
 
 ## Privacy Statement
 

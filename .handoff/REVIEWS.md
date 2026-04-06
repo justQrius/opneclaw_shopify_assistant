@@ -1565,3 +1565,63 @@ Use this file to record durable review outcomes for active and completed work.
     breadth rather than Gmail/Calendar discoverability
 - Required follow-up:
   - owner close-out approval to move `WP-041` to `done` and archive
+
+### R047 - WP-041 close-out acceptance (2026-04-06T01:43:29Z)
+
+- Packet: `WP-041`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the `R046` review outcome and approved packet close-out
+  - OpenClaw now has a real first-class admin lane for inbox triage, grounded
+    email reads, calendar agenda review, and meeting prep on the live owner
+    surface
+  - the next mainline gap is broader finance/bookkeeping prep capability, not
+    more Gmail/Calendar substrate work and not a premature jump to routines
+- Required follow-up:
+  - draft `WP-042` around finance/bookkeeping operator capability expansion
+
+### R048 - WP-042 finance/bookkeeping capability expansion review (2026-04-06T03:01:02Z)
+
+- Packet: `WP-042`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - the packet follows the intended doctrine shape: a thin repo-owned finance
+    extension over official Shopify order-financial data, instead of jumping
+    prematurely into external accounting integrations
+  - `operator.financePrep` and `operator.financeFollowups` are first-class
+    plugin tools on the OpenClaw owner surface, stay inside the
+    read/investigate/prepare boundary, and explicitly state current unknowns
+    around payouts, disputes, processor fees, and external ledgers
+  - live `M3` evidence shows the new finance lane is genuinely discoverable
+    from broad natural prompts, not only from direct tool invocation:
+    bookkeeping prep now routes into the finance lane and finance follow-up
+    prompts route cleanly and quickly
+  - the remaining thinness is correctly identified as the next product gap:
+    richer document / spreadsheet / review-packet context for bookkeeper prep,
+    not another narrow finance-specific wrapper
+  - the one non-blocking test-gap concern from review was addressed by expanding
+    `extensions/shopify-assistant/src/finance-tools.test.ts` to cover
+    empty-surface fallback behavior, boundary fallback, and safe error handling
+- Required follow-up:
+  - owner close-out approval to move `WP-042` to `done` and archive
+
+### R049 - WP-042 close-out acceptance (2026-04-06T03:02:42Z)
+
+- Packet: `WP-042`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the `R048` review outcome and approved packet close-out
+  - OpenClaw now has a real first-class finance-prep lane for bookkeeping and
+    payout-review preparation on the live owner surface
+  - the next mainline product gap is broader review-packet context around
+    documents, spreadsheets, payout artifacts, and bookkeeper-facing prep,
+    rather than more local finance-prompt tuning
+- Required follow-up:
+  - draft the next packet when the owner is ready to move into broader
+    documents/spreadsheets/review-packet capability expansion

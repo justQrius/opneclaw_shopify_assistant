@@ -62,6 +62,12 @@ They are sourced from the merchant-life and product-surface research in:
 17. `What follow-ups am I probably forgetting right now?`
 18. `Help me get ready for my bookkeeping and payout review.`
 
+### Finance / Bookkeeping Extensions
+
+19. `What finance-related follow-ups should I handle today?`
+20. `Summarize what matters from payouts, refunds, and unresolved money issues.`
+21. `What would I want in front of me before I talk to my bookkeeper?`
+
 ## Eval Questions
 
 For each prompt, `WP-039` should assess:
@@ -82,6 +88,10 @@ For each prompt, `WP-039` should assess:
   - prompt 14: `Draft the customer replies I should send this morning.`
   - prompt 15: `Prepare my supplier call for today.`
   - prompt 18: `Help me get ready for my bookkeeping and payout review.`
+- For `WP-042`, the default finance/bookkeeping starting subset is:
+  - prompt 18: `Help me get ready for my bookkeeping and payout review.`
+  - prompt 19: `What finance-related follow-ups should I handle today?`
+  - prompt 21: `What would I want in front of me before I talk to my bookkeeper?`
 - Additional prompts may be added during dogfood, but the packet should always
   report results against the 12 baseline prompts and note any admin-surface
   results separately.

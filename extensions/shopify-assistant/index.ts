@@ -5,6 +5,7 @@ import {
   inboxTriageTool,
   meetingPrepTool,
 } from "./src/admin-tools.js";
+import { financeFollowupsTool, financePrepTool } from "./src/finance-tools.js";
 import { evaluateAlertsTool } from "./src/alerts.js";
 import { dailyBriefTool } from "./src/brief.js";
 import { installCronTool, type InstallCronArgs } from "./src/cron.js";
@@ -1268,6 +1269,28 @@ const plugin = {
       parameters: meetingPrepTool.parameters,
       async execute(_toolCallId: string, args: unknown) {
         return meetingPrepTool.execute(args as Parameters<typeof meetingPrepTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: financePrepTool.name,
+      label: financePrepTool.label,
+      description: financePrepTool.description,
+      parameters: financePrepTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return financePrepTool.execute(args as Parameters<typeof financePrepTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: financeFollowupsTool.name,
+      label: financeFollowupsTool.label,
+      description: financeFollowupsTool.description,
+      parameters: financeFollowupsTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return financeFollowupsTool.execute(args as Parameters<typeof financeFollowupsTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
       },

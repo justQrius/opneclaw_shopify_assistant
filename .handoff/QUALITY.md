@@ -146,9 +146,35 @@ Statuses:
 - Notes:
   - Treat live `openclaw channels add` / similar config-mutating CLI commands as
     investigative tools only in the current hosted shape.
-  - The likely future fix is either a supervised entrypoint/restart model or a
-    stricter “render then recreate” control path that never expects in-container
-    self-restart to preserve container liveness.
+- The likely future fix is either a supervised entrypoint/restart model or a
+  stricter “render then recreate” control path that never expects in-container
+  self-restart to preserve container liveness.
+
+### Q005 — Finance-prep prompt still adds redundant Shopify follow-up calls and latency after reaching the right lane
+
+- Area: routing / latency quality
+- Status: open
+- Discovered in: `WP-042` (`M3`) on `2026-04-06`
+- Summary:
+  - The live OpenClaw owner surface now reaches the right finance lane for
+    `Help me get ready for my bookkeeping and payout review.`
+  - After hitting `operator.financePrep` and `operator.financeFollowups`, the
+    agent still appended `shopify.status`, `shopify.syncnow`, and repeated
+    `shopify.query` calls, stretching the turn to about `38.9s`.
+- Why deferred:
+  - The packet succeeded on the main product question: the finance lane is now
+    real and discoverable from broad natural prompts.
+  - The next product bottleneck is broader review-packet context, not local
+    latency/routing optimization.
+- Trigger to promote into an active packet:
+  - the same redundant follow-up pattern materially harms multiple capability
+    families
+  - or the product reaches a broader capability-complete state and is ready
+    for a dedicated routing/latency quality pass
+- Notes:
+  - Keep this separate from the product-gap discovered in `WP-042`: the
+    bookkeeper-review prompt needs richer document/spreadsheet context, which
+    belongs in a capability-expansion packet rather than a pure quality pass.
 
 ## Review Habit
 
