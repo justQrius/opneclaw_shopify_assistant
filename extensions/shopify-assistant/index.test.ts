@@ -15,6 +15,12 @@ const setupWebhookSubscriptionsMock = vi.hoisted(() => vi.fn());
 const installCronExecuteMock = vi.hoisted(() => vi.fn());
 
 vi.mock("./src/alerts.js", () => ({ evaluateAlertsTool: { ...stubTool, name: "shopify.evaluateAlerts" } }));
+vi.mock("./src/admin-tools.js", () => ({
+  inboxTriageTool: { ...stubTool, name: "operator.inboxTriage" },
+  emailReadTool: { ...stubTool, name: "operator.emailRead" },
+  calendarAgendaTool: { ...stubTool, name: "operator.calendarAgenda" },
+  meetingPrepTool: { ...stubTool, name: "operator.meetingPrep" },
+}));
 vi.mock("./src/brief.js", () => ({ dailyBriefTool: { ...stubTool, name: "shopify.dailyBrief" } }));
 vi.mock("./src/cron.js", () => ({
   installCronTool: {
@@ -281,6 +287,21 @@ describe("shopify-assistant plugin", () => {
 
       const policyTool = registeredTools.find((t) => t.name === "shopify.notificationPolicy");
       expect(policyTool).toBeDefined();
+    });
+
+    it("should register operator admin tools", async () => {
+      const plugin = await loadPlugin();
+      const registeredTools: Array<{ name: string }> = [];
+      const mockApi = makeMockApi({
+        registerTool: vi.fn((tool: { name: string }) => registeredTools.push(tool)),
+      });
+
+      plugin.register(mockApi);
+
+      expect(registeredTools.find((t) => t.name === "operator.inboxTriage")).toBeDefined();
+      expect(registeredTools.find((t) => t.name === "operator.emailRead")).toBeDefined();
+      expect(registeredTools.find((t) => t.name === "operator.calendarAgenda")).toBeDefined();
+      expect(registeredTools.find((t) => t.name === "operator.meetingPrep")).toBeDefined();
     });
 
     it("should register and delegate webhook HTTP handler", async () => {

@@ -15,6 +15,46 @@ Use this file to record meaningful deployable changes.
 
 ## Entries
 
+### REL-012 - WP-041 OpenClaw Google Workspace admin lane (2026-04-05T23:03:22Z)
+
+- Version or identifier: `WP-041`
+- Scope:
+  - added first-class OpenClaw admin/operator tools to the active plugin surface:
+    `operator.inboxTriage`, `operator.emailRead`, `operator.calendarAgenda`,
+    and `operator.meetingPrep`
+  - kept the Google Workspace substrate narrow by routing those tools through
+    the existing repo-managed `oc-gws-*` read/prepare wrappers instead of
+    exposing raw `gws` or broad mail/calendar mutation authority
+  - fixed the hosted tenant rerender path so Google Workspace-enabled tenants
+    keep the intended `exec` allowlist and fresh config shape across updates
+  - proved the live OpenClaw owner surface now chooses the Gmail/Calendar lane
+    on inbox and calendar prompts
+- Risk:
+  - moderate, because the owner-facing OpenClaw tool surface widened and now
+    depends on external Google Workspace auth plus the wrapper command path
+  - bounded by the continued read/prepare-only authority, plugin-level tool
+    registration, and the fact that the bookkeeping/finance lane remains
+    unimplemented rather than partially privileged
+- Deploy notes:
+  - `proof-owner` was redeployed with `ops/provision.ps1 -Action update -Tenant proof-owner`
+  - the tenant must have Google Workspace credentials staged and Gmail +
+    Calendar APIs enabled for the new tools to work
+  - live proof showed material improvement on:
+    - `What unread Gmail should I handle this morning?`
+    - `What is on my calendar today?`
+    - `Draft the customer replies I should send this morning.`
+    - `Prepare my supplier call for today.`
+- Rollback notes:
+  - remove the `operator.*` tool registrations from the plugin and redeploy the
+    tenant to return to the prior Shopify-centric admin surface
+  - Google Workspace credentials and wrapper assets can remain staged because
+    the rollback is tool-surface-only
+- Follow-up:
+  - decide whether the next admin/business capability family should be
+    finance/bookkeeping or another broader workspace lane
+  - keep OpenClaw/Hermes portability in view, but do not let parity-only work
+    hijack the business/admin expansion packet
+
 ### REL-001 - WP-019 onboarding MVP (2026-03-10T04:10:00Z)
 
 - Version or identifier: `WP-019`

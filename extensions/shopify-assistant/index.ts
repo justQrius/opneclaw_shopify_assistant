@@ -1,4 +1,10 @@
 import type { OpenClawPluginApi, SecretRef } from "openclaw/plugin-sdk";
+import {
+  calendarAgendaTool,
+  emailReadTool,
+  inboxTriageTool,
+  meetingPrepTool,
+} from "./src/admin-tools.js";
 import { evaluateAlertsTool } from "./src/alerts.js";
 import { dailyBriefTool } from "./src/brief.js";
 import { installCronTool, type InstallCronArgs } from "./src/cron.js";
@@ -1218,6 +1224,50 @@ const plugin = {
       parameters: queryTool.parameters,
       async execute(_toolCallId: string, args: unknown) {
         return queryTool.execute(args as Parameters<typeof queryTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: inboxTriageTool.name,
+      label: inboxTriageTool.label,
+      description: inboxTriageTool.description,
+      parameters: inboxTriageTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return inboxTriageTool.execute(args as Parameters<typeof inboxTriageTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: emailReadTool.name,
+      label: emailReadTool.label,
+      description: emailReadTool.description,
+      parameters: emailReadTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return emailReadTool.execute(args as Parameters<typeof emailReadTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: calendarAgendaTool.name,
+      label: calendarAgendaTool.label,
+      description: calendarAgendaTool.description,
+      parameters: calendarAgendaTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return calendarAgendaTool.execute(args as Parameters<typeof calendarAgendaTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: meetingPrepTool.name,
+      label: meetingPrepTool.label,
+      description: meetingPrepTool.description,
+      parameters: meetingPrepTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return meetingPrepTool.execute(args as Parameters<typeof meetingPrepTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
       },

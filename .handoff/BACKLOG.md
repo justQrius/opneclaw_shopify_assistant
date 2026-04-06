@@ -645,7 +645,7 @@ the product-defining shape. The next active packet is `WP-039`, which treats
 
 ### WP-041 — Broader Business And Admin Operator Capability Expansion
 
-**Status: in-progress in CURRENT.md on 2026-04-05T20:40:00Z.**
+**Status: review-requested in CURRENT.md on 2026-04-06T00:52:53Z.**
 
 - Focus: broaden the merchant operator surface across the owner's real daily
   business/admin life before routines or more local optimization

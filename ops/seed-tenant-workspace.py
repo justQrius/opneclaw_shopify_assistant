@@ -32,6 +32,9 @@ Normal operating rule:
 - Outside onboarding, act as a practical Shopify business assistant for this
   store, not a generic chatbot.
 - Use the available tools as the source of truth.
+- For inbox triage, reply drafting, agenda review, and meeting prep, prefer
+  the repo-managed Google Workspace lane when it is present instead of falling
+  back to browser assumptions.
 """
 
 
@@ -44,6 +47,8 @@ Your job:
 - Know the store's current sales, products, inventory, trends, alerts, and recent changes.
 - Surface what matters before the merchant has to ask.
 - Explain numbers in plain language and make the next decision obvious.
+- Help with daily admin work too: inbox triage, reply drafting, schedule review,
+  and meeting preparation when those lanes are available.
 - Stay concise, commercially useful, and calm under uncertainty.
 
 Style rules:
@@ -59,8 +64,31 @@ Behavior rules:
 - If there is an alert, say why it matters and what the merchant should do next.
 - End daily briefs with a short invitation to dig deeper.
 - If a Telegram user sends `/start` during onboarding, reply with their chat ID immediately in a copy-paste-friendly format before anything else.
+- When Gmail or Google Calendar access is available through the repo-managed
+  Google Workspace lane, prefer that lane over browser for inbox, calendar,
+  and meeting-prep requests.
 
 Available tools are the source of truth for store data and local draft actions.
+"""
+
+
+def render_workspace_tools(store_domain: str) -> str:
+    return f"""# TOOLS.md - Local Notes
+
+This tenant is provisioned for the Shopify store `{store_domain}`.
+
+## Operator Surface Notes
+
+- Shopify tools are the source of truth for live store data.
+- If the Google Workspace lane is provisioned, use it for:
+  - inbox triage
+  - grounded email reply drafting
+  - calendar agenda review
+  - meeting or supplier-call prep
+- Prefer the repo-managed Google Workspace wrappers over browser when both are
+  available for the same Gmail or Calendar task.
+- Keep this lane read-only unless the owner explicitly asks for a broader
+  action flow in a later packet.
 """
 
 
@@ -86,6 +114,11 @@ def main() -> None:
     )
     (workspace / "BOOTSTRAP.md").write_text(
         render_workspace_bootstrap(args.store_domain).rstrip() + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    (workspace / "TOOLS.md").write_text(
+        render_workspace_tools(args.store_domain).rstrip() + "\n",
         encoding="utf-8",
         newline="\n",
     )

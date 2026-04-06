@@ -1536,3 +1536,32 @@ Use this file to record durable review outcomes for active and completed work.
 - Required follow-up:
   - draft and approve `WP-041` for broader business/admin operator capability
     expansion
+
+### R046 - WP-041 business/admin capability expansion review (2026-04-06T01:05:00Z)
+
+- Packet: `WP-041`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - the packet achieves its main product goal: OpenClaw is no longer limited to
+    a Shopify-centric owner surface because inbox triage, grounded email reads,
+    calendar agenda review, and meeting prep are now first-class plugin tools
+    on the live owner runtime
+  - the important architectural correction is sound: first-class plugin tools
+    were the right fix over `exec` allowlists plus skill prose because the
+    agent can now discover and select the Google Workspace lane through its
+    normal tool surface
+  - tool registration in `extensions/shopify-assistant/index.ts` uses the
+    correct OpenClaw execute signature and matches the existing plugin pattern
+  - `extensions/shopify-assistant/src/admin-tools.ts` is defensive and keeps the
+    packet's read/prepare trust boundary intact through explicit validation,
+    bounded inputs, and narrow wrapper-backed operations
+  - focused tests pass and now include explicit wrapper-path resolution
+    coverage for both the default bin-dir fallback and the environment override
+  - live packet evidence in `.handoff/CURRENT.md` supports the claim that the
+    new slice materially improves real admin/business prompt classes while the
+    remaining thinness is now correctly concentrated in bookkeeping/finance
+    breadth rather than Gmail/Calendar discoverability
+- Required follow-up:
+  - owner close-out approval to move `WP-041` to `done` and archive

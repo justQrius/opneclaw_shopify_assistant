@@ -462,6 +462,14 @@ You can also call these tools directly:
 - `shopify.dailyBrief` - Get the daily briefing on demand
 - `shopify.evaluateAlerts` - Check for alerts manually
 - `shopify.query` - Send natural language queries to the assistant
+- `operator.inboxTriage` - Read-only Gmail triage for prompts about what unread
+  email matters and which customer replies need drafting
+- `operator.emailRead` - Read a specific Gmail message so reply drafts stay
+  grounded in the actual email
+- `operator.calendarAgenda` - Read-only Google Calendar agenda for schedule
+  review and meeting prep
+- `operator.meetingPrep` - Read-only meeting/supplier-call prep through the
+  Google Workspace lane
 
 ## Privacy Statement
 

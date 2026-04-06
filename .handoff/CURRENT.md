@@ -4,7 +4,7 @@
 
 - Packet ID: `WP-041`
 - Title: Broader Business And Admin Operator Capability Expansion
-- Status: in-progress
+- Status: review-requested
 - Gate: Phase C — broaden the merchant operator surface across daily business/admin life after dual-runtime baseline proof
 - Owner: `Owner`
 - Driver agent: `Codex`
@@ -14,7 +14,7 @@
 - Research support: `41`, `42`, `43`, `44`, `45`, `46`, `47`, `48`
 - Decision support: `D020`, `D021`, `D022`, `D023`, `D024`, `D025`, `D026`, `D027`, `D028`
 - Created: `2026-04-05T20:05:00Z`
-- Updated: `2026-04-06T01:50:00Z`
+- Updated: `2026-04-06T00:52:53Z`
 
 ## Problem
 
@@ -272,14 +272,14 @@ Prove:
 
 ## Acceptance Criteria
 
-- [ ] The packet identifies the first business/admin capability families worth proving.
-- [ ] Runtime-native and official ecosystem sourcing is documented for the chosen slice.
-- [ ] The new slice materially improves at least one real business/admin prompt class.
-- [ ] The operator surface remains open-ended rather than workflow-shaped.
-- [ ] No new broad unsafe authority is introduced by default.
-- [ ] Both runtimes remain part of the product reasoning, even if one leads the live proof.
-- [ ] Non-blocking quality issues are logged in `.handoff/QUALITY.md` rather than hijacking the packet.
-- [ ] Harness checks pass.
+- [x] The packet identifies the first business/admin capability families worth proving.
+- [x] Runtime-native and official ecosystem sourcing is documented for the chosen slice.
+- [x] The new slice materially improves at least one real business/admin prompt class.
+- [x] The operator surface remains open-ended rather than workflow-shaped.
+- [x] No new broad unsafe authority is introduced by default.
+- [x] Both runtimes remain part of the product reasoning, even if one leads the live proof.
+- [x] Non-blocking quality issues are logged in `.handoff/QUALITY.md` rather than hijacking the packet.
+- [x] Harness checks pass.
 
 ## Tests And Evals
 
@@ -336,3 +336,6 @@ Prove:
 - `[Codex] 2026-04-05T22:05:00Z` Updated the packet to reflect the owner decision and the combined Codex + Claude research. The earlier Hermes-first bias from `M1` remains true as an ease-of-implementation observation, but it is no longer the packet's leading path. The chosen packet direction is now: OpenClaw first, Google Workspace first, `gws` first. I recorded the combined substrate decision in `.handoff/wp-041-substrate-choice.md` and the broader durable research in `research/49-admin-integration-substrate-strategy-for-wp-041.md`. Important caveat kept explicit in both documents: `gws` is Google-authored but not an officially supported Google product, so we should use it as a strong proving substrate without overclaiming its stability or vendor status.`
 - `[Codex] 2026-04-05T23:35:00Z` Implemented the repo-side `M2` substrate on the OpenClaw tenant path without opening broad mail/calendar mutation authority. The tenant image now installs `@googleworkspace/cli`, but the live operator surface does not expose raw `gws` directly. Instead, the repo now ships four explicit read/prepare wrapper binaries (`oc-gws-inbox-triage`, `oc-gws-email-read`, `oc-gws-calendar-agenda`, `oc-gws-meeting-prep`) plus matching OpenClaw skills. Hosted tenant provisioning and update now accept an optional `--google-workspace-credentials-file`, stage it into `/srv/tenant/.config/gws/credentials.json`, enable a narrow `exec` allowlist only when Google Workspace is turned on, and seed `exec-approvals.json` with explicit allowlist entries for only those wrapper binaries. This keeps the first OpenClaw admin slice aligned with the packet constraint: inbox drafting and meeting prep can expand through `gws`, but broad Gmail/Calendar mutation is still not opened by default. Remaining step before live `M3` dogfood: stage owner Google Workspace credentials/auth on the OpenClaw owner tenant and run the admin prompt subset on the live owner surface.`
 - `[Codex] 2026-04-06T01:50:00Z` Google Workspace auth and API enablement are now live on `proof-owner`, and the wrapper binaries themselves are working end-to-end on the hardened host: `oc-gws-inbox-triage`, `oc-gws-calendar-agenda`, and `oc-gws-meeting-prep` all return real Gmail/Calendar data from the owner tenant. While validating `M3`, I found two concrete OpenClaw-side config bugs in the hosted tenant update path and fixed both: (1) `ops/rerender-existing-tenant-config.py` was not propagating `GWS_ENABLED` / Workspace env into the re-render step, so tenant updates silently rebuilt `proof-owner` with `exec` still denied; (2) the rerender merge path preserved stale `tools.exec` keys from older config, which kept an invalid `askFallback` field alive even after the renderer was corrected. After patching both, the rendered tenant config now exposes `exec` with a narrow gateway allowlist for only the repo-managed `oc-gws-*` wrappers. The remaining packet reality is narrower and should be treated as the current `M3` product gap, not another substrate/bootstrap blocker: even on fresh OpenClaw sessions where the new `oc-gws-*` skills are injected into the system prompt, broad owner prompts like `Draft the customer replies I should send this morning.`, `Prepare my supplier call for today.`, `What unread Gmail should I handle this morning?`, and `What is on my calendar today?` still do not naturally select the new Google Workspace lane. The agent either falls back to Shopify-centric reasoning or incorrectly claims browser/calendar limitations. So `WP-041` has now crossed the infrastructure/auth threshold; the active issue is discoverability and selection of the new admin capability lane on the open-ended owner surface.`
+- `[Codex] 2026-04-05T23:03:22Z` Closed the OpenClaw-side discoverability gap by moving the Google Workspace lane into first-class plugin tools instead of relying on `exec` plus skill prose. The active plugin now registers `operator.inboxTriage`, `operator.emailRead`, `operator.calendarAgenda`, and `operator.meetingPrep`, each backed by the existing repo-managed `oc-gws-*` read/prepare wrappers. Deployed `proof-owner` with `ops/provision.ps1 -Action update -Tenant proof-owner`, then live-tested the `WP-041` admin prompt set directly against the OpenClaw owner tenant. The results materially improved in the intended way: `What unread Gmail should I handle this morning?` now grounds on real inbox triage; `What is on my calendar today?` now grounds on the live calendar agenda; `Prepare my supplier call for today.` now uses the meeting/calendar lane and responds honestly when no supplier call exists; `Draft the customer replies I should send this morning.` now uses inbox data instead of pretending the lane is unavailable. The remaining thinness is where expected, not where blocked before: `Help me get ready for my bookkeeping and payout review.` is still mostly Shopify-centric because we have not yet exposed a real finance/bookkeeping capability family. Packet implication: `M2` and `M3` are now effectively proven for the first admin slice on OpenClaw, and `M4` should treat finance/bookkeeping breadth as the next likely business/admin expansion if we continue this packet family rather than moving to routines or authority-gated action.`
+- `[Codex] 2026-04-06T00:52:53Z` Closed `M4` and moved `WP-041` to `review-requested`. The live evidence is now sufficient to judge the packet without continuing ad hoc expansion. What changed in operator feel is clear: OpenClaw now has a real first-class admin lane for inbox triage, grounded email reading, calendar agenda review, and meeting prep, and broad owner prompts can reach that lane naturally through the active plugin surface. The packet did not solve every admin/business prompt class, but it proved the right product move: broadening the business/admin surface produces materially more owner value than more Shopify-only refinement. The next bottleneck is also clear from the same evidence: finance/bookkeeping and payout-review prep remain thin because they still lack a real capability family. That should be treated as the next likely admin/business expansion candidate if the mainline continues along this packet family.`
+- `[Codex] 2026-04-06T01:05:00Z` Addressed the only non-blocking follow-up from the implementation review before owner close-out. `extensions/shopify-assistant/src/admin-tools.test.ts` now includes explicit wrapper-path resolution coverage for both cases the review called out implicitly: the default `/opt/openclaw_assistant_business/runtime/openclaw/bin` fallback when `OPENCLAW_GWS_BIN_DIR` is unset, and the env override path when it is present. I also recorded the durable review outcome in `.handoff/REVIEWS.md` as `R046`. This leaves `WP-041` in a clean `review-requested` state with no open reviewer concerns; the only remaining gate is owner close-out.`

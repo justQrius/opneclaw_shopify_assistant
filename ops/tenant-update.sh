@@ -44,6 +44,20 @@ env_file="$(tenant_env_file "$tenant")"
 config_file="$(tenant_config_file "$tenant")"
 host_port="$(resolve_tenant_host_port "$tenant")"
 store_domain="$(read_env_value "$env_file" "SHOPIFY_ASSISTANT_STORE_DOMAIN" || true)"
+if [[ -z "$store_domain" && -f "$config_file" ]]; then
+  store_domain="$(python3 - "$config_file" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+print(config["plugins"]["entries"]["shopify-assistant"]["config"]["storeDomain"], end="")
+PY
+)"
+  if [[ -n "$store_domain" ]]; then
+    upsert_env_value "$env_file" "SHOPIFY_ASSISTANT_STORE_DOMAIN" "$store_domain"
+  fi
+fi
 [[ -d "$(tenant_home "$tenant")" ]] || die "tenant home missing: $(tenant_home "$tenant")"
 docker network inspect "$(tenant_network "$tenant")" >/dev/null 2>&1 || die "tenant network missing: $(tenant_network "$tenant")"
 
