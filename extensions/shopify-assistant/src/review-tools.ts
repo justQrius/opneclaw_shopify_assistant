@@ -6,6 +6,7 @@ import {
   type WorkspaceToolFailureDetails,
   type WorkspaceToolSuccessDetails,
 } from "./admin-tools.js";
+import { preferenceContext, type MerchantPreferenceFocus } from "./memory-tools.js";
 
 type ReviewPacketFocus = "bookkeeping" | "supplier" | "review";
 
@@ -42,6 +43,8 @@ type ReviewPacketPrepReport = {
   focus: ReviewPacketFocus;
   openingLine: string;
   overviewLine: string;
+  preferenceLine?: string;
+  observedPatternLine?: string;
   suggestedPacket: string[];
   workspaceArtifacts: ReviewArtifact[];
   documentPreview?: ReviewDocumentPreview | null;
@@ -320,6 +323,10 @@ function buildReviewPacketReport(params: {
   artifacts: ReviewArtifact[];
   documentPreview: ReviewDocumentPreview | null;
   sheetPreview: ReviewSheetPreview | null;
+  preferenceContextReport?: {
+    confirmedPreferences: string[];
+    observedPatterns: Array<{ statement: string }>;
+  } | null;
   financePrepReport?: FinancePrepReport | null;
   query?: string;
   warnings: string[];
@@ -343,6 +350,15 @@ function buildReviewPacketReport(params: {
     suggestedPacket.push(...params.financePrepReport.reviewPacket);
   }
 
+  if (params.preferenceContextReport) {
+    for (const preference of params.preferenceContextReport.confirmedPreferences.slice(0, 3)) {
+      const line = `Bring the packet in line with this confirmed preference: ${preference}`;
+      if (!suggestedPacket.includes(line)) {
+        suggestedPacket.push(line);
+      }
+    }
+  }
+
   const unknowns = [
     "Only Google Workspace artifacts visible to this tenant are included in this review lane.",
     "PDF and non-Google file contents are not previewed in this slice.",
@@ -362,6 +378,14 @@ function buildReviewPacketReport(params: {
     focus: params.focus,
     openingLine: buildOpeningLine(params.focus, params.artifacts.length),
     overviewLine: buildOverviewLine(params.focus, params.artifacts),
+    preferenceLine:
+      params.preferenceContextReport && params.preferenceContextReport.confirmedPreferences.length > 0
+        ? `Confirmed owner preferences: ${params.preferenceContextReport.confirmedPreferences.slice(0, 3).join("; ")}.`
+        : undefined,
+    observedPatternLine:
+      params.preferenceContextReport && params.preferenceContextReport.observedPatterns.length > 0
+        ? `Observed repeated pattern to confirm: ${params.preferenceContextReport.observedPatterns[0]?.statement}.`
+        : undefined,
     suggestedPacket,
     workspaceArtifacts: params.artifacts,
     documentPreview: params.documentPreview,
@@ -382,6 +406,12 @@ function buildReviewPacketReport(params: {
 
 export function renderReviewPacketPrepText(report: ReviewPacketPrepReport): string {
   const lines = [report.openingLine, "", report.overviewLine];
+  if (report.preferenceLine) {
+    lines.push("", report.preferenceLine);
+  }
+  if (report.observedPatternLine) {
+    lines.push(report.observedPatternLine);
+  }
   if (report.financePrep) {
     lines.push(
       "",
@@ -481,6 +511,12 @@ export async function reviewPacketPrep(
   }
 
   let financePrepReport: FinancePrepReport | null = null;
+  let preferenceContextReport:
+    | {
+        confirmedPreferences: string[];
+        observedPatterns: Array<{ statement: string }>;
+      }
+    | null = null;
   if (focus === "bookkeeping") {
     const financePrepImpl = deps?.financePrepImpl ?? financePrep;
     const financeResult = await financePrepImpl(
@@ -495,6 +531,20 @@ export async function reviewPacketPrep(
     } else {
       warnings.push(financeResult.details.error);
     }
+
+    const preferenceResult = await preferenceContext({ focus: "bookkeeping" satisfies MerchantPreferenceFocus }, context, {
+      env: deps?.env,
+    });
+    if (preferenceResult.details.ok) {
+      preferenceContextReport = {
+        confirmedPreferences: preferenceResult.details.report.confirmedPreferences,
+        observedPatterns: preferenceResult.details.report.observedPatterns.map((pattern) => ({
+          statement: pattern.statement,
+        })),
+      };
+    } else {
+      warnings.push(preferenceResult.details.error);
+    }
   }
 
   const report = buildReviewPacketReport({
@@ -502,6 +552,7 @@ export async function reviewPacketPrep(
     artifacts,
     documentPreview,
     sheetPreview,
+    preferenceContextReport,
     financePrepReport,
     query: args.query,
     warnings,

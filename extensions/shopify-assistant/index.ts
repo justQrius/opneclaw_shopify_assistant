@@ -7,11 +7,18 @@ import {
 } from "./src/admin-tools.js";
 import { financeFollowupsTool, financePrepTool } from "./src/finance-tools.js";
 import {
+  followupListTool,
+  followupResolveTool,
+  followupUpsertTool,
+} from "./src/followup-tools.js";
+import { preferenceConfirmTool, preferenceContextTool } from "./src/memory-tools.js";
+import {
   reviewArtifactSearchTool,
   reviewDocumentReadTool,
   reviewPacketPrepTool,
   reviewSheetReadTool,
 } from "./src/review-tools.js";
+import { supplierContextTool, supplierUpsertTool } from "./src/supplier-tools.js";
 import { evaluateAlertsTool } from "./src/alerts.js";
 import { dailyBriefTool } from "./src/brief.js";
 import { installCronTool, type InstallCronArgs } from "./src/cron.js";
@@ -1280,6 +1287,67 @@ const plugin = {
       },
     });
     api.registerTool({
+      name: followupListTool.name,
+      label: followupListTool.label,
+      description: followupListTool.description,
+      parameters: followupListTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return followupListTool.execute(args as Parameters<typeof followupListTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: followupUpsertTool.name,
+      label: followupUpsertTool.label,
+      description: followupUpsertTool.description,
+      parameters: followupUpsertTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return followupUpsertTool.execute(args as Parameters<typeof followupUpsertTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: followupResolveTool.name,
+      label: followupResolveTool.label,
+      description: followupResolveTool.description,
+      parameters: followupResolveTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return followupResolveTool.execute(args as Parameters<typeof followupResolveTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: preferenceContextTool.name,
+      label: preferenceContextTool.label,
+      description: preferenceContextTool.description,
+      parameters: preferenceContextTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return preferenceContextTool.execute(
+          args as Parameters<typeof preferenceContextTool.execute>[0],
+          {
+            pluginConfig: api.pluginConfig,
+          },
+        );
+      },
+    });
+    api.registerTool({
+      name: preferenceConfirmTool.name,
+      label: preferenceConfirmTool.label,
+      description: preferenceConfirmTool.description,
+      parameters: preferenceConfirmTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return preferenceConfirmTool.execute(
+          args as Parameters<typeof preferenceConfirmTool.execute>[0],
+          {
+            pluginConfig: api.pluginConfig,
+          },
+        );
+      },
+    });
+    api.registerTool({
       name: financePrepTool.name,
       label: financePrepTool.label,
       description: financePrepTool.description,
@@ -1347,6 +1415,28 @@ const plugin = {
       parameters: reviewPacketPrepTool.parameters,
       async execute(_toolCallId: string, args: unknown) {
         return reviewPacketPrepTool.execute(args as Parameters<typeof reviewPacketPrepTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: supplierUpsertTool.name,
+      label: supplierUpsertTool.label,
+      description: supplierUpsertTool.description,
+      parameters: supplierUpsertTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return supplierUpsertTool.execute(args as Parameters<typeof supplierUpsertTool.execute>[0], {
+          pluginConfig: api.pluginConfig,
+        });
+      },
+    });
+    api.registerTool({
+      name: supplierContextTool.name,
+      label: supplierContextTool.label,
+      description: supplierContextTool.description,
+      parameters: supplierContextTool.parameters,
+      async execute(_toolCallId: string, args: unknown) {
+        return supplierContextTool.execute(args as Parameters<typeof supplierContextTool.execute>[0], {
           pluginConfig: api.pluginConfig,
         });
       },

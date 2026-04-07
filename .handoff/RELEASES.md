@@ -15,6 +15,96 @@ Use this file to record meaningful deployable changes.
 
 ## Entries
 
+### REL-016 - WP-045 first capability install wave (2026-04-07T03:20:00Z)
+
+- Version or identifier: `WP-045`
+- Scope:
+  - installed the first capability-coverage wave on the active OpenClaw owner
+    runtime instead of adding another narrow prompt packet
+  - added first-class durable follow-up tools to the plugin:
+    - `operator.followupList`
+    - `operator.followupUpsert`
+    - `operator.followupResolve`
+  - added first-class supplier coordination tools to the plugin:
+    - `operator.supplierUpsert`
+    - `operator.supplierContext`
+  - seeded tenant workspaces with durable substrate files:
+    - `OPEN_LOOPS.md`
+    - `SUPPLIERS.md`
+  - installed a deliberate founder-research lane on top of the already
+    available runtime-native web substrate through
+    `runtime/openclaw/skills/oc-founder-research/SKILL.md` and updated tenant
+    workspace guidance
+  - kept the install wave inside read/investigate/prepare plus local workspace
+    memory writes; no broad external authority was added
+- Risk:
+  - moderate, because the active owner runtime now has additional durable
+    follow-up and supplier-coordination write surfaces inside the tenant
+    workspace
+  - bounded by the fact that the new writes are limited to repo-managed local
+    workspace files and do not broaden external side effects
+- Deploy notes:
+  - `proof-owner` was redeployed with
+    `ops/provision.ps1 -Action update -Tenant proof-owner`
+  - live direct invocation on the hardened host succeeded for:
+    - `operator.followupUpsert`
+    - `operator.followupList`
+    - `operator.supplierUpsert`
+    - `operator.supplierContext`
+  - `P2` research remains runtime-native by design:
+    no second custom web stack was added because `web_search`, `web_fetch`, and
+    `browser` are already installed on the active owner runtime
+- Rollback notes:
+  - revert the new plugin tools and workspace-file seeding, then redeploy
+    `proof-owner`
+  - remove the added OpenClaw skills if the first capability wave needs to be
+    backed out completely
+- Follow-up:
+  - run `M3` owner-surface verification on the three installed families
+  - then use that evidence to decide whether `P4` business review/reporting or
+    another broader substrate family should lead next
+
+### REL-015 - WP-044 first merchant-memory lane (2026-04-06T12:35:00Z)
+
+- Version or identifier: `WP-044`
+- Scope:
+  - added the first thin merchant-memory layer to the active OpenClaw plugin
+    surface through:
+    - `operator.preferenceContext`
+    - `operator.preferenceConfirm`
+  - seeded tenant workspaces with repo-managed `USER.md` and `MEMORY.md` so the
+    owner surface has a human-readable place for confirmed preferences and
+    durable working context
+  - composed the bookkeeping review-prep lane with remembered preferences and
+    repeated-pattern suggestions, instead of leaving personal relevance as a
+    pure prompt-layer concern
+  - kept the slice inside observation, suggestion, and merchant confirmation;
+    no autonomous durable execution or broad action authority was added
+- Risk:
+  - moderate, because the owner-facing OpenClaw surface can now persist
+    merchant-specific operator preferences inside the tenant workspace
+  - bounded by the narrow write surface: only repo-managed workspace memory
+    files are touched, and inferred patterns still require merchant
+    confirmation before becoming durable
+- Deploy notes:
+  - no live owner deployment yet in this release note; `M3` still needs
+    OpenClaw owner-surface dogfood on the approved repeated cross-session
+    prompts
+  - targeted plugin verification currently passes:
+    - `68 passed` across `index.test.ts`, `admin-tools.test.ts`,
+      `finance-tools.test.ts`, `review-tools.test.ts`, and
+      `memory-tools.test.ts`
+- Rollback notes:
+  - remove the merchant-memory tool registrations and the review-prep
+    composition hook, then reseed or restore workspace `USER.md` / `MEMORY.md`
+    as needed to return to the prior `WP-043` surface
+  - because the slice only writes repo-managed workspace files, rollback does
+    not require external credential or API changes
+- Follow-up:
+  - deploy to `proof-owner` and run the repeated bookkeeping/follow-up prompts
+    to see whether the operator now feels more like this merchant's operator
+    instead of a generic prep assistant
+
 ### REL-014 - WP-043 review-packet prep lane (2026-04-06T04:18:00Z)
 
 - Version or identifier: `WP-043`

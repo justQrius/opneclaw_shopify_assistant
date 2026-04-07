@@ -200,6 +200,63 @@ Statuses:
   - Treat this as a quality/relevance issue, not a missing-substrate issue.
   - `WP-043` already proved the docs/sheets lane itself is real.
 
+### Q007 — OpenClaw generic memory_search is degraded on the proof tenant because embeddings calls 404
+
+- Area: runtime / memory quality
+- Status: open
+- Discovered in: `WP-044` (`M3`) on `2026-04-06`
+- Summary:
+  - During live `WP-044` dogfood, some broad cross-session prompts routed into
+    OpenClaw's generic `memory_search` path instead of the repo-managed
+    `operator.preferenceContext` lane.
+  - On the current proof tenant, memory sync/search logs show:
+    - `openai embeddings failed: 404 {"error":"path \"/v1/embeddings\" not found"}`
+  - That leaves generic cross-session recall thinner than it should be even
+    though the repo-managed preference layer itself is working.
+- Why deferred:
+  - `WP-044` is primarily proving the repo-owned merchant-memory slice, and
+    that slice is working on the live tenant.
+  - The broader provider/runtime memory seam should be handled as a runtime
+    quality issue, not mistaken for failure of the product slice itself.
+- Trigger to promote into an active packet:
+  - broad cross-session prompts continue to prefer generic `memory_search`
+    enough to block routine-feel improvements
+  - or a later quality/runtime pass tackles OpenClaw provider/memory seams
+    together
+- Notes:
+  - Keep this separate from routing/discoverability questions about the
+    repo-managed preference tools.
+  - The current proof-host workaround for chat generation (`openai/glm-5:cloud`)
+    does not automatically imply embeddings support for OpenClaw's generic
+    memory stack.
+
+### Q008 — Founder-research lane is still less explicit than the new follow-up and supplier lanes
+
+- Area: product-surface / discoverability quality
+- Status: open
+- Discovered in: `WP-045` (`M3`) on `2026-04-07`
+- Summary:
+  - The first `WP-045` install wave deliberately exposed a founder-research lane
+    on top of the already-installed runtime-native `web_search`, `web_fetch`,
+    and `browser` substrate.
+  - Live owner-surface verification showed the market/strategy prompt produced
+    useful entrepreneur-facing output, but the run metadata did not show the
+    newly added `oc-founder-research` skill among injected skills.
+  - So the lane is useful, but still less explicit and proven than the new
+    first-class follow-up and supplier lanes.
+- Why deferred:
+  - `WP-045` still succeeded on the larger question: the installed capability
+    base broadened materially before returning to narrower packets.
+  - The remaining gap is explicit product-surface exposure and discoverability,
+    not missing raw research/browser capability.
+- Trigger to promote into an active packet:
+  - founder strategy / market research becomes the next primary product lane
+  - or repeated owner dogfood shows research prompts routing too unevenly
+    compared with follow-ups and supplier coordination
+- Notes:
+  - Treat this as a first-class exposure issue, not as a reason to install a
+    second parallel web-research stack immediately.
+
 ## Review Habit
 
 When planning new packets, check this file and ask:

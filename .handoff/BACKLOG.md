@@ -708,7 +708,7 @@ the product-defining shape. The next active packet is `WP-039`, which treats
 
 ### WP-044 — Merchant-Specific Memory And Emergent Routines
 
-**Status: draft in CURRENT.md on 2026-04-06T06:05:00Z.**
+**Status: completed and archived (`.handoff/archive/WP-044-done.md`) on 2026-04-06T19:35:00Z.**
 
 - Focus: turn repeated merchant behavior into personalization, reusable
   routines, and durable operator memory
@@ -723,30 +723,37 @@ the product-defining shape. The next active packet is `WP-039`, which treats
 - Trust boundary: no new broad action authority; routines may prepare work and
   propose execution shapes, but durable action remains approval-gated
 - Depends on: `WP-043` live capability expansion or explicit owner resequencing
+- Current outcome:
+  - OpenClaw now has a real first-class merchant-memory lane for confirmed
+    bookkeeping prep preferences and preference-aware review prep
+  - the remaining thinness is broader recurring-pattern recall and generic
+    runtime memory quality, not missing repo-managed preference memory
 
-### WP-045 — First Authority-Gated Operator Actions
+### WP-045 — Entrepreneur Capability Substrate Coverage And Tooling Map
 
-**Status: outline (not drafted, queued behind WP-044)**
+**Status: completed and archived (`.handoff/archive/WP-045-done.md`) on 2026-04-07T06:25:00Z.**
 
-- Focus: add the first merchant-visible bounded actions under thin approval and
-  recovery primitives
-- Primary unlock: "The operator not only investigates and prepares, but also
-  safely gets work done"
+- Focus: revisit entrepreneur-life research and map the broader
+  owner/operator/founder surface to the best agent-native tools, plugins,
+  skills, MCP servers, CLIs, gateways, and runtime substrate needed to make it
+  real
+- Primary unlock: "The operator's installed capability base catches up to the
+  breadth of entrepreneur life before narrower task packets continue"
 - Key milestones:
-  - M0: choose the first small set of high-value reversible actions
-  - M1: define the narrowest approval/audit/recovery primitive needed
-  - M2: implement the first trusted action surface with minimal custom control
-  - M3: prove the action loop improves the merchant workflow without hurting
-    the open-ended operator feel
-  - M4: record what authority primitives should stay thin and what should grow
-    into broader layers
-- Trust boundary: selective authority hardening only where the chosen actions
-  create real side effects
-- Depends on: `WP-044` live routine proof or explicit owner resequencing
+  - M0: define the merchant capability-family map and coverage standard
+  - M1: audit best agent-native substrate options rather than forcing
+    runtime-native choices
+  - M2: choose and install the first missing substrate slice
+  - M3: verify that the new substrate is actually reachable on the live owner surface
+  - M4: resequence the next program steps from the coverage evidence
+- Trust boundary: broaden read/investigate/prepare substrate first; no broad
+  unsafe authority by default
+- Depends on: `WP-044` close-out and owner correction to revisit the broader
+  merchant capability map before further narrow packets
 
 ### WP-046 — Broader Dual-Runtime Merchant Workflow Parity
 
-**Status: outline (not drafted, queued behind WP-045)**
+**Status: draft in CURRENT.md on 2026-04-07T06:25:00Z.**
 
 - Focus: prove a broader merchant workflow slice cleanly on both Hermes and
   OpenClaw after both runtimes have broader operator-surface credibility
@@ -761,4 +768,5 @@ the product-defining shape. The next active packet is `WP-039`, which treats
     multi-system coverage
 - Trust boundary: unchanged in principle; parity itself should not expand
   authority
-- Depends on: `WP-043` through `WP-045` completion or explicit owner resequencing
+- Depends on: `WP-045` capability-substrate coverage work and any subsequent
+  authority/action resequencing

@@ -529,6 +529,9 @@ read as working research notes rather than a durable repo decision document.
 **"I want reference patterns for what OpenClaw-like agents are already doing in the wild for admin, summaries, follow-up, and cross-tool operator work."**
 → Read [47](./47-runtime-native-admin-and-operator-use-cases-from-the-openclaw-ecosystem.md) → [46](./46-daily-admin-load-and-agentic-admin-opportunities.md) → [45](./45-open-ended-agentic-surface-and-emergent-routines.md)
 
+**"I want to reset planning around the entrepreneur's real life and explicitly map capability families to installed and missing tools, plugins, skills, MCP servers, CLIs, and gateways."**
+→ Read [50](./50-merchant-capability-substrate-coverage-map.md) → [44](./44-merchant-operator-workflows-and-product-surface.md) → [46](./46-daily-admin-load-and-agentic-admin-opportunities.md) → [41](./41-merchant-operator-product-synthesis.md) → [49](./49-admin-integration-substrate-strategy-for-wp-041.md)
+
 **"I want the current external market research inputs that informed the beta-launch docs."**
 → Read [chatgpt_beta_launch_research.md](./chatgpt_beta_launch_research.md) → [.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md](/D:/Projects/openclaw_assistant_business/.sisyphus/drafts/openclaw-shopify-assistant-market-research-memo.md) → [30](./30-beta-vision-and-offer.md) → [31](./31-landing-page-messaging-and-structure.md) → [32](./32-beta-funnel-and-design-partner-application.md)
 
@@ -582,5 +585,6 @@ read as working research notes rather than a durable repo decision document.
 | 45 | Open-Ended Agentic Surface And Emergent Routines | Research complete |
 | 46 | Daily Admin Load And Agentic Admin Opportunities | Research complete |
 | 47 | Runtime-Native Admin And Operator Use Cases From The OpenClaw Ecosystem | Research complete |
+| 50 | Entrepreneur Capability Substrate Coverage Map | Research complete |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*

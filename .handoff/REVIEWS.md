@@ -1669,3 +1669,206 @@ Use this file to record durable review outcomes for active and completed work.
     substrate packet
 - Required follow-up:
   - draft `WP-044` around merchant-specific memory and emergent routines
+
+### R052 - WP-044 merchant-specific memory and emergent routines packet review (2026-04-06T07:30:00Z)
+
+- Packet: `WP-044`
+- Reviewer: `Claude Code`
+- Review type: packet draft review (pre-implementation)
+- Outcome: `conditionally approve for owner refinement`
+- Key findings:
+  - the packet correctly targets the next mainline gap identified in WP-043's M4
+    decision: merchant-specific relevance across repeated work, not more substrate
+    expansion
+  - sequencing is sound: WP-041/042/043 proved breadth (admin, finance, review-packet),
+    so the operator now has enough surface for memory/routines to compound
+  - hypothesis is testable: "add thin merchant-specific memory → product feels less
+    generic" with proper constraints (no broad action authority, prefer runtime-native)
+  - vision alignment is strong: research doc `45` correctly defines the routine
+    lifecycle (Observation → Suggestion → Confirmation → Durable Execution) and
+    the packet explicitly excludes workflow-editor UX
+  - runtime-agnostic doctrine is maintained: both Hermes and OpenClaw stay in view
+  - the gap map from WP-043 is correctly interpreted and extended
+  - M0/M1 need sharpening:
+    - M0 should define specific eval scenarios for "feels like *my* operator"
+    - M1 should name the concrete memory/session substrates to audit in each runtime
+  - acceptance criteria are structural but don't define how to know personal
+    relevance improved
+  - the packet could explicitly connect research doc `45`'s routine lifecycle phases
+    to M2/M3 scope
+- Required follow-up:
+  - owner should approve or refine the M0 leading candidates
+  - owner should confirm whether Confirmation phase (merchant approval of suggested
+    routine) is in or out of M2 scope
+  - owner should confirm the memory scope (facts about merchant, interaction
+    patterns, or both)
+  - once clarified, packet is ready for Codex implementation
+
+### R053 - WP-044 rereview after packet revision (2026-04-06T07:50:00Z)
+
+- Packet: `WP-044`
+- Reviewer: `Claude Code`
+- Review type: packet draft review (post-revision)
+- Outcome: `approve for owner consideration`
+- Key findings:
+  - the packet now addresses all major gaps from R052:
+    - M0 has concrete cross-session eval prompts for "feels like my operator"
+    - M0 prioritizes bookkeeping prep as primary slice, follow-ups as secondary
+    - M1 names explicit substrates: OpenClaw memory/session/plugin config, Hermes memory/session APIs
+    - M2 clearly limits scope to observation + suggestion + confirmation, excludes autonomous execution
+    - memory scope is explicit: both facts/preferences AND interaction patterns
+  - the first-slice hypothesis is sound: bookkeeping prep already proved capability
+    in WP-042/043, so the remaining gap is personal relevance for that workflow
+  - eval prompts now test memory across sessions, not just single-turn capability
+  - scope boundary is explicit: no autonomous durable execution, no workflow-editor UX
+  - runtime-agnostic doctrine maintained: M1 audits both runtimes
+  - acceptance criteria now includes explicit cross-session prompt eval bar
+- Minor considerations for M1/M2 investigation:
+  - runtime-native memory may be session-scoped rather than cross-session persistent
+  - explicit facts vs inferred patterns have different confirmation requirements
+  - confirmation UX should stay conversational, not become a workflow approval UI
+- Required follow-up:
+  - owner approval to activate WP-044 for implementation
+  - M1 substrate audit should explicitly check cross-session persistence capability
+
+### R054 - WP-044 packet approval (2026-04-06T08:05:00Z)
+
+- Packet: `WP-044`
+- Reviewer: `Owner`
+- Review type: packet approval / activation
+- Outcome: `approve`
+- Key findings:
+  - owner accepted the sharpened `WP-044` draft after `R053`
+  - the first proving target is bookkeeping review prep preferences, with
+    recurring follow-up patterns as the secondary target
+  - conversational confirmation is in scope for the first slice; workflow-style
+    approval UX and autonomous durable execution remain out of scope
+- Required follow-up:
+  - move `WP-044` into implementation starting with `M0`
+
+### R055 - WP-044 implementation review (2026-04-06T19:15:00Z)
+
+- Packet: `WP-044`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - the packet achieves its primary hypothesis: the operator now anchors answers on
+    confirmed merchant preferences for at least one repeated prep class (bookkeeping)
+  - implementation is thin and correctly layered on workspace-native memory:
+    - `operator.preferenceContext` reads confirmed preferences and observed patterns
+      from managed `USER.md` block
+    - `operator.preferenceConfirm` records conversational confirmation/rejection
+    - `operator.reviewPacketPrep` composes preference context into bookkeeping prep
+  - architecture correctly separates explicit facts/preferences from inferred patterns:
+    - explicit preferences can be saved immediately after owner input
+    - inferred patterns are surfaced as suggestions and only become durable after
+      confirmation
+  - rejected patterns are tracked to avoid re-surfacing the same unhelpful suggestion
+  - live M3 evidence confirms the primary slice worked: answers now use language like
+    "Based on your confirmed preference to start with outstanding issues"
+  - remaining gap (broader follow-up/morning-priority prompts routing unevenly) is
+    correctly identified as Q007, a runtime quality issue not a product-slice failure
+  - tests pass: 68/68 across all plugin test files
+  - harness checks pass: `audit_repo.py` and `check_packet_scope.py` both clean
+  - non-blocking quality issue Q007 is correctly logged in `QUALITY.md`
+- Required follow-up:
+  - owner close-out approval to move `WP-044` to `done` and archive
+
+### R056 - WP-044 owner close-out (2026-04-06T19:35:00Z)
+
+- Packet: `WP-044`
+- Reviewer: `Owner`
+- Review type: close-out approval
+- Outcome: `approve`
+- Key findings:
+  - owner accepted `WP-044` close-out after `R055`
+  - the packet proved the first merchant-specific preference-memory slice on the
+    live owner surface
+  - the remaining generic runtime memory seam (`Q007`) should stay deferred and
+    should not block moving to the next queued product packet
+- Required follow-up:
+  - archive `WP-044`
+  - move the repo forward to the next queued packet draft
+
+### R057 - WP-045 packet approval / activation (2026-04-06T20:45:00Z)
+
+- Packet: `WP-045`
+- Reviewer: `Owner`
+- Review type: packet approval / activation
+- Outcome: `approve`
+- Key findings:
+  - owner approved the strategic reset from narrow task packets to capability
+    substrate coverage and tooling installation
+  - planning should optimize for tool/substrate/data availability first, with
+    task handling and evaluation following later
+  - the packet should keep the broader entrepreneur framing rather than stop at
+    store operations
+- Required follow-up:
+  - move `WP-045` into implementation starting with `M0`
+
+### R058 - WP-045 M1 sourcing review (2026-04-06T22:30:00Z)
+
+- Packet: `WP-045`
+- Reviewer: `Claude Code`
+- Review type: milestone review (`M1`)
+- Outcome: `approve`
+- Key findings:
+  - the sourcing matrix is complete and covers all 15 entrepreneur capability families
+    derived from research `39` through `46`
+  - each family is audited with current status, substrate candidates, host winner,
+    complexity, breadth unlock, and recommendation
+  - the quick-win versus investment-install distinction is now explicit and usable
+  - the chosen first install wave is sound:
+    - `P1` follow-ups / tasks / reminders / open loops
+    - `P2` founder strategy / market research / decision support
+    - `P3` supplier coordination
+  - the sourcing correctly applies the "best agent-native" rule rather than forcing
+    OpenClaw-native choices
+- Required follow-up:
+  - tighten `M2` so `P1`, `P2`, and `P3` have concrete substrate composition before
+    implementation starts
+
+### R059 - WP-045 implementation review (2026-04-07T05:45:00Z)
+
+- Packet: `WP-045`
+- Reviewer: `Claude Code`
+- Review type: implementation / acceptance review
+- Outcome: `approve`
+- Key findings:
+  - `WP-045` successfully broadened the entrepreneur/operator capability base
+    before returning to narrower packets
+  - the first install wave is materially real on the active owner runtime:
+    - `P1` durable follow-ups / open loops
+    - `P3` supplier coordination
+    - `P2` founder strategy / research via the installed web substrate
+  - architecture choices are sound:
+    - durable workspace-file persistence in `OPEN_LOOPS.md` and `SUPPLIERS.md`
+    - capability composition from supplier context into the new follow-up lane
+    - no redundant second web stack for founder research
+  - acceptance criteria are met for the packet's main question:
+    whether the installed capability base can be broadened materially before
+    resuming narrower product packets
+  - remaining issue `Q008` is correctly classified as a non-blocking
+    discoverability/exposure gap for the founder-research lane, not a failure of
+    the broader packet
+- Required follow-up:
+  - owner close-out approval for `WP-045`
+  - keep `Q008` deferred unless the owner wants one bounded follow-on inside
+    `WP-045`
+
+### R060 - WP-045 close-out acceptance (2026-04-07T06:25:00Z)
+
+- Packet: `WP-045`
+- Reviewer: `Owner`
+- Review type: close-out / acceptance disposition
+- Outcome: `approve`
+- Key findings:
+  - owner accepted `WP-045` close-out after `R059`
+  - the packet succeeded at its main job: the entrepreneur/operator capability
+    base is materially broader before the roadmap returns to narrower packets
+  - the founder-research discoverability seam remains correctly deferred as
+    `Q008` rather than blocking close-out
+- Required follow-up:
+  - archive `WP-045`
+  - advance the queue to the next packet draft

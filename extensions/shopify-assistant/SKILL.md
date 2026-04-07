@@ -470,10 +470,21 @@ You can also call these tools directly:
   review and meeting prep
 - `operator.meetingPrep` - Read-only meeting/supplier-call prep through the
   Google Workspace lane
+- `operator.followupList` - Read the durable repo-managed list of follow-ups,
+  reminders, deadlines, and unresolved open loops
+- `operator.followupUpsert` - Create or update a durable follow-up item for
+  customer, supplier, finance, strategy, operations, or general work
+- `operator.followupResolve` - Mark a durable follow-up item resolved after it
+  is handled
 - `operator.financePrep` - Prepare bookkeeping and payout-review context from
   Shopify order-financial signals, refund activity, and recent sales snapshots
 - `operator.financeFollowups` - Identify finance-related follow-ups from recent
   payment-status exceptions and refund activity
+- `operator.preferenceContext` - Read confirmed owner preferences and repeated
+  pattern suggestions for prompts about how the operator usually prepares
+  bookkeeping reviews or follow-ups
+- `operator.preferenceConfirm` - Record a merchant-confirmed preference or
+  accept/reject an observed repeated pattern after conversational confirmation
 - `operator.reviewArtifactSearch` - Search Google Workspace for likely review
   artifacts related to bookkeeping, supplier prep, or weekly review work
 - `operator.reviewDocumentRead` - Read a specific Google Doc so review-packet
@@ -482,6 +493,10 @@ You can also call these tools directly:
   bookkeeping, or supplier spreadsheet context
 - `operator.reviewPacketPrep` - Assemble a read-only review packet by combining
   Google Workspace artifacts with the finance-prep lane
+- `operator.supplierUpsert` - Create or update durable supplier coordination
+  context such as contact email, cadence, and notes
+- `operator.supplierContext` - Read supplier context across supplier notes,
+  supplier follow-ups, and related workspace artifacts
 
 ## Privacy Statement
 
