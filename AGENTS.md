@@ -105,11 +105,13 @@ Current doctrine (as of `research/51` + `research/52` + `research/53`):
   the merchant lives with their operator
 - Telegram is the primary shipping channel — Mini Apps enable rich artifacts,
   approval workflows, and generative UI inline in the chat
-- generative UI is the primary interaction model — the operator renders A2UI
-  surfaces (cards, lists, approval flows) not plain text. OpenClaw already
-  ships A2UI + Canvas. Default to A2UI (declarative catalog) for security and
-  consistency; use Canvas (open-ended) only when the A2UI catalog cannot
-  express the UI the operator needs (see research/53)
+- generative UI is a primary interaction model for structured, high-value
+  operator interactions. OpenClaw already ships A2UI + Canvas. Default to A2UI
+  (declarative catalog) for security and consistency; use Canvas (open-ended)
+  only when the A2UI catalog cannot express the UI the operator needs
+- the reusable part is the A2UI host contract and browser renderer; Telegram
+  still needs its own transport/callback adapter rather than assuming the
+  native node-canvas bridge works there unchanged (see research/53)
 - two product surfaces: channel (live daily interaction) + merchant web app
   (signup, configuration, management, audit archive)
 - rich interactions happen in the channel, not deferred to the web app

@@ -122,20 +122,29 @@ and the client renders them using a curated catalog.
 | Containers | Card, Tabs, Modal, List |
 | Media | Audio, Video |
 
-**How the agent pushes A2UI:**
+**How OpenClaw pushes A2UI today:**
 
 ```
-canvas.a2ui.pushJSONL  →  gateway  →  canvas host  →  openclaw-a2ui-host LitElement  →  rendered UI
+canvas.a2ui.pushJSONL  →  gateway  →  node canvas host  →  openclaw-a2ui-host LitElement  →  rendered UI
 ```
+
+This path is real in OpenClaw today, but it is important to be precise about
+what it is: a **node-canvas transport**, not a Telegram client transport.
+The reusable part for our product is the A2UI host contract
+(`openclaw-a2ui-host` + `openclawA2UI.applyMessages/reset`), not the existing
+native node bridge itself.
 
 **Security model:** A2UI is explicitly a declarative data format, not executable
 code. The agent can only compose components from the approved catalog. No
 arbitrary code execution from the agent's UI payload.
 
-**Bidirectional:** User interactions in A2UI components flow back to the agent
-via native bridges:
+**Bidirectional today:** User interactions in A2UI components flow back to the
+agent via native bridges:
 - iOS: `window.webkit.messageHandlers.openclawCanvasA2UIAction.postMessage(...)`
 - Android: `window.openclawCanvasA2UIAction.postMessage(...)`
+
+Those bridges are native OpenClaw app bridges. A Telegram Mini App does not get
+them automatically, so a Telegram-specific callback adapter is still required.
 
 Source: `vendor/a2ui/`, `src/canvas-host/a2ui.ts`,
 `apps/shared/OpenClawKit/Tools/CanvasA2UI/bootstrap.js`
@@ -143,13 +152,13 @@ Source: `vendor/a2ui/`, `src/canvas-host/a2ui.ts`,
 ### Key Insight: We Don't Need to Build a Rendering Engine
 
 The rendering engine already exists. A2UI's Lit-based renderer runs in any
-browser environment — including a Telegram Mini App WebView. The agent
-pushes declarative JSONL payloads, and the client renders them from the
-catalog.
+browser environment — including a Telegram Mini App WebView. The client can
+render declarative JSON payloads from the catalog without needing native iOS or
+Android rendering code.
 
-The gap is not in building generative UI. The gap is in connecting OpenClaw's
-existing A2UI/Canvas systems to the Telegram Mini App surface so the merchant
-sees rich, dynamic UI inline in their conversation.
+The gap is not in building generative UI. The gap is in adding a Telegram-side
+transport and callback adapter around OpenClaw's existing A2UI host contract so
+the merchant sees rich, dynamic UI inline in their conversation.
 
 ## How Generative UI Maps to Telegram Mini Apps
 
@@ -178,22 +187,29 @@ means both OpenClaw generative UI systems can run inside a Mini App:
 │                                                   │
 └──────────────────────────────────────────────────┘
          │                           ▲
-         │  A2UI JSONL payloads       │  User action callbacks
-         ▼                           │
+         │  A2UI messages             │  User action callbacks
+          ▼                           │
 ┌──────────────────────────────────────────────────┐
-│  OPENCLAW GATEWAY                                │
-│  canvas.a2ui.pushJSONL                           │
-│  canvas.a2ui.reset                               │
+│  TELEGRAM-SIDE A2UI ADAPTER                      │
+│  hosts openclaw-a2ui-host                        │
+│  calls openclawA2UI.applyMessages/reset          │
+│  relays user actions back to the agent runtime   │
 └──────────────────────────────────────────────────┘
 ```
 
-This works because:
+This is viable because:
 1. Mini Apps are full WebViews — A2UI's Lit renderer runs natively
-2. The agent already pushes A2UI JSONL via the canvas tool
-3. User interactions can flow back via `Telegram.WebApp.sendData()` or the
-   OpenClaw native bridge
+2. The reusable browser contract is `openclaw-a2ui-host` +
+   `openclawA2UI.applyMessages/reset`, not the native node-canvas transport
+3. User interactions can flow back if we add a Telegram-specific callback path;
+   this is not already provided by OpenClaw's native `openclawCanvasA2UIAction`
+   bridge
 4. The A2UI component catalog (Card, List, Button, TextField, etc.) covers
    the rich interactions our product needs
+
+**Important correction:** `canvas.a2ui.pushJSONL` is the right reference point
+for the A2UI message shape and host behavior, but it is not already the
+Telegram Mini App bridge. Telegram needs its own adapter layer.
 
 ### Canvas (Open-Ended) in a Mini App
 
@@ -237,13 +253,15 @@ code) is a feature, not a limitation, for a merchant-facing product.
 
 The system prompt should instruct the operator to use generative UI for rich
 interactions instead of plain text. This is not an afterthought — it is core
-product behavior.
+product behavior. But the prompt alone is not enough: the runtime must expose
+an explicit A2UI-capable tool path, and the Telegram surface must have the
+adapter that can actually render and send callbacks.
 
 **System prompt instruction pattern:**
 
 ```
-When presenting information that benefits from visual structure, use A2UI
-surfaces instead of plain text. Prefer:
+When presenting information that benefits from visual structure, call the
+A2UI-capable rendering path instead of returning plain text. Prefer:
 - A Card for summaries, status updates, and alerts
 - A List for ordered items, order line items, and inventory lists
 - A Button for approval actions and quick responses
@@ -256,6 +274,8 @@ the A2UI catalog.
 
 This maps directly to the "human-like operator experience" doctrine (research/52):
 the operator should show the merchant a dashboard card, not a wall of text.
+But that behavior still depends on explicit tool invocation, not passive text
+formatting.
 
 ## Comparison With Other Frameworks
 
@@ -268,8 +288,9 @@ the operator should show the merchant a dashboard card, not a wall of text.
 | **LangChain** | Declarative (json-render) | React, Vue, Svelte, Angular | Progressive | Multi-framework | Needs adapter |
 
 OpenClaw's built-in systems are the strongest fit because they already run in
-WebView environments and have bidirectional communication. No adapter layer
-is needed — only a Telegram Mini App host that loads the A2UI renderer.
+WebView environments and already define a bidirectional A2UI host contract.
+We do not need a new rendering engine. We do need a Telegram-specific transport
+and callback adapter.
 
 ## Implications For WP-047
 
@@ -284,15 +305,16 @@ in Telegram, not just send text. The first live experience should include:
 
 This means M0 needs:
 - A Telegram Mini App that loads the A2UI renderer
-- A bridge between the OpenClaw gateway's `canvas.a2ui.pushJSONL` and the
-  Mini App WebView
-- A bridge from Mini App user interactions back to the OpenClaw agent
+- A Telegram-side adapter that hosts `openclaw-a2ui-host` and accepts v0.8 A2UI
+  messages
+- A Telegram-side callback path that relays A2UI user actions back to the agent
 
 ### System Prompt (M1) — Must Include Generative UI Instructions
 
-The system prompt must instruct the operator to prefer A2UI surfaces over
-plain text for structured information. This is part of the "human-like operator"
-doctrine — a business partner shows you a dashboard, they don't paste a table.
+The system prompt must instruct the operator to prefer the explicit A2UI
+rendering path over plain text for structured information. This is part of the
+"human-like operator" doctrine — a business partner shows you a dashboard, they
+don't paste a table.
 
 ### Pack Interface (M3) — A2UI Is the Default Rendering Path
 
@@ -323,10 +345,11 @@ We do not need to build a generative UI engine. OpenClaw already has one.
 A2UI provides declarative, catalog-based rendering with strong security
 properties. Canvas provides open-ended rendering for arbitrary content.
 
-The implementation gap is narrow: connect OpenClaw's existing A2UI/Canvas
-systems to the Telegram Mini App surface. The Mini App is a WebView — the
-A2UI Lit renderer runs in it directly. The agent already pushes A2UI JSONL
-payloads via the canvas tool.
+The implementation gap is still narrower than "build a UI engine from scratch,"
+but it is not zero: connect OpenClaw's existing A2UI host contract to the
+Telegram Mini App surface with a Telegram-specific transport and callback
+adapter. The Mini App is a WebView, so the A2UI Lit renderer can run there
+directly; the missing piece is the Telegram-side bridge.
 
 The system prompt must instruct the operator to use A2UI surfaces for
 structured information instead of plain text. This is the mechanism that

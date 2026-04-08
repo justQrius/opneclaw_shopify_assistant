@@ -128,9 +128,10 @@ Prove the end-to-end merchant experience:
 
 - Design and implement the signup → connect → deploy → first value flow
 - Set up Telegram bot with Mini App shell for rich artifacts
-- Connect OpenClaw's existing A2UI system to the Mini App WebView so the
-  operator can render declarative UI (cards, lists, approval flows) inline
-  (see research/53)
+- Connect OpenClaw's reusable A2UI host contract to the Mini App WebView so the
+  operator can render declarative UI (cards, lists, approval flows) inline;
+  do not assume the existing node-canvas transport is reusable as-is for
+  Telegram (see research/53)
 - Prove the operator can send a proactive morning brief or store status with
   inline A2UI artifacts (Card for summaries, List for line items, Button
   for approvals) — not plain text
@@ -145,9 +146,10 @@ Prove the end-to-end merchant experience:
 
 - Design the core operator system prompt with human-like personality (see
   research/52 "Human-Like Operator Experience")
-- Include generative UI instructions: operator prefers A2UI surfaces over plain
-  text for structured information (Card for summaries, List for items, Button
-  for approvals, TextField for input) (see research/53)
+- Include generative UI instructions: operator prefers the explicit A2UI-capable
+  rendering path over plain text for structured information (Card for
+  summaries, List for items, Button for approvals, TextField for input) (see
+  research/53)
 - Design pack-specific prompt fragment format
 - Design how prompt fragments compose when multiple packs are connected
 - Prove the agent can do "morning brief" and "store status" with just
@@ -259,9 +261,9 @@ Prove the end-to-end merchant experience:
       for brief, List for line items, Button for approval) — not just plain text
 - [ ] Operator personality is human-like (concise, situational, businesslike)
       — no AI-assistant tone in actual conversations
-- [ ] A2UI bridge between OpenClaw gateway and Telegram Mini App works:
-      agent pushes surfaceUpdate, Mini App renders Card/List/Button, user
-      interactions flow back to agent
+- [ ] Telegram A2UI adapter works: Mini App hosts `openclaw-a2ui-host`,
+      accepts v0.8 A2UI messages, renders Card/List/Button, and relays user
+      interactions back to the agent through a Telegram-specific callback path
 - [ ] Every custom tool classified as keep, replace, or simplify with target
       replacement
 - [ ] Live substrate catalog refreshed and cited for all replacement decisions
@@ -284,8 +286,9 @@ Prove the end-to-end merchant experience:
     human-like tone and no AI-assistant language
   - system prompt behavior test: ask operator to triage inbox or check store
     status, verify it uses native/connected substrate without custom tools
-  - Telegram Mini App test: verify rich artifact renders inline in the
-    channel
+  - Telegram Mini App test: load a Mini App page hosting `openclaw-a2ui-host`,
+    deliver a fixed v0.8 A2UI payload, verify Card/List/Button render, click an
+    action, and verify the callback reaches the agent/runtime path
 - Integration or boundary checks:
   - verify deprecated tools are no longer registered or are clearly marked
 - Manual smoke checks:
@@ -327,3 +330,4 @@ Prove the end-to-end merchant experience:
 - `[Claude Code] 2026-04-07T20:00:00Z` Drafted WP-047 based on research/51 findings. The core shift: the product is a configured agent instance with the right system prompt, connected substrate, and trust boundaries — not a pile of custom tools. Six of eleven Shopify plugin tool files are deprecated by this direction.
 - `[Owner] 2026-04-07T22:30:00Z` Reshaped WP-047 around the merchant-zero flow (D032). Milestones reordered: merchant experience first, then system prompt, then audit, then pack interface, then trust boundaries. Revenue gating moved out of scope per D032. Telegram Mini App is a first-class deliverable (D031).
 - `[Codex] 2026-04-07T23:10:00Z` Fixed two coordination-layer issues found in review: removed a duplicated D030 block from DECISIONS.md and strengthened research/52 with an explicit official-doc register plus per-platform verification notes so the channel audit is closer to the repo's live-catalog standard.
+- `[Codex] 2026-04-07T23:40:00Z` Tightened research/53 and WP-047 after runtime-source review: A2UI rendering is browser-portable, but the existing OpenClaw path is a node-canvas transport, not a ready-made Telegram bridge. Packet wording now requires a Telegram-specific A2UI transport/callback adapter and treats prompt guidance as dependent on an explicit A2UI-capable tool path. 
