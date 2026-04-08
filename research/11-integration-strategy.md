@@ -1,8 +1,9 @@
 # Integration Strategy: Official APIs, MCP Servers, and Reference Implementations
 
 *Governs how every capability beyond the Shopify plugin gets built or connected.
-The principle: only use official, vendor-maintained integrations — no community
-OpenClaw skills, no unvetted third-party packages in the agent's trust boundary.*
+The principle: prefer official, vendor-maintained integrations; where that is
+not available, only use explicitly reviewed and trustworthy alternatives. No
+unvetted community substrate should enter the agent's trust boundary by default.*
 
 ---
 
@@ -51,19 +52,43 @@ When a vendor publishes an official MCP server, this is the preferred integratio
 path: vendor-maintained, follows the vendor's own auth and rate-limit patterns,
 and automatically gets their updates.
 
-**Verified official MCP servers for our use cases:**
+**Verified official / trustworthy MCP servers for our use cases (updated April 2026):**
 
 | Service | MCP Server | Vendor-Maintained? | Key Capabilities |
 |---|---|---|---|
+| **Google Workspace** | `@googleworkspace/cli` (`gws mcp`) | ✅ Google | Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat |
 | **Shopify Storefront** | `shopify.dev/docs/apps/build/storefront-mcp` | ✅ Shopify | Product search, cart, policies, order status |
-| **Shopify Admin** | `shopify.dev/docs/agents/catalog/mcp` | ✅ Shopify | Catalog, orders (verify Admin API scope) |
-| **Stripe** | `github.com/stripe/agent-toolkit` | ✅ Stripe | Payments, invoices, customers, refunds, disputes |
-| **Notion** | `github.com/makenotion/notion-mcp-server` | ✅ Notion | Query DBs, create/update pages, search |
-| **GitHub** | `github.com/github/github-mcp-server` | ✅ GitHub | Issues, PRs, repos, code search |
-| **Klaviyo** | `github.com/mattcoatsworth/Klaviyo-MCP-Server` | ⚠️ Verify | Profiles, campaigns, flows, segments |
-| **Slack** | — | ❌ No official yet | Use official Bolt SDK in a plugin instead |
+| **Stripe** | `mcp.stripe.com` (remote) or `@stripe/mcp` (local) | ✅ Stripe | 23+ tools: payments, invoices, customers, refunds, disputes, balance |
+| **QuickBooks** | `github.com/intuit/quickbooks-online-mcp-server` | ✅ Intuit | QBO accounting data, read/write |
+| **Xero** | `github.com/XeroAPI/xero-mcp-server` | ✅ XeroAPI | Xero accounting API bridge |
+| **HubSpot** | `developers.hubspot.com/mcp` | ✅ HubSpot | CRM: contacts, companies, deals, tickets (read-only) |
+| **Salesforce** | Salesforce DX MCP Server | ✅ Salesforce | Full CRUD CRM records |
+| **Notion** | `developers.notion.com/docs/mcp` (remote) or `@notionhq/notion-mcp-server` (local) | ✅ Notion | 22 tools: pages, databases, blocks, comments, full CRUD |
+| **Slack** | Zencoder-maintained server (verify current stewardship before use) | ⚠️ Trusted/verify | Search, send messages, canvases |
+| **Linear** | Official Linear MCP | ✅ Linear | Full issue/project management |
+| **Asana** | `mcp.asana.com/v2/mcp` (remote) | ✅ Asana | Full Work Graph access |
+| **Atlassian** | Rovo MCP Server (GA Feb 2026) | ✅ Atlassian | Jira + Confluence |
+| **Klaviyo** | `developers.klaviyo.com/en/docs/klaviyo_mcp_server` | ✅ Klaviyo | Campaigns, flows, analytics |
+| **GitHub** | `api.githubcopilot.com/mcp/` (remote) or Docker image | ✅ GitHub | Issues, PRs, repos, CI, security |
 
-*⚠️ = check if maintained by the vendor directly or a community contributor.*
+**Gaps requiring custom integration:**
+
+| Service | Status | Notes |
+|---|---|---|
+| **Shopify Admin** | No official merchant-side MCP | Our custom plugin covers this. This is our moat. |
+| **Shipping/Logistics** | No MCP servers | ShipStation, EasyPost, Shippo all lack MCP |
+| **Discord** | No official MCP | Community implementations only |
+| **Mailchimp** | No official MCP | Klaviyo is the better ecommerce bet |
+| **Banking/Payroll** | No MCP | Gusto, Plaid, Mercury — none have MCP |
+
+*Note (April 2026): The Shopify Storefront MCP serves shoppers, not merchants.
+Shopify Admin MCP does not cover the merchant-operator use case. Our custom
+Shopify plugin remains necessary and is justified as our primary vertical moat.
+See research/51 for the full custom-code correction.*
+
+This table is a live operating artifact, not background research. Packet
+drafts, implementation plans, and reviews that rely on MCP/native substrate
+should cite and update this catalog when integration status changes.
 
 **How to add an MCP server to mcporter:**
 ```bash

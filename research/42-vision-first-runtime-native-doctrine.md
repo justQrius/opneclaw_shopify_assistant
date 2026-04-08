@@ -2,6 +2,18 @@
 
 Date: 2026-04-03
 
+Superseded note (2026-04-07):
+This doctrine remains valid in spirit but has been superseded by a deeper
+correction in [51 — Operator Package Architecture And Custom Code
+Correction](./51-operator-package-architecture-and-custom-code-correction.md).
+The key advance in `51` over `42`: `42` said "use runtime-native capability
+first" but still assumed custom operator layers were needed for cross-system
+synthesis, meeting prep, inbox triage, etc. `51` grounds that same instinct in
+an actual audit of both runtimes and the MCP ecosystem, and proves that the
+agent IS the synthesis layer — most custom operator tools should not exist as
+TypeScript at all. Read `51` as the current direction anchor; read `42` as the
+valid earlier correction that `51` extends.
+
 ## Purpose
 
 This note records a fundamental repo-level shift in how product, architecture,

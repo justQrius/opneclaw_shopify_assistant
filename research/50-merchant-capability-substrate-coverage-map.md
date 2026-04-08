@@ -2,6 +2,20 @@
 
 Date: 2026-04-06
 
+Correction note (2026-04-07):
+The substrate selection ladder in this document (section "Substrate Selection
+Ladder") remains valid. However, the assumption that "custom repo code last"
+still means "custom repo code for operator layers" has been corrected by
+[51 — Operator Package Architecture And Custom Code
+Correction](./51-operator-package-architecture-and-custom-code-correction.md).
+The current doctrine is: custom repo code is justified only for the Shopify
+Admin plugin, system prompt, trust boundaries, onboarding, tenant lifecycle,
+and routine spec format. Everything else should be system prompt instructions
++ official MCP servers + native runtime skills. The "Current Installed Reality"
+section below describes the state before the doc-51 correction; the deprecated
+tool files it lists (admin-tools, finance-tools, review-tools, memory-tools,
+followup-tools, supplier-tools) should be replaced, not strengthened.
+
 ## Purpose
 
 This note corrects a planning drift that showed up after `WP-041` through

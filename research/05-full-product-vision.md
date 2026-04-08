@@ -8,9 +8,21 @@ canonical doctrine and architecture set outrank those assumptions:
 [22](./22-reference-architecture-for-a-private-personal-assistant-platform.md),
 [23](./23-technology-decision-scorecard-for-an-agent-native-platform.md), and
 [27](./27-research-consolidation-and-canonical-map.md). The newest product-
-development correction is [42](./42-vision-first-runtime-native-doctrine.md):
-vision and user experience come first, and there is no artificial cap on the
-operator product because of the current implementation or current packet shape.
+development correction is [51](./51-operator-package-architecture-and-custom-code-correction.md):
+the product is a configured agent instance, not a pile of custom tools. Most
+operator capabilities (meeting prep, inbox triage, finance prep, review packets,
+follow-ups, supplier coordination) should be system prompt instructions + native
+substrate + official MCP servers, not custom TypeScript. Only the Shopify Admin
+plugin, the system prompt, trust boundaries, onboarding, and tenant lifecycle
+justify custom code.
+
+The earlier correction in [42](./42-vision-first-runtime-native-doctrine.md)
+remains valid but is now superseded by the deeper reset in [51](./51-operator-package-architecture-and-custom-code-correction.md).
+
+Tier 2 and Tier 3 capability tables below that describe building custom plugins
+for each integration should be read as the historical plan, not the current
+direction. The current direction is: official MCP servers and native runtime
+skills for everything except Shopify Admin, which remains a custom plugin.
 
 *Built on OpenClaw. The Shopify plugin was experiment one. This is the full picture.*
 

@@ -29,9 +29,25 @@ For non-trivial work, use:
 
 Do not rely on generic recollection when the answer is likely to have changed.
 
-### 4. Evaluate runtime-native and existing OSS capability before custom architecture
+### 4. The agent is the synthesis layer — do not build custom orchestration
 
-Default sourcing order:
+Before writing any custom tool code, ask: can the agent do this natively with
+the right system prompt instructions, connected substrate, runtime
+configuration, and trust policy?
+
+Both runtimes provide cross-tool reasoning across all connected tools in a
+single conversation turn. The agent can call Shopify data, Gmail, Calendar,
+web search, memory, and MCP tools in sequence without custom orchestration.
+Most operator capabilities (meeting prep, inbox triage, finance prep, review
+packets, follow-ups, supplier coordination) emerge from system prompt
+instructions + native substrate, not from hand-coded TypeScript.
+
+Custom code is justified only when:
+- No official MCP server or native skill exists (Shopify Admin plugin)
+- The product feel requires it (system prompt, onboarding, trust boundaries)
+- Agent reasoning genuinely cannot cover the gap
+
+Default sourcing order (unchanged):
 
 - runtime built-ins
 - official plugins
@@ -41,8 +57,12 @@ Default sourcing order:
 - proven OSS building blocks
 - custom repo code last
 
-Do not build custom surrounding layers before checking whether the runtimes or
-existing OSS already solve the problem well enough.
+But now with the stronger default: if the agent can do it with instructions
+and connected substrate, do not build custom code at all. If a repo-owned
+owner-surface layer is already live, deprecate it and retire it only after the
+configured replacement is proven on the target runtime.
+Do not give deprecated owner-surface layers standalone packet time except where
+strictly needed to keep the current surface safe until replacement lands.
 
 ### 5. Use coding agents as specialized workers, not as interchangeable chatbots
 
@@ -174,6 +194,47 @@ reliability, groundedness, observability, deploy/ops, performance, or polish:
 3. Real repos and reference implementations
 4. Broader web or market sources
 5. Experimental or trend-driven sources
+
+## Capability Pack Model
+
+A capability pack is not TypeScript code. It is:
+
+1. An MCP server connection or native skill activation
+2. A system prompt fragment that tells the agent how to use it
+3. Trust boundary rules for that pack's tools
+
+## Product Surface Model
+
+Two product surfaces, distinct roles:
+
+1. **The channel** (Telegram primary) — where the operator lives and where
+   the merchant spends 95% of their time. Rich interactions (dashboards,
+   approvals, review packets, generative UI) happen inline via Mini Apps,
+   not deferred to a web app.
+2. **The merchant web app** — the management plane for signup, onboarding,
+   pack connection, trust boundary settings, billing, and audit history.
+
+Design rule: if a feature requires the merchant to leave the channel to use
+it, question whether the channel surface is strong enough rather than routing
+to the web app by default.
+
+## Merchant-Zero Flow First
+
+The owner is the first merchant. Before defining pack interfaces and trust
+boundary schemas, prove the actual merchant experience end to end: signup →
+connect systems → deploy → first interaction → ongoing value. Architecture
+follows product pressure.
+
+When adding a new entrepreneur capability, the default question is:
+"Which official MCP server or native skill provides this, and what system
+prompt fragment makes the agent use it well?"
+
+Not: "What custom tool should we write?"
+
+This requires a live verified substrate catalog. Maintain a current list of
+official, vendor-maintained, or otherwise explicitly trusted MCP servers,
+native skills, CLIs, and other agent-usable tooling, and consult it during
+packet drafting, implementation, and review.
 
 ## Default Work Split
 

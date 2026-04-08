@@ -2,6 +2,15 @@
 
 Date: 2026-04-03
 
+Correction note (2026-04-07):
+The implementation method recommendations in this document remain generally
+valid, but the default has shifted: where this document recommends "custom
+build" for an operator capability, the current direction (research/51) is to
+use system prompt instructions + native runtime skills + official MCP servers
+instead of custom TypeScript. The Shopify Admin plugin remains the one justified
+deep custom integration. Dual-runtime parity (referenced in related docs 35 and
+38) has been deferred indefinitely per D030.
+
 ## Purpose
 
 This document consolidates:

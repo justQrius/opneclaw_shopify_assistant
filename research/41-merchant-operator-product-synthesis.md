@@ -3,10 +3,13 @@
 Date: 2026-04-03
 
 Update note:
-This synthesis remains useful, but the repo has since adopted an even stronger
-directional correction in [42 — Vision-First, Runtime-Native Doctrine](./42-vision-first-runtime-native-doctrine.md).
-Read `42` when deciding whether architecture should be added now, later, or not
-at all.
+This synthesis remains useful for its merchant-workflow-first framing and the
+two-plane model (read/investigate vs action/authority). However, the repo has
+since adopted a deeper correction in [51 — Operator Package Architecture And
+Custom Code Correction](./51-operator-package-architecture-and-custom-code-correction.md).
+Read `51` as the current direction anchor. The key advance: `51` proves that
+most custom operator tools should not exist as TypeScript — the agent IS the
+synthesis layer when given the right tools and system prompt.
 
 ## Purpose
 

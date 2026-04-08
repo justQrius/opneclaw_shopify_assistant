@@ -865,3 +865,65 @@ quality log keeps those issues visible, reviewable, and ready for later work
 while protecting the mainline product sequence.
 
 **Participants:** Codex, Owner
+
+### D029 — Operator product is a configured agent instance, not a pile of custom tools (2026-04-07)
+
+**Decision:** The product is a configured, opinionated agent instance with the
+right substrate connected and the right system prompt and memory. Most operator
+capabilities (meeting prep, inbox triage, finance prep, review packets,
+follow-ups, supplier coordination) should be delivered through system prompt
+instructions + native runtime skills + official or otherwise explicitly trusted
+MCP/CLI substrate, not new custom TypeScript. This is grounded in fresh audits
+of both runtimes and the MCP ecosystem (research/51).
+
+Key implications:
+- Six of eleven Shopify plugin tool files are deprecated as long-term live
+  owner-surface layers: admin-tools, finance-tools, review-tools,
+  memory-tools, followup-tools, supplier-tools
+- The Shopify Admin plugin remains justified as the one deep custom integration
+  (no official MCP exists for merchant-side Shopify operations)
+- A capability pack = MCP server connection + system prompt fragment + trust
+  boundary rules (configuration, not code)
+- A live verified substrate catalog must be maintained and cited in planning,
+  implementation, and review
+- Deprecated owner-surface layers are retired from the live surface only after
+  their configured replacements are proven on the target runtime
+- Deprecated owner-surface layers must not consume standalone roadmap/packet
+  time beyond what is strictly required to keep the current surface safe until
+  replacement is live
+- Revenue gating should be on intelligence depth, not integration count
+- Custom code concentrates on: system prompt, trust boundaries, onboarding,
+  tenant lifecycle, the Shopify plugin, and routine spec format
+
+**Rationale:** Fresh audits of OpenClaw (v2026.3.3), Hermes (v0.6.0+), and the
+MCP ecosystem (April 2026) prove that both runtimes provide cross-tool
+reasoning across all connected tools in a single conversation turn, and that
+official MCP servers cover the core entrepreneur stack (Google Workspace,
+Stripe, QuickBooks, Xero, HubSpot, Salesforce, Notion, Slack, Linear, Asana,
+Atlassian, Klaviyo, GitHub). Building custom TypeScript for things the agent
+does natively with the right instructions is the repo's biggest historical
+mistake.
+
+**Participants:** Claude Code, Owner
+
+### D030 — Dual-runtime parity is deferred indefinitely (2026-04-07)
+
+**Decision:** Dual-runtime parity between OpenClaw and Hermes is deferred
+indefinitely. Pick one runtime, configure it well, and ship. The capability
+overlap is approximately 90%. Runtime parity consumed significant planning
+energy across multiple packets and research documents without delivering
+product. Only revisit if the chosen runtime creates a material product
+limitation.
+
+This partially supersedes D014 (Hermes as primary surface) and the dual-runtime
+proposal in research/38. The composite architecture in research/35 remains
+valid as a reference model, but maintaining two parallel runtime surfaces is
+no longer a program priority.
+
+**Rationale:** WP-046 (dual-runtime parity) was the wrong next packet. The
+binding constraint is product packaging, not runtime comparison. Both runtimes
+are strong enough to ship. The entrepreneur does not care which runtime
+underpins the operator. Focusing on one runtime and packaging the product is
+the right move.
+
+**Participants:** Claude Code, Owner

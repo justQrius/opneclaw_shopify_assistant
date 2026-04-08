@@ -10,9 +10,15 @@ runtime, can we fill the architectural gaps around it? This doc explores that
 composition model.
 
 Update note:
-Read this together with [42 — Vision-First, Runtime-Native Doctrine](./42-vision-first-runtime-native-doctrine.md).
-The composition model remains useful, but the repo no longer treats "build the
-surrounding architecture first" as the default product-development order.
+Read this together with [42 — Vision-First, Runtime-Native Doctrine](./42-vision-first-runtime-native-doctrine.md)
+and [51 — Operator Package Architecture And Custom Code Correction](./51-operator-package-architecture-and-custom-code-correction.md).
+The composition model remains useful as a reference architecture, but the repo
+no longer treats "build the surrounding architecture first" as the default
+product-development order. Additionally, D030 defers dual-runtime parity
+indefinitely — maintaining two parallel runtime surfaces is no longer a program
+priority. The missing infrastructure layers (Temporal workflows, policy broker,
+audit model) should be added when the product surface proves they are needed,
+not pre-built.
 
 **Prior reading:** research/22 (reference architecture), research/33 (Hermes
 evaluation), research/34 (LangGraph evaluation), research/16 (runtime selection).

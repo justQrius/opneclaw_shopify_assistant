@@ -2,11 +2,20 @@
 
 Date: 2026-04-03
 
+Superseded note (2026-04-07):
+The dual-runtime policy in this document (item 1: "Both OpenClaw and Hermes
+should be implemented and maintained") has been superseded by D030: dual-runtime
+parity is deferred indefinitely. The version tracking process (item 2), the
+capability mapping (item 3), and the official integrations catalog (item 4)
+remain useful as reference. The current direction is: pick one runtime, ship
+the product, and only revisit runtime choice if it creates a material product
+limitation. See research/51 for the full correction.
+
 ## Purpose
 
 This document establishes:
 
-1. **Dual-runtime policy** — Both OpenClaw and Hermes should be implemented and maintained
+1. ~~**Dual-runtime policy** — Both OpenClaw and Hermes should be implemented and maintained~~ **Superseded by D030**
 2. **Version tracking process** — Always use latest versions with changelog analysis
 3. **Capability mapping** — Which implementation method (plugin, skill, MCP, CLI) fits each use case
 4. **Official integrations catalog** — What's available vs what needs to be built

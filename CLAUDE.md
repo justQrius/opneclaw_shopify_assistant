@@ -26,7 +26,13 @@ extensions/shopify-assistant/     # The plugin (self-contained, ships to clients
     ├── sync-debounced.ts        # Debounced sync runner
     ├── webhook.ts               # Shopify webhook receiver/validation
     ├── webhook-replay.ts        # Webhook replay/idempotency helpers
-    └── utils.ts                 # Shared helpers
+    ├── utils.ts                 # Shared helpers
+    ├── admin-tools.ts           # DEPRECATED — replace with system prompt + native skills/MCP (see research/51)
+    ├── finance-tools.ts         # DEPRECATED — replace with system prompt + Shopify plugin + accounting MCP
+    ├── review-tools.ts          # DEPRECATED — replace with system prompt + native Docs/Sheets/Drive
+    ├── memory-tools.ts          # DEPRECATED — replace with native runtime memory
+    ├── followup-tools.ts        # DEPRECATED — replace with native memory + cron
+    └── supplier-tools.ts        # DEPRECATED — replace with system prompt + native Gmail/Calendar + memory
 
 tests/cron.e2e.test.ts            # Monorepo-only E2E test (runs inside OpenClaw source tree)
 research/                         # Product research docs (dev only, not shipped)
@@ -65,21 +71,47 @@ Implementation / enforcement support docs:
 
 Canonical research anchors:
 
+- `research/51-operator-package-architecture-and-custom-code-correction.md` — **direction anchor: what we build with**
+- `research/52-product-surface-architecture-channel-choice-and-merchant-zero-flow.md` — **direction anchor: what the merchant experiences**
 - `research/05-full-product-vision.md`
-- `research/41-merchant-operator-product-synthesis.md`
 - `research/42-vision-first-runtime-native-doctrine.md`
+- `research/45-open-ended-agentic-surface-and-emergent-routines.md`
+- `research/50-merchant-capability-substrate-coverage-map.md`
 - `research/20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md`
 - `research/22-reference-architecture-for-a-private-personal-assistant-platform.md`
-- `research/23-technology-decision-scorecard-for-an-agent-native-platform.md`
-- `research/27-research-consolidation-and-canonical-map.md`
 
-Current doctrine shift:
+Current doctrine (as of `research/51` + `research/52`):
 
-- vision and user experience come first, with no artificial cap on ambition
-- Hermes/OpenClaw and their ecosystem should be used as strong native product surfaces
-- architecture and control primitives should be added by proven need, not built ahead of product pressure
-- merchant workflows and operator feel outrank tool-category planning
-- broad product capability should come before non-blocking optimization and hardening passes
+- the product is a configured agent instance, not a pile of custom tools
+- the agent IS the synthesis layer — do not build custom orchestration for
+  what the LLM can handle natively when given the right tools, runtime
+  configuration, trust policy, and system prompt
+- system prompt + native skills + official MCP servers replace most repo-owned
+  operator tools (admin-tools, finance-tools, review-tools, memory-tools,
+  followup-tools, supplier-tools are all deprecated)
+- the Shopify Admin plugin is our one justified deep custom integration (no
+  official MCP exists for merchant-side Shopify operations)
+- custom code should concentrate on: system prompt, trust boundaries, onboarding,
+  tenant lifecycle, the Shopify plugin, and routine spec format
+- capability packs = MCP server connection + prompt fragment + trust rules
+- maintain a live verified substrate catalog of official/vendor-maintained/
+  otherwise trusted MCPs, native skills, CLIs, and agent-usable tools, and
+  use it during planning, implementation, and review
+- deprecated owner-surface layers are temporary bridges only and should not get
+  standalone roadmap time beyond safe replacement
+- gate revenue on intelligence depth, not integration count
+- the channel IS the product — not a delivery pipe, the primary surface where
+  the merchant lives with their operator
+- Telegram is the primary shipping channel — Mini Apps enable rich artifacts,
+  approval workflows, and generative UI inline in the chat
+- two product surfaces: channel (live daily interaction) + merchant web app
+  (signup, configuration, management, audit archive)
+- rich interactions happen in the channel, not deferred to the web app
+- merchant-zero end-to-end flow comes first — the owner is the first merchant,
+  and the product is judged by the full journey from signup to first value
+- human-like operator experience — concise, situational, confident,
+  businesslike, natural language. No "AI assistant" tone
+- dual-runtime parity is deferred indefinitely — pick one and ship
 - non-blocking quality issues should be logged in `.handoff/QUALITY.md`, not allowed to hijack the active packet by default
 
 Execution rules:
