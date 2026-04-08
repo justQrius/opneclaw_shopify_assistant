@@ -6,29 +6,24 @@ Inspect the current git diff for obvious packet and harness hygiene violations.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
+import re
 import subprocess
 from pathlib import Path
 
-
-APPROVED_STATUS_PREFIXES = [
-    "approved",
-    "in-progress",
-    "review-requested",
-    "review-complete",
-    "done",
-]
 
 DURABLE_LOG_PATHS = {
     ".handoff/CURRENT.md",
     ".handoff/DECISIONS.md",
     ".handoff/REVIEWS.md",
     ".handoff/RELEASES.md",
+    ".handoff/QUALITY.md",
 }
 
 HARNESS_PATH_PREFIXES = (
-    ".handoff/",
     "docs/engineering/",
+    ".handoff/templates/",
     ".github/workflows/",
     "scripts/",
 )
@@ -36,9 +31,8 @@ HARNESS_PATH_PREFIXES = (
 HARNESS_SINGLE_FILES = {
     "AGENTS.md",
     "CLAUDE.md",
+    "Taskfile.yml",
 }
-
-NO_ACTIVE_SENTINEL = "No active work packet."
 
 
 def run_git(repo_root: Path, *args: str) -> str:
@@ -48,27 +42,25 @@ def run_git(repo_root: Path, *args: str) -> str:
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     return result.stdout
 
 
 def parse_changed_files(repo_root: Path) -> list[str]:
-    output = run_git(repo_root, "status", "--porcelain", "--untracked-files=all")
+    output = run_git(repo_root, "status", "--porcelain")
     changed: list[str] = []
     for line in output.splitlines():
         if len(line) < 4:
             continue
-        path_text = line[3:]
+        path_text = line[3:].strip()
         if " -> " in path_text:
             path_text = path_text.split(" -> ", 1)[1]
         changed.append(path_text.replace("\\", "/"))
     return changed
 
 
-def parse_current_state(text: str) -> tuple[bool, str, str]:
-    if any(line.strip() == NO_ACTIVE_SENTINEL for line in text.splitlines()):
-        return False, "", ""
-
+def parse_status_and_packet_id(text: str) -> tuple[str, str]:
     status = ""
     packet_id = ""
     for line in text.splitlines():
@@ -76,81 +68,135 @@ def parse_current_state(text: str) -> tuple[bool, str, str]:
             status = line.split(":", 1)[1].strip()
         elif line.startswith("- Packet ID:"):
             packet_id = line.split(":", 1)[1].strip()
-    return True, status, packet_id
+    return status, packet_id
+
+
+def extract_declared_path_patterns(raw_value: str) -> list[str]:
+    value = raw_value.strip().strip("`")
+    if not value:
+        return []
+
+    extracted = re.findall(r"`([^`]+)`", value)
+    if extracted:
+        return [item.replace("\\", "/") for item in extracted]
+
+    lowered = value.lower()
+    for prefix in ("new:", "updated:", "existing:", "removed:", "delete:", "deprecated:"):
+        if lowered.startswith(prefix):
+            value = value[len(prefix):].strip()
+            break
+
+    for separator in (" — ", " ("):
+        if separator in value:
+            value = value.split(separator, 1)[0].strip()
+
+    return [value.replace("\\", "/")] if "/" in value or "." in value else []
+
+
+def parse_affected_file_patterns(text: str) -> list[str]:
+    lines = text.splitlines()
+    in_affected = False
+    in_files = False
+    patterns: list[str] = []
+
+    for raw_line in lines:
+        line = raw_line.rstrip()
+        stripped = line.strip()
+
+        if stripped == "## Affected Areas":
+            in_affected = True
+            in_files = False
+            continue
+        if in_affected and stripped.startswith("## "):
+            break
+        if not in_affected:
+            continue
+
+        if stripped == "- Files:":
+            in_files = True
+            continue
+        if stripped.startswith("- Systems:") or stripped.startswith("- Trust boundaries:"):
+            in_files = False
+            continue
+        if in_files and stripped.startswith("- "):
+            patterns.extend(extract_declared_path_patterns(stripped[2:]))
+
+    return patterns
 
 
 def status_allows_nontrivial_work(status: str) -> bool:
-    normalized = status.lower().strip()
-    return any(normalized.startswith(prefix) for prefix in APPROVED_STATUS_PREFIXES)
+    normalized = status.strip().lower()
+    return normalized.startswith(("approved", "in-progress", "review-requested"))
 
 
 def is_harness_path(path_text: str) -> bool:
     return path_text in HARNESS_SINGLE_FILES or path_text.startswith(HARNESS_PATH_PREFIXES)
 
 
-def is_nontrivial_change(path_text: str) -> bool:
-    if path_text.startswith(("scripts/", ".github/workflows/", "docs/engineering/")):
-        return True
-    if path_text in HARNESS_SINGLE_FILES:
-        return True
-    if path_text.endswith(".md"):
-        return False
-    return True
-
-
-def allows_idle_closeout(changed_files: list[str]) -> bool:
-    archive_changes = [path for path in changed_files if path.startswith(".handoff/archive/")]
-    return bool(
-        archive_changes
-        and ".handoff/REVIEWS.md" in changed_files
-    )
+def is_declared_affected_path(path_text: str, patterns: list[str]) -> bool:
+    normalized = path_text.replace("\\", "/")
+    for pattern in patterns:
+        if fnmatch.fnmatch(normalized, pattern):
+            return True
+    return False
 
 
 def check_scope(repo_root: Path) -> dict:
     issues: list[str] = []
     warnings: list[str] = []
-
-    current_path = repo_root / ".handoff" / "CURRENT.md"
-    if not current_path.exists():
-        return {"issues": ["Missing .handoff/CURRENT.md"], "warnings": warnings}
-
     changed_files = parse_changed_files(repo_root)
+
     if not changed_files:
         return {"issues": issues, "warnings": warnings, "changed_files": changed_files}
 
-    current_text = current_path.read_text(encoding="utf-8")
-    has_active_packet, status, packet_id = parse_current_state(current_text)
+    current_path = repo_root / ".handoff" / "CURRENT.md"
+    if not current_path.exists():
+        issues.append("Missing .handoff/CURRENT.md")
+        return {"issues": issues, "warnings": warnings, "changed_files": changed_files}
 
-    nontrivial_changes = [path for path in changed_files if is_nontrivial_change(path)]
-    if nontrivial_changes and not has_active_packet:
-        if not allows_idle_closeout(changed_files):
-            issues.append("Non-trivial changes are present, but CURRENT.md has no active work packet")
-    elif nontrivial_changes and not status_allows_nontrivial_work(status):
+    current_text = current_path.read_text(encoding="utf-8")
+    status, packet_id = parse_status_and_packet_id(current_text)
+    declared_affected_files = parse_affected_file_patterns(current_text)
+
+    if not packet_id:
+        issues.append("CURRENT.md is missing Packet ID")
+
+    if not status:
+        issues.append("CURRENT.md is missing Status")
+
+    nontrivial_changes = [
+        path
+        for path in changed_files
+        if not path.endswith(".md") or path.startswith(("scripts/", ".github/", "docs/engineering/"))
+    ]
+    if nontrivial_changes and not status_allows_nontrivial_work(status):
         issues.append(
-            "Non-trivial changes are present, but the active packet is not in an approved working state"
+            "Implementation-like changes are present, but the active packet is not in an approved working state"
         )
 
     harness_changes = [path for path in changed_files if is_harness_path(path)]
-    if harness_changes and not DURABLE_LOG_PATHS.intersection(changed_files):
+    if harness_changes and not any(path in changed_files for path in DURABLE_LOG_PATHS):
         issues.append(
             "Harness changes are present without any durable log updates in CURRENT.md, DECISIONS.md, REVIEWS.md, or RELEASES.md"
         )
 
-    if harness_changes and ".handoff/CURRENT.md" not in changed_files and not allows_idle_closeout(changed_files):
+    if ".handoff/CURRENT.md" not in changed_files and harness_changes:
         warnings.append("Harness changes are present without a CURRENT.md note update")
 
-    normalized_status = status.lower().strip()
-    if normalized_status.startswith("review-requested") and ".handoff/REVIEWS.md" not in changed_files:
-        warnings.append(
-            f"Packet {packet_id} is review-requested and current changes do not yet update REVIEWS.md"
-        )
-    elif (
-        normalized_status.startswith("review-complete")
-        or normalized_status.startswith("done")
-    ) and ".handoff/REVIEWS.md" not in changed_files:
-        issues.append(
-            f"Packet {packet_id} is {status}, but current changes do not update REVIEWS.md"
-        )
+    if packet_id and status.lower().startswith("review") and ".handoff/REVIEWS.md" not in changed_files:
+        warnings.append(f"Packet {packet_id} is in review state and current changes do not touch REVIEWS.md")
+
+    undeclared_paths = []
+    for path in changed_files:
+        if is_harness_path(path):
+            continue
+        if path in DURABLE_LOG_PATHS:
+            continue
+        if is_declared_affected_path(path, declared_affected_files):
+            continue
+        undeclared_paths.append(path)
+    for path in undeclared_paths:
+        warnings.append(f"Changed file is not declared under Affected Areas -> Files: {path}")
 
     return {"issues": issues, "warnings": warnings, "changed_files": changed_files}
 
@@ -171,11 +217,6 @@ def main() -> int:
 
     print(f"Repository: {repo_root}")
     print(f"Status: {status}")
-    print("Changed files:")
-    for item in result.get("changed_files", []):
-        print(f"  - {item}")
-    if not result.get("changed_files"):
-        print("  - none")
     print("Issues:")
     for item in result["issues"]:
         print(f"  - {item}")
@@ -185,6 +226,11 @@ def main() -> int:
     for item in result["warnings"]:
         print(f"  - {item}")
     if not result["warnings"]:
+        print("  - none")
+    print("Changed files:")
+    for path in result["changed_files"]:
+        print(f"  - {path}")
+    if not result["changed_files"]:
         print("  - none")
     return 0 if status == "pass" else 1
 

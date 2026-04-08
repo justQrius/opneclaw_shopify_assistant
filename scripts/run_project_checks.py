@@ -1,51 +1,70 @@
 #!/usr/bin/env python3
 """
-Run the repo's standard harness checks and optional project stack checks.
+Run stack-aware project checks for the current repository.
 """
 
 from __future__ import annotations
 
 import argparse
-import subprocess
-import sys
+import os
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 
-def run_step(repo_root: Path, label: str, command: list[str]) -> None:
-    print(f"[run_project_checks] {label}: {' '.join(command)}")
-    subprocess.run(command, cwd=repo_root, check=True)
+def has_any(repo_root: Path, *patterns: str) -> bool:
+    return any(any(repo_root.glob(pattern)) for pattern in patterns)
 
 
-def resolve_npm_command() -> str:
-    for candidate in ("npm", "npm.cmd"):
+def run(repo_root: Path, *command: str, env: dict[str, str] | None = None) -> None:
+    print(f"+ {' '.join(command)}")
+    merged_env = os.environ.copy()
+    if env:
+        merged_env.update(env)
+    subprocess.run(command, cwd=repo_root, check=True, env=merged_env)
+
+
+def resolve_command(*candidates: str) -> str:
+    for candidate in candidates:
         resolved = shutil.which(candidate)
         if resolved:
             return resolved
-    raise RuntimeError("npm is not available on PATH")
+    raise FileNotFoundError(f"Command not found on PATH: {', '.join(candidates)}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("repo_path", nargs="?", default=".", help="Repository path")
-    parser.add_argument("--include-project", action="store_true", help="Also run stack-specific project checks")
-    parser.add_argument("--install", action="store_true", help="Install project dependencies before stack checks")
+    parser.add_argument("repo_path", nargs="?", default=".", help="Path to the repository")
     args = parser.parse_args()
 
     repo_root = Path(args.repo_path).resolve()
 
-    run_step(repo_root, "audit_repo", [sys.executable, "scripts/audit_repo.py", "."])
-    run_step(repo_root, "check_packet_scope", [sys.executable, "scripts/check_packet_scope.py", "."])
-    run_step(repo_root, "check_agent_drift", [sys.executable, "scripts/check_agent_drift.py", "."])
+    if has_any(repo_root, "go.mod"):
+        run(repo_root, "go", "vet", "./...")
+        run(repo_root, "go", "test", "./...")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            target = str(Path(temp_dir) / "agentd-linux-amd64")
+            run(
+                repo_root,
+                "go",
+                "build",
+                "-o",
+                target,
+                "./cmd/agentd",
+                env={"GOOS": "linux", "GOARCH": "amd64"},
+            )
 
-    package_json = repo_root / "package.json"
-    package_lock = repo_root / "package-lock.json"
-    if args.include_project and package_json.exists():
-        npm_command = resolve_npm_command()
-        if args.install and package_lock.exists():
-            run_step(repo_root, "npm_ci", [npm_command, "ci"])
-        run_step(repo_root, "npm_test", [npm_command, "test"])
+    if has_any(repo_root, "package.json"):
+        run(repo_root, resolve_command("npm", "npm.cmd"), "test")
 
+    if has_any(repo_root, "pyproject.toml", "setup.py"):
+        run(repo_root, "python", "-m", "pytest")
+
+    if has_any(repo_root, "Cargo.toml"):
+        run(repo_root, "cargo", "test")
+
+    print("Project checks: pass")
     return 0
 
 

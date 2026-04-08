@@ -130,8 +130,20 @@ Execution rules:
 - record meaningful deployable changes in `.handoff/RELEASES.md`
 - record durable architectural choices in `.handoff/DECISIONS.md`
 - record deferred quality and hardening work in `.handoff/QUALITY.md`
+- check the central Knowledge Base with `/kb search <topic>` before net-new research
+  or design when prior art could matter
 - run `python scripts/audit_repo.py .` and `python scripts/check_packet_scope.py .`
   for harness-sensitive changes
+
+## Current Repo Invariants
+
+- OpenClaw gateway tool registrations must implement `execute(toolCallId, rawArgs)`.
+- `openclaw.plugin.json` must stay semantically aligned with config code and validation.
+- Linux source deploys require clearing `/tmp/tsx-1000` before restarting the gateway.
+- Shopify webhooks require a publicly reachable HTTPS callback and the app client
+  secret (`shpss_...`) as the HMAC secret source.
+- Agent access to plugin tools depends on `tools.allow` including `group:plugins`.
+- `tests/cron.e2e.test.ts` remains monorepo-only and must not move into the plugin.
 
 ## Development Workflow
 
@@ -307,18 +319,22 @@ journalctl --user -u openclaw-gateway -n 200
 Git commit bodies are the ground truth. This file distills lessons that remain
 relevant for future sessions.
 
-## Collaboration Process: Claude Code + Codex + OpenCode + Owner
+## Collaboration Process
 
 This project uses a four-party workflow. Read this section before doing any work.
 
 ### Roles
 
-| Role | Agent | Responsibilities |
+| Role | Capability | Current assignment |
 |---|---|---|
-| **Planner / Reviewer** | Claude Code (reads CLAUDE.md) | Research, architecture, work packet drafting, code review, security review |
-| **Implementor / Integrator** | Codex (you) | Main implementation path, testing, integration, reviewing packet feasibility and edge cases |
-| **Parallel Execution / Investigation** | OpenCode | Parallel spikes, isolated subproblems, scaffolding, adjunct tests/evals, external repo and docs investigation |
-| **Approver** | Owner (human) | Final approval, tiebreaker, priority decisions |
+| **Planner** | Designs work packets, sequences work, frames research | Claude Code |
+| **Implementor** | Writes and integrates code on the main path | Codex |
+| **Reviewer** | Reviews diffs for correctness, security, and deploy risk | Claude Code |
+| **Investigator** | Runs isolated spikes, debugging, and support research | OpenCode |
+| **Approver** | Final sign-off, priority, and risk acceptance | Owner |
+
+Roles are capability-based. These assignments are the current defaults in this
+repo, not immutable product-specific identities.
 
 OpenCode note:
 

@@ -21,7 +21,7 @@ What problem are we solving?
 
 ## User / Job To Be Done
 
-Who needs this change and what job are they trying to complete?
+Whose job are we helping, and what outcome are they trying to achieve?
 
 ## Vision Link
 
@@ -39,15 +39,15 @@ remain true?
 ## Root Constraint / Invariant
 
 What trust boundary, runtime rule, or non-negotiable constraint must remain
-true?
+true even if implementation details change?
 
 ## Assumptions To Test
 
-Which assumptions is this slice testing directly?
+What key assumptions does this slice need to validate or invalidate?
 
 ## Smallest Learning Slice
 
-What is the narrowest reversible change that teaches something important?
+What is the smallest slice that delivers value and teaches something important?
 
 ## Thin-Slice Scope
 
@@ -68,6 +68,9 @@ What is intentionally deferred?
 ### Internal
 
 - Relevant `research/` docs:
+- Relevant `docs/planning/` docs:
+- Relevant `docs/design/` docs:
+- Relevant `docs/architecture/` docs:
 - Relevant `docs/engineering/` docs:
 - Relevant local code:
 
@@ -76,6 +79,10 @@ What is intentionally deferred?
 - Official docs:
 - Reference implementations / repos / examples:
 - Other supporting sources:
+
+## Evidence Manifest (optional)
+
+- list expected evidence artifacts here when review depends on a real bundle
 
 ## Acceptance Criteria
 
@@ -105,7 +112,4 @@ briefly and record the durable versions in `.handoff/QUALITY.md`.
 
 ## Notes / Discussion
 
-- `[Claude] 2026-03-06T00:00:00Z ...`
-- `[Codex] 2026-03-06T00:00:00Z ...`
-- `[OpenCode] 2026-03-06T00:00:00Z ...`
-- `[Owner] 2026-03-06T00:00:00Z ...`
+- add real timestamped notes only when they exist

@@ -16,13 +16,21 @@ REQUIRED_PATHS = [
     "CLAUDE.md",
     ".handoff/CURRENT.md",
     ".handoff/REVIEWS.md",
+    ".handoff/RELEASES.md",
     ".handoff/templates/work-packet.md",
     ".github/workflows/harness-checks.yml",
     "docs/engineering/15-implementation-development-principles.md",
     "docs/engineering/16-first-principles-and-design-thinking.md",
     "docs/engineering/17-mechanical-enforcement.md",
     "scripts/audit_repo.py",
+    "scripts/check_agent_drift.py",
     "scripts/check_packet_scope.py",
+    "scripts/run_project_checks.py",
+    "Taskfile.yml",
+]
+
+OPTIONAL_PATHS = [
+    "scripts/scan_recurring_findings.py",
 ]
 
 REQUIRED_HEADER_FIELDS = [
@@ -79,8 +87,6 @@ ALLOWED_STATUS_PREFIXES = [
     "done",
 ]
 
-NO_ACTIVE_SENTINEL = "No active work packet."
-
 
 def load_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
@@ -106,13 +112,31 @@ def has_section(text: str, section_name: str) -> bool:
     return re.search(pattern, text, flags=re.MULTILINE) is not None
 
 
+def extract_section_lines(text: str, section_name: str) -> list[str]:
+    lines = text.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip() == f"## {section_name}":
+            start = index + 1
+            break
+    if start is None:
+        return []
+
+    end = len(lines)
+    for index in range(start, len(lines)):
+        if lines[index].startswith("## "):
+            end = index
+            break
+    return [line.rstrip() for line in lines[start:end] if line.strip()]
+
+
+def extract_current_repo_invariants(text: str) -> list[str]:
+    return extract_section_lines(text, "Current Repo Invariants")
+
+
 def status_is_allowed(status: str) -> bool:
     normalized = status.strip().lower()
     return any(normalized.startswith(prefix) for prefix in ALLOWED_STATUS_PREFIXES)
-
-
-def current_is_idle(text: str) -> bool:
-    return any(line.strip() == NO_ACTIVE_SENTINEL for line in text.splitlines())
 
 
 def audit_repo(repo_root: Path) -> dict[str, list[str]]:
@@ -124,15 +148,23 @@ def audit_repo(repo_root: Path) -> dict[str, list[str]]:
         if not path.exists():
             issues.append(f"Missing required file: {relative_path}")
 
+    for relative_path in OPTIONAL_PATHS:
+        if not (repo_root / relative_path).exists():
+            warnings.append(f"Missing optional harness file: {relative_path}")
+
     if issues:
         return {"issues": issues, "warnings": warnings}
 
     current_path = repo_root / ".handoff" / "CURRENT.md"
     reviews_path = repo_root / ".handoff" / "REVIEWS.md"
+    releases_path = repo_root / ".handoff" / "RELEASES.md"
     template_path = repo_root / ".handoff" / "templates" / "work-packet.md"
+    agents_path = repo_root / "AGENTS.md"
+    claude_path = repo_root / "CLAUDE.md"
 
     current_text = load_text(current_path)
     reviews_text = load_text(reviews_path)
+    releases_text = load_text(releases_path)
     template_text = load_text(template_path)
 
     for section in [
@@ -153,8 +185,8 @@ def audit_repo(repo_root: Path) -> dict[str, list[str]]:
         if marker not in template_text:
             issues.append(f"work-packet template missing references marker: {marker}")
 
-    if current_is_idle(current_text):
-        return {"issues": issues, "warnings": warnings}
+    if "[Claude]" in template_text or "[Codex]" in template_text or "[Owner]" in template_text:
+        warnings.append("work-packet template still contains example timestamped note entries")
 
     header_fields = parse_header_fields(current_text)
     for field in REQUIRED_HEADER_FIELDS:
@@ -190,6 +222,15 @@ def audit_repo(repo_root: Path) -> dict[str, list[str]]:
         or normalized_status.startswith("done")
     ) and not has_review_entry:
         issues.append(f"Packet {packet_id} is {status} but has no matching review log entry")
+
+    if normalized_status.startswith("done") and packet_id and packet_id not in releases_text:
+        warnings.append(f"Packet {packet_id} is done but has no matching RELEASES.md entry")
+
+    if agents_path.exists() and claude_path.exists():
+        agents_invariants = extract_current_repo_invariants(load_text(agents_path))
+        claude_invariants = extract_current_repo_invariants(load_text(claude_path))
+        if agents_invariants != claude_invariants:
+            warnings.append("AGENTS.md and CLAUDE.md differ in Current Repo Invariants")
 
     return {"issues": issues, "warnings": warnings}
 
