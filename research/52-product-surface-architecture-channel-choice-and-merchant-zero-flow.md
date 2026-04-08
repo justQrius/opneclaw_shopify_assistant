@@ -97,6 +97,17 @@ channel surface is strong enough.
 
 Audited four channels across 10 dimensions. Full data below; summary first.
 
+> **Sourcing note:** The ratings below are based on platform documentation and
+> developer references available in April 2026 (Telegram Bot API docs, Discord
+> Components V2 docs, Slack Block Kit + Canvas docs, WhatsApp Business Platform
+> docs). Before treating these as settled doctrine for implementation planning,
+> each dimension should be re-verified against live platform capabilities.
+> Specific areas to verify with live testing: Telegram Mini Apps rendering
+> performance under real bot traffic, Discord Components V2 interactive limits,
+> Slack Canvas interactive element support, and WhatsApp Business API messaging
+> window enforcement. The live substrate catalog requirement (research/51)
+> applies here: capability claims should cite verified current documentation.
+
 ### Summary Ratings (0-5 per dimension, 50 max)
 
 | Dimension | Telegram | Discord | Slack | WhatsApp |

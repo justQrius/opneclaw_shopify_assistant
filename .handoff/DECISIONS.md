@@ -927,3 +927,69 @@ underpins the operator. Focusing on one runtime and packaging the product is
 the right move.
 
 **Participants:** Claude Code, Owner
+
+### D031 — Telegram is the primary shipping channel; the channel IS the product (2026-04-07)
+
+**Decision:** Telegram is the primary shipping channel. The channel is not a
+delivery pipe — it is the primary product surface where the merchant lives
+with their operator. Telegram Mini Apps (full HTML/CSS/JS webview embedded in
+chat) make "channel IS the product" technically feasible: dashboards,
+approval workflows, generative UI, and payments all render inline. No other
+channel scored above 36/50 on the capability audit (research/52).
+
+Key implications:
+- Rich interactions happen in the channel, not deferred to a web app
+- The merchant web app is the management plane (signup, config, billing, audit)
+- System prompt and pack interface must be designed for the Telegram surface
+- Secondary channels (WhatsApp notifications, Discord for teams) are
+  complementary, not primary
+
+**Rationale:** Channel capability audit (research/52) scored Telegram 48/50
+vs Discord 36, Slack 34, WhatsApp 14. Telegram's Mini Apps, Suggested Posts
+API, native approval UX, unrestricted proactive push, zero onboarding
+friction, and payments make it the only channel where the full product
+vision is feasible without compromising surface quality.
+
+**Participants:** Claude Code, Owner
+
+### D032 — Merchant-zero end-to-end flow comes before architecture (2026-04-07)
+
+**Decision:** The next packet must be shaped around the merchant-zero
+end-to-end flow (signup → connect → deploy → first value), not around
+internal architecture milestones. The owner is merchant zero. The product
+is judged by the full journey from signup to first useful interaction.
+
+Key implications:
+- WP-047 milestones must be reordered around the merchant experience
+- Telegram Mini App is a first-class deliverable, not deferred
+- System prompt design includes human-like operator personality from day one
+- Revenue gating is deferred to a later packet — do not include it in the
+  active packet scope
+
+**Rationale:** Research/52 demonstrates that architecture-first milestones
+(custom code audit, pack interface, trust boundaries) produce correct
+internals but do not prove the product works for a real merchant. The
+merchant-zero flow forces the product to be valuable from the first
+interaction, which is a higher bar than "the plumbing is correct."
+
+**Participants:** Claude Code, Owner
+
+**Decision:** Dual-runtime parity between OpenClaw and Hermes is deferred
+indefinitely. Pick one runtime, configure it well, and ship. The capability
+overlap is approximately 90%. Runtime parity consumed significant planning
+energy across multiple packets and research documents without delivering
+product. Only revisit if the chosen runtime creates a material product
+limitation.
+
+This partially supersedes D014 (Hermes as primary surface) and the dual-runtime
+proposal in research/38. The composite architecture in research/35 remains
+valid as a reference model, but maintaining two parallel runtime surfaces is
+no longer a program priority.
+
+**Rationale:** WP-046 (dual-runtime parity) was the wrong next packet. The
+binding constraint is product packaging, not runtime comparison. Both runtimes
+are strong enough to ship. The entrepreneur does not care which runtime
+underpins the operator. Focusing on one runtime and packaging the product is
+the right move.
+
+**Participants:** Claude Code, Owner
