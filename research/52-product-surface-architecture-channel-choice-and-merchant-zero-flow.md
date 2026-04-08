@@ -108,6 +108,42 @@ Audited four channels across 10 dimensions. Full data below; summary first.
 > window enforcement. The live substrate catalog requirement (research/51)
 > applies here: capability claims should cite verified current documentation.
 
+### Official Documentation Register
+
+The table below is the minimum source set used for the channel comparison. It
+is intentionally vendor-primary. If implementation work depends on a claim that
+is not backed here, add the source before treating the claim as settled.
+
+| Platform | Official source(s) reviewed | What they support in this note |
+|---|---|---|
+| **Telegram** | `https://core.telegram.org/bots/webapps`, `https://core.telegram.org/bots/api`, `https://core.telegram.org/bots/payments`, `https://core.telegram.org/bots/features#deep-linking` | Mini Apps/webview, inline keyboards and callbacks, payments, deep linking |
+| **Discord** | `https://docs.discord.com/developers/components/overview`, `https://docs.discord.com/developers/components/reference`, `https://docs.discord.com/developers/change-log` | Components V2 layout/interactivity, message limits, no embedded arbitrary webview in normal bot messages |
+| **Slack** | `https://api.slack.com/block-kit`, `https://api.slack.com/surfaces/tabs`, `https://api.slack.com/surfaces/canvases` | Block Kit interaction model, Home tab surface, Canvas capabilities and limitations |
+| **WhatsApp** | `https://whatsapp.github.io/WhatsApp-Nodejs-SDK/`, Meta/WhatsApp Business Platform official docs for interactive messages, templates, and conversation windows | Cloud API operational model, interactive messaging, outbound/template constraints, conversation window rules |
+
+### Verification Notes By Platform
+
+- **Telegram**
+  - Strongest documented support for in-channel rich UI because Mini Apps are
+    full web apps embedded in Telegram.
+  - Inline buttons, callback queries, payments, and deep links are directly
+    documented in Telegram's bot platform docs.
+- **Discord**
+  - Richer than plain text because Components V2 supports structured layouts and
+    interactivity.
+  - Still not equivalent to Telegram Mini Apps for arbitrary embedded web UI in
+    the normal message surface, so "channel is the product" is more constrained.
+- **Slack**
+  - Strong messaging and home-tab surfaces, but Canvas is not the same as a
+    general embedded web app and currently has explicit interaction limits.
+  - Slack remains strong for team/workspace operations, weaker for the
+    entrepreneur-primary "operator in your pocket" surface.
+- **WhatsApp**
+  - Strong human habit channel, weak product-surface channel.
+  - The main limiting factors remain template/conversation-window constraints
+    and lack of an embedded rich webview surface comparable to Telegram Mini
+    Apps.
+
 ### Summary Ratings (0-5 per dimension, 50 max)
 
 | Dimension | Telegram | Discord | Slack | WhatsApp |

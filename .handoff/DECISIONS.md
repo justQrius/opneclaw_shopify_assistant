@@ -973,23 +973,3 @@ merchant-zero flow forces the product to be valuable from the first
 interaction, which is a higher bar than "the plumbing is correct."
 
 **Participants:** Claude Code, Owner
-
-**Decision:** Dual-runtime parity between OpenClaw and Hermes is deferred
-indefinitely. Pick one runtime, configure it well, and ship. The capability
-overlap is approximately 90%. Runtime parity consumed significant planning
-energy across multiple packets and research documents without delivering
-product. Only revisit if the chosen runtime creates a material product
-limitation.
-
-This partially supersedes D014 (Hermes as primary surface) and the dual-runtime
-proposal in research/38. The composite architecture in research/35 remains
-valid as a reference model, but maintaining two parallel runtime surfaces is
-no longer a program priority.
-
-**Rationale:** WP-046 (dual-runtime parity) was the wrong next packet. The
-binding constraint is product packaging, not runtime comparison. Both runtimes
-are strong enough to ship. The entrepreneur does not care which runtime
-underpins the operator. Focusing on one runtime and packaging the product is
-the right move.
-
-**Participants:** Claude Code, Owner

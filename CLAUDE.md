@@ -73,6 +73,7 @@ Canonical research anchors:
 
 - `research/51-operator-package-architecture-and-custom-code-correction.md` — **direction anchor: what we build with**
 - `research/52-product-surface-architecture-channel-choice-and-merchant-zero-flow.md` — **direction anchor: what the merchant experiences**
+- `research/53-generative-ui-architecture-and-channel-surface.md` — **direction anchor: how the operator renders rich UI in the channel**
 - `research/05-full-product-vision.md`
 - `research/42-vision-first-runtime-native-doctrine.md`
 - `research/45-open-ended-agentic-surface-and-emergent-routines.md`
@@ -80,7 +81,7 @@ Canonical research anchors:
 - `research/20-vision-first-technical-doctrine-for-a-private-personal-assistant-platform.md`
 - `research/22-reference-architecture-for-a-private-personal-assistant-platform.md`
 
-Current doctrine (as of `research/51` + `research/52`):
+Current doctrine (as of `research/51` + `research/52` + `research/53`):
 
 - the product is a configured agent instance, not a pile of custom tools
 - the agent IS the synthesis layer — do not build custom orchestration for
@@ -104,6 +105,11 @@ Current doctrine (as of `research/51` + `research/52`):
   the merchant lives with their operator
 - Telegram is the primary shipping channel — Mini Apps enable rich artifacts,
   approval workflows, and generative UI inline in the chat
+- generative UI is the primary interaction model — the operator renders A2UI
+  surfaces (cards, lists, approval flows) not plain text. OpenClaw already
+  ships A2UI + Canvas. Default to A2UI (declarative catalog) for security and
+  consistency; use Canvas (open-ended) only when the A2UI catalog cannot
+  express the UI the operator needs (see research/53)
 - two product surfaces: channel (live daily interaction) + merchant web app
   (signup, configuration, management, audit archive)
 - rich interactions happen in the channel, not deferred to the web app

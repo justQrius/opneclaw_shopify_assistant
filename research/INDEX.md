@@ -31,6 +31,7 @@ Canonical reading note:
 - [23 — Technology Decision Scorecard for an Agent-Native Platform](./23-technology-decision-scorecard-for-an-agent-native-platform.md)
 - [51 — Operator Package Architecture And Custom Code Correction](./51-operator-package-architecture-and-custom-code-correction.md) — **current direction anchor**
 - [52 — Product Surface Architecture: Channel Choice, Merchant-Zero Flow, and UX Doctrine](./52-product-surface-architecture-channel-choice-and-merchant-zero-flow.md) — **current direction anchor (extends 51)**
+- [53 — Generative UI Architecture and Channel Surface](./53-generative-ui-architecture-and-channel-surface.md) — **current direction anchor (extends 52 with generative UI mapping)**
 
 ### Canonical Supporting Set
 
@@ -92,6 +93,7 @@ Canonical reading note:
 - [50 — Entrepreneur Capability Substrate Coverage Map](./50-merchant-capability-substrate-coverage-map.md) — **Substrate audit: maps all merchant capability families to installed vs missing substrate, corrects planning drift from narrow task packets**
 - [51 — Operator Package Architecture And Custom Code Correction](./51-operator-package-architecture-and-custom-code-correction.md) — **CURRENT DIRECTION: deepest planning reset. Grounded runtime and MCP audit proves most custom operator tools should be replaced by system prompt + native substrate + official MCP servers. Defines product package model, day-one default, capability packs, revenue gating, and agent-generated routines.**
 - [52 — Product Surface Architecture: Channel Choice, Merchant-Zero Flow, and UX Doctrine](./52-product-surface-architecture-channel-choice-and-merchant-zero-flow.md) — **CURRENT DIRECTION (extends 51): channel IS the product, Telegram is primary shipping channel (Mini Apps + Bot API), merchant-zero end-to-end flow first, two-surface model (channel + web app), human-like operator experience, rich interactions in the channel not the web app**
+- [53 — Generative UI Architecture and Channel Surface](./53-generative-ui-architecture-and-channel-surface.md) — **CURRENT DIRECTION (extends 52): OpenClaw already ships A2UI + Canvas generative UI. The gap is connecting these to the Telegram Mini App surface. A2UI (declarative catalog) for standard interactions, Canvas (open-ended) for arbitrary visualizations. Default to A2UI for security and consistency.**
 
 ### External Research Inputs / Synthesis Aids
 
@@ -591,5 +593,8 @@ read as working research notes rather than a durable repo decision document.
 | 46 | Daily Admin Load And Agentic Admin Opportunities | Research complete |
 | 47 | Runtime-Native Admin And Operator Use Cases From The OpenClaw Ecosystem | Research complete |
 | 50 | Entrepreneur Capability Substrate Coverage Map | Research complete |
+| 51 | Operator Package Architecture And Custom Code Correction | Current direction anchor |
+| 52 | Product Surface Architecture: Channel Choice, Merchant-Zero Flow, and UX Doctrine | Current direction anchor (extends 51) |
+| 53 | Generative UI Architecture and Channel Surface | Current direction anchor (extends 52 with generative UI mapping) |
 
 *All documents are living drafts — update them as decisions are made and the product evolves.*

@@ -11,10 +11,10 @@
 - Reviewer agent: `Claude Code`
 - Parallel support agent: optional `OpenCode`
 - Support scope: merchant-zero flow proof, Telegram Mini App surface, system prompt personality, custom-tool audit, live substrate-catalog verification
-- Research support: `52`, `51`, `42`, `45`, `50`, `05`, `11`
+- Research support: `53`, `52`, `51`, `42`, `45`, `50`, `05`, `11`
 - Decision support: `D029`, `D030`, `D031`, `D032`
 - Created: `2026-04-07T20:00:00Z`
-- Updated: `2026-04-07T22:30:00Z`
+- Updated: `2026-04-07T23:10:00Z`
 
 ## Problem
 
@@ -51,6 +51,7 @@ experience doctrine.
 
 ## Vision Link
 
+- `research/53-generative-ui-architecture-and-channel-surface.md`
 - `research/52-product-surface-architecture-channel-choice-and-merchant-zero-flow.md`
 - `research/51-operator-package-architecture-and-custom-code-correction.md`
 - `research/42-vision-first-runtime-native-doctrine.md`
@@ -98,6 +99,7 @@ correctness.
 
 1. Telegram Mini Apps can render the rich artifacts the product needs
    (dashboards, approval buttons, review packets, financial summaries)
+   using OpenClaw's existing A2UI and Canvas generative UI systems
 2. The operator system prompt with human-like personality produces a meaningfully
    better merchant experience than generic AI-assistant tone
 3. The agent can perform a representative operator workflow (morning brief or
@@ -126,10 +128,16 @@ Prove the end-to-end merchant experience:
 
 - Design and implement the signup → connect → deploy → first value flow
 - Set up Telegram bot with Mini App shell for rich artifacts
+- Connect OpenClaw's existing A2UI system to the Mini App WebView so the
+  operator can render declarative UI (cards, lists, approval flows) inline
+  (see research/53)
 - Prove the operator can send a proactive morning brief or store status with
-  inline artifacts (dashboards, approval buttons)
+  inline A2UI artifacts (Card for summaries, List for line items, Button
+  for approvals) — not plain text
 - Prove the operator personality (human-like, concise, businesslike) in
   actual Telegram conversations
+- Default to A2UI for structured information; use Canvas only when the A2UI
+  catalog cannot express the UI the operator needs
 - This milestone IS the product proof — if this doesn't work, nothing else
   matters
 
@@ -137,6 +145,9 @@ Prove the end-to-end merchant experience:
 
 - Design the core operator system prompt with human-like personality (see
   research/52 "Human-Like Operator Experience")
+- Include generative UI instructions: operator prefers A2UI surfaces over plain
+  text for structured information (Card for summaries, List for items, Button
+  for approvals, TextField for input) (see research/53)
 - Design pack-specific prompt fragment format
 - Design how prompt fragments compose when multiple packs are connected
 - Prove the agent can do "morning brief" and "store status" with just
@@ -217,6 +228,7 @@ Prove the end-to-end merchant experience:
 
 ### Internal
 
+- `research/53-generative-ui-architecture-and-channel-surface.md`
 - `research/52-product-surface-architecture-channel-choice-and-merchant-zero-flow.md`
 - `research/51-operator-package-architecture-and-custom-code-correction.md`
 - `research/42-vision-first-runtime-native-doctrine.md`
@@ -229,10 +241,13 @@ Prove the end-to-end merchant experience:
 
 - Official docs:
   - OpenClaw v2026.3.3 capabilities (audited in tmp/runtime-research/repos/runtimes/openclaw)
+  - OpenClaw A2UI + Canvas generative UI system (in OpenClaw source: `src/canvas-host/`, `vendor/a2ui/`, `skills/canvas/`)
   - Hermes v0.6.0+ capabilities (audited in tmp/runtime-research/repos/runtimes/hermes-agent)
   - `@googleworkspace/cli` MCP server (official Google Workspace)
   - `mcp.stripe.com` (official Stripe remote MCP)
   - Telegram Bot API + Mini Apps documentation
+  - A2UI specification (vendor/a2ui/specification/)
+  - CopilotKit AG-UI protocol and generative UI architecture (research/53)
 - Reference implementations / repos / examples:
   - Official MCP servers catalog (audited in tmp/runtime-research/repos/integrations/mcp-servers)
 
@@ -240,10 +255,13 @@ Prove the end-to-end merchant experience:
 
 - [ ] Merchant-zero end-to-end flow works: signup → connect Shopify → receive
       first message from operator on Telegram → get proactive value
-- [ ] Telegram Mini App renders at least one rich artifact inline (dashboard,
-      approval flow, or review packet)
+- [ ] Telegram Mini App renders at least one rich A2UI artifact inline (Card
+      for brief, List for line items, Button for approval) — not just plain text
 - [ ] Operator personality is human-like (concise, situational, businesslike)
       — no AI-assistant tone in actual conversations
+- [ ] A2UI bridge between OpenClaw gateway and Telegram Mini App works:
+      agent pushes surfaceUpdate, Mini App renders Card/List/Button, user
+      interactions flow back to agent
 - [ ] Every custom tool classified as keep, replace, or simplify with target
       replacement
 - [ ] Live substrate catalog refreshed and cited for all replacement decisions
@@ -308,3 +326,4 @@ Prove the end-to-end merchant experience:
 - `[Owner] 2026-04-07T20:00:00Z` Directed replacement of WP-046 with WP-047 after reviewing the doc-51 correction and the grounded runtime/MCP audits. The new packet focuses on product packaging, not internal engineering topology.
 - `[Claude Code] 2026-04-07T20:00:00Z` Drafted WP-047 based on research/51 findings. The core shift: the product is a configured agent instance with the right system prompt, connected substrate, and trust boundaries — not a pile of custom tools. Six of eleven Shopify plugin tool files are deprecated by this direction.
 - `[Owner] 2026-04-07T22:30:00Z` Reshaped WP-047 around the merchant-zero flow (D032). Milestones reordered: merchant experience first, then system prompt, then audit, then pack interface, then trust boundaries. Revenue gating moved out of scope per D032. Telegram Mini App is a first-class deliverable (D031).
+- `[Codex] 2026-04-07T23:10:00Z` Fixed two coordination-layer issues found in review: removed a duplicated D030 block from DECISIONS.md and strengthened research/52 with an explicit official-doc register plus per-platform verification notes so the channel audit is closer to the repo's live-catalog standard.
